@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add habit</title>
+</head>
+<body>
+<style>
+@font-face{font-family:'Instrument Sans';font-weight:400;font-style:normal;src:url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:500;font-style:normal;src:url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:600;font-style:normal;src:url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:700;font-style:normal;src:url('fonts/instrument-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2')}
+body{margin:0}
+a{color:#5B9BF5}a:hover{color:#8AB8FF}
+</style>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; color: #F5F5F5; font-family: 'Instrument Sans', sans-serif; padding: 22px 20px 28px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; justify-content: space-between; align-items: center">
+    <a href="02-habits.html" style="color: #5B9BF5; text-decoration: none; font-size: 16px; min-height: 44px; display: flex; align-items: center">Cancel</a>
+    <div style="font-size: 16px; font-weight: 600">New habit</div>
+    <div style="width: 52px"></div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="hname" style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">WHAT'S THE HABIT?</label>
+    <input id="hname" value="Multivitamin" style="min-height: 56px; box-sizing: border-box; padding: 0 16px; border: 1px solid #262626; border-radius: 16px; background: #161616; color: #F5F5F5; font-family: 'Instrument Serif', serif; font-size: 26px; font-weight: 400">
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">TYPE</div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; background: #161616; border: 1px solid #262626; border-radius: 999px; padding: 4px">
+      <button style="min-height: 40px; border: 0; border-radius: 999px; background: #F5F5F5; color: #000; font-family: inherit; font-size: 14px; font-weight: 600">Check</button>
+      <button style="min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: #F5F5F5; font-family: inherit; font-size: 14px">Timed</button>
+      <button style="min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: #F5F5F5; font-family: inherit; font-size: 14px">Count</button>
+      <button style="min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: #F5F5F5; font-family: inherit; font-size: 14px">Avoid</button>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">COUNTS AS</div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <button style="min-height: 64px; border: 1px solid #262626; border-radius: 16px; background: #161616; color: #F5F5F5; font-family: inherit; text-align: left; padding: 10px 14px">
+        <div style="font-size: 15px; font-weight: 600">Growth</div>
+        <div style="font-size: 12px; color: #8E8E93">adds to score + pillar</div>
+      </button>
+      <button style="min-height: 64px; border: 1.5px solid #5B9BF5; border-radius: 16px; background: #0F2140; color: #F5F5F5; font-family: inherit; text-align: left; padding: 10px 14px">
+        <div style="font-size: 15px; font-weight: 600">Maintenance</div>
+        <div style="font-size: 12px; color: #7DB3FF">streak only, light</div>
+      </button>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">PART OF A ROUTINE</div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <div style="padding: 10px 14px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600">Wake-up</div>
+      <div style="padding: 10px 14px; border-radius: 999px; background: #1F1F1F; border: 1px solid #333; font-size: 14px">Night</div>
+      <div style="padding: 10px 14px; border-radius: 999px; background: #1F1F1F; border: 1px solid #333; font-size: 14px">None</div>
+      <div style="padding: 10px 14px; border-radius: 999px; border: 1px dashed #444; font-size: 14px; color: #8E8E93">New routine</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="when" style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">WHEN / THEN</label>
+    <input id="when" value="After my glass of water, I take the multivitamin" style="min-height: 50px; box-sizing: border-box; padding: 0 16px; border: 1px solid #262626; border-radius: 16px; background: #161616; color: #F5F5F5; font-family: inherit; font-size: 15px">
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">SCHEDULE</div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">M</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">T</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">W</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">T</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">F</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">S</div>
+      <div style="height: 40px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">S</div>
+    </div>
+    <div style="font-size: 12px; color: #8E8E93">Every day · or switch to "X times a week"</div>
+  </div>
+
+  <button style="min-height: 56px; border: 0; border-radius: 999px; background: #5B9BF5; color: #000; font-family: inherit; font-size: 17px; font-weight: 600; margin-top: auto">Add habit</button>
+</div>
+</body>
+</html>

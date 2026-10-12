@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habits</title>
+</head>
+<body>
+<style>
+@font-face{font-family:'Instrument Sans';font-weight:400;font-style:normal;src:url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:500;font-style:normal;src:url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:600;font-style:normal;src:url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:700;font-style:normal;src:url('fonts/instrument-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2')}
+body{margin:0}
+a{color:#5B9BF5}a:hover{color:#8AB8FF}
+</style>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; color: #F5F5F5; font-family: 'Instrument Sans', sans-serif; display: flex; flex-direction: column">
+  <div style="flex-grow: 1; padding: 22px 16px 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px">
+      <div style="font-family: 'Instrument Serif', serif; font-size: 34px; font-weight: 400">Habits</div>
+      <a href="03-add-habit.html" aria-label="Add habit" style="width: 44px; height: 44px; border-radius: 999px; background: #5B9BF5; color: #000; display: flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </a>
+    </div>
+
+    <div style="display: flex; gap: 8px; padding: 0 4px">
+      <div style="padding: 8px 14px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 13px; font-weight: 600">All</div>
+      <div style="padding: 8px 14px; border-radius: 999px; background: #1F1F1F; border: 1px solid #333; font-size: 13px">Growth</div>
+      <div style="padding: 8px 14px; border-radius: 999px; background: #1F1F1F; border: 1px solid #333; font-size: 13px">Maintenance</div>
+    </div>
+
+    <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <div style="font-size: 16px; font-weight: 600">Wake-up routine</div>
+        <div style="font-size: 12px; color: #8E8E93">after waking · 3/4</div>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Glass of water</span><span style="width: 22px; height: 22px; border-radius: 999px; background: #3DD26B"></span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Multivitamin</span><span style="width: 22px; height: 22px; border-radius: 999px; background: #3DD26B"></span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Face wash + skin care</span><span style="width: 22px; height: 22px; border-radius: 999px; background: #3DD26B"></span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>10-min walk, no phone</span><span style="width: 22px; height: 22px; box-sizing: border-box; border-radius: 999px; border: 2px solid #444"></span></div>
+    </div>
+
+    <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <div style="font-size: 16px; font-weight: 600">Growth</div>
+        <div style="font-size: 12px; color: #8E8E93">counts toward your score</div>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Reading · 30m</span><span style="font-size: 13px; color: #3DD26B">12-day streak</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>AI course · 60m</span><span style="font-size: 13px; color: #8E8E93">4 of 5 this week</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Music · 45m</span><span style="font-size: 13px; color: #8E8E93">2 of 5 this week</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Gym</span><span style="font-size: 13px; color: #3DD26B">5-day streak</span></div>
+    </div>
+
+    <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <div style="font-size: 16px; font-weight: 600">Protocols</div>
+        <div style="font-size: 12px; color: #8E8E93">auto-checked</div>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Phone stays off until work is done</span><span style="font-size: 13px; color: #3DD26B">kept</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span>Phone off by 12:00 AM</span><span style="font-size: 13px; color: #FF9F43">missed last night</span></div>
+    </div>
+
+    <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center">
+      <div>
+        <div style="font-size: 16px; font-weight: 600">Night routine</div>
+        <div style="font-size: 12px; color: #8E8E93; margin-top: 2px">Hair care · skin care · phone off</div>
+      </div>
+      <div style="font-size: 13px; color: #8E8E93">tonight</div>
+    </div>
+  </div>
+
+  <nav style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 10px 8px 22px; font-size: 13px; text-align: center; border-top: 1px solid #1F1F1F">
+    <a href="01-today.html" style="color: #8E8E93; text-decoration: none; padding: 10px 0">Today</a>
+    <a href="02-habits.html" style="color: #F5F5F5; text-decoration: none; padding: 10px 0; font-weight: 600">Habits</a>
+    <a href="06-week-planner.html" style="color: #8E8E93; text-decoration: none; padding: 10px 0">Plan</a>
+    <a href="08-journal.html" style="color: #8E8E93; text-decoration: none; padding: 10px 0">Journal</a>
+    <a href="10-weekly-review.html" style="color: #8E8E93; text-decoration: none; padding: 10px 0">Review</a>
+  </nav>
+</div>
+</body>
+</html>

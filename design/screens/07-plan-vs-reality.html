@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan vs reality</title>
+</head>
+<body>
+<style>
+@font-face{font-family:'Instrument Sans';font-weight:400;font-style:normal;src:url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:500;font-style:normal;src:url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:600;font-style:normal;src:url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:700;font-style:normal;src:url('fonts/instrument-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2')}
+body{margin:0}
+a{color:#5B9BF5}a:hover{color:#8AB8FF}
+</style>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; color: #F5F5F5; font-family: 'Instrument Sans', sans-serif; padding: 22px 16px 28px; display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px">
+    <a href="06-week-planner.html" style="color: #5B9BF5; text-decoration: none; font-size: 16px; min-height: 44px; display: flex; align-items: center">Plan</a>
+    <div style="display: flex; gap: 4px; background: #161616; border: 1px solid #262626; border-radius: 999px; padding: 4px">
+      <div style="padding: 6px 14px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 13px; font-weight: 600">Today</div>
+      <div style="padding: 6px 14px; border-radius: 999px; font-size: 13px; color: #8E8E93">Yesterday</div>
+    </div>
+  </div>
+
+  <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 18px; display: flex; align-items: center; gap: 16px">
+    <div style="font-family: 'Instrument Serif', serif; font-size: 68px; font-weight: 400; line-height: 1">71<span style="font-size: 28px; color: #8E8E93">%</span></div>
+    <div style="font-size: 14px; color: #8E8E93; line-height: 1.4">of planned time was really on task, across phone and Mac <span style="color: #3DD26B">↑ 9% vs last Mon</span></div>
+  </div>
+
+  <div style="display: flex; gap: 14px; font-size: 12px; color: #8E8E93; padding: 0 4px">
+    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 999px; background: #3DD26B"></span>On task</span>
+    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 999px; background: #FF9F43"></span>Off task</span>
+    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 999px; background: #444"></span>Idle</span>
+  </div>
+
+  <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 16px 18px; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 15px"><span><span style="color: #8E8E93">9:00</span> · AI course</span><span style="color: #3DD26B; font-weight: 600">Goal hit</span></div>
+      <div style="display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px"><div style="width: 88%; background: #3DD26B"></div><div style="width: 4%; background: #FF9F43"></div><div style="width: 8%; background: #444"></div></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 15px"><span><span style="color: #8E8E93">11:30</span> · UBA PR</span><span style="font-weight: 600">3/5</span></div>
+      <div style="display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px"><div style="width: 70%; background: #3DD26B"></div><div style="width: 22%; background: #FF9F43"></div><div style="width: 8%; background: #444"></div></div>
+      <div style="font-size: 12px; color: #8E8E93">Off task: Brave · YouTube 26m on Mac</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 15px"><span><span style="color: #8E8E93">3:00</span> · Admin</span><span style="color: #3DD26B; font-weight: 600">5/5</span></div>
+      <div style="display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px"><div style="width: 95%; background: #3DD26B"></div><div style="width: 5%; background: #444"></div></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 15px"><span><span style="color: #8E8E93">8:00 PM</span> · Music</span><span style="color: #8E8E93">later</span></div>
+      <div style="height: 10px; border-radius: 999px; background: #1F1F1F"></div>
+    </div>
+  </div>
+
+  <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 14px 18px; margin-top: auto">
+    <div style="font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">OUTSIDE ANY BLOCK</div>
+    <div style="font-size: 16px; margin-top: 4px">Brave <span style="color: #FF9F43">54m</span> · 38m of it after 11 PM</div>
+  </div>
+</div>
+</body>
+</html>
