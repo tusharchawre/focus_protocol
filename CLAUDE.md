@@ -25,6 +25,11 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 - Raw events are append-only. Scores, streaks, chill credit, success rate are **computed by queries**, never stored.
 - The day runs **11 AM → 4 AM**: day boundary is 4 AM, not midnight. Put this in one helper (`dayOf(timestamp)`) and use it everywhere.
 
+## Design reference (source of truth for UI)
+- `design/` holds the approved mockups: PNGs in `design/png/`, exact HTML in `design/screens/`. Read `design/README.md` before building any screen.
+- Every screen must match its mockup. Take values from the HTML, not from memory or the PNG.
+- After building a screen, screenshot the simulator (`xcrun simctl io booted screenshot`) and compare with the PNG; fix gaps before calling it done.
+
 ## Design tokens (match exactly)
 - Background `#000000` · Card `#161616` + 1px border `#262626`, radius 24 · Chip `#1F1F1F` + border `#333`
 - Text `#F5F5F5` · Muted `#8E8E93` · Good `#3DD26B` · Off-task/missed `#FF9F43` · Action `#5B9BF5`
