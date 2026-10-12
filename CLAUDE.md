@@ -1,0 +1,38 @@
+# Focus Protocol
+
+Personal, local-first habit + focus tracker for one user. Full product spec: `docs/product-spec.md` (source of truth).
+
+## Current scope: v1 only
+Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v3 features (calendar, journal, LLM, Mac sync) unless asked.
+
+## Platform
+- Develop and test on the **iOS simulator** for now.
+- Android-only tracking (usage events, shutdown/boot) comes later as a Kotlin Expo module.
+- Until then, tracking data comes from a **mock data source** behind an interface (`src/tracking/`), so swapping in the real module later changes nothing else.
+
+## Package manager: Bun, always
+- Use **bun** for everything: `bun install`, `bun add`, `bun remove`, `bun run`, `bunx` (never npm, npx, yarn or pnpm).
+- Expo installs: `bunx expo install <pkg>` so versions match the SDK.
+- Commit `bun.lock`; never create `package-lock.json` or `yarn.lock`.
+
+## Stack
+- Expo (latest stable SDK) + TypeScript (strict), expo-router for navigation
+- expo-sqlite for storage; schema and migrations in `src/db/`
+- No backend, no network calls, no analytics
+- Charts: react-native-svg (keep dependencies minimal)
+
+## Data rules
+- Raw events are append-only. Scores, streaks, chill credit, success rate are **computed by queries**, never stored.
+- The day runs **11 AM → 4 AM**: day boundary is 4 AM, not midnight. Put this in one helper (`dayOf(timestamp)`) and use it everywhere.
+
+## Design tokens (match exactly)
+- Background `#000000` · Card `#161616` + 1px border `#262626`, radius 24 · Chip `#1F1F1F` + border `#333`
+- Text `#F5F5F5` · Muted `#8E8E93` · Good `#3DD26B` · Off-task/missed `#FF9F43` · Action `#5B9BF5`
+- Fonts: Instrument Serif (headings, big numbers, timers), Instrument Sans (everything else) via expo-font
+- Touch targets ≥ 44px; small labels uppercase with 1.2 letter-spacing; no emoji
+
+## Working style
+- One phase at a time; stop and summarize when a phase is done.
+- Small, reviewable commits with clear messages.
+- Ask before adding a new dependency.
+- Keep components small; screens in `src/app/`, shared UI in `src/ui/`, logic in `src/`.
