@@ -29,6 +29,8 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 - `design/` holds the approved mockups: PNGs in `design/png/`, exact HTML in `design/screens/`. Read `design/README.md` before building any screen.
 - Every screen must match its mockup. Take values from the HTML, not from memory or the PNG.
 - After building a screen, screenshot the simulator (`xcrun simctl io booted screenshot`) and compare with the PNG; fix gaps before calling it done.
+- When the spec and a mockup disagree: the **spec wins on behaviour**, the **mockup wins on look**.
+- Today's top card: mockup layout, but labelled **FIRST CHILL**. It shows the time of the first entertainment use (not first phone-on); calls and hotspot don't count. Badge reads **EARNED** (green) if focus work came first, **SLIP** (orange) if not.
 
 ## Design tokens (match exactly)
 - Background `#000000` · Card `#161616` + 1px border `#262626`, radius 24 · Chip `#1F1F1F` + border `#333`
