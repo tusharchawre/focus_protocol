@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Count habit and number entry</title>
+</head>
+<body>
+<style>
+@font-face{font-family:'Instrument Sans';font-weight:400;font-style:normal;src:url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:500;font-style:normal;src:url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:600;font-style:normal;src:url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:700;font-style:normal;src:url('fonts/instrument-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2')}
+body{margin:0}
+a{color:#5B9BF5}a:hover{color:#8AB8FF}
+</style>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; color: #F5F5F5; font-family: 'Instrument Sans', sans-serif; position: relative; overflow: hidden">
+  <div style="padding: 22px 16px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="padding: 0 4px; font-size: 12px; color: #8E8E93; letter-spacing: 1.2px">COUNT ROWS · TAP +1, HOLD TO TYPE</div>
+
+    <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; padding: 6px 18px">
+      <div style="display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #222">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <div style="font-size: 15px">Pages read</div>
+            <div style="font-family: 'Instrument Serif', serif; font-size: 26px; line-height: 1">8<span style="font-size: 15px; color: #8E8E93">/20</span></div>
+          </div>
+          <div style="height: 6px; border-radius: 999px; background: #262626"><div style="width: 40%; height: 6px; border-radius: 999px; background: #3DD26B"></div></div>
+        </div>
+        <button aria-label="Add one page" style="width: 52px; height: 52px; flex-shrink: 0; border: 1px solid #333; border-radius: 999px; background: #1F1F1F; color: #F5F5F5; font-family: inherit; font-size: 16px; font-weight: 600">+1</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 12px 0">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <div style="font-size: 15px">Beats made</div>
+            <div style="font-family: 'Instrument Serif', serif; font-size: 26px; line-height: 1; color: #3DD26B">3<span style="font-size: 15px; color: #8E8E93">/3</span></div>
+          </div>
+          <div style="height: 6px; border-radius: 999px; background: #3DD26B"></div>
+        </div>
+        <div aria-label="Done" style="width: 52px; height: 52px; flex-shrink: 0; border-radius: 999px; background: #0E2A17; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5FE08A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      </div>
+    </div>
+    <div style="padding: 0 4px; font-size: 12px; color: #8E8E93">Past the target keeps counting (24/20), but XP stops at 20.</div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.55)"></div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 606px; box-sizing: border-box; background: #161616; border-top: 1px solid #262626; border-radius: 28px 28px 0 0; padding: 10px 18px 26px; display: flex; flex-direction: column; gap: 16px">
+    <div style="width: 40px; height: 5px; border-radius: 3px; background: #3A3A3C; align-self: center"></div>
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <div style="font-size: 17px; font-weight: 600">Pages read</div>
+      <div style="display: flex; gap: 4px; background: #000; border: 1px solid #262626; border-radius: 999px; padding: 3px">
+        <div style="padding: 7px 14px; border-radius: 999px; background: #F5F5F5; color: #000; font-size: 13px; font-weight: 600">Add</div>
+        <div style="padding: 7px 14px; border-radius: 999px; font-size: 13px; color: #8E8E93">Set total</div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0">
+      <div style="display: flex; align-items: center; gap: 6px">
+        <span style="font-family: 'Instrument Serif', serif; font-size: 34px; color: #8E8E93">+</span>
+        <span style="font-family: 'Instrument Serif', serif; font-size: 80px; line-height: 1">12</span>
+        <span style="width: 2px; height: 60px; background: #5B9BF5; border-radius: 2px"></span>
+      </div>
+      <div style="font-size: 14px; color: #8E8E93">8 → <span style="color: #3DD26B; font-weight: 600">20 of 20 · done</span></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+      <button style="min-height: 44px; border: 1px solid #333; border-radius: 999px; background: #1F1F1F; color: #F5F5F5; font-family: inherit; font-size: 14px">+5</button>
+      <button style="min-height: 44px; border: 1px solid #333; border-radius: 999px; background: #1F1F1F; color: #F5F5F5; font-family: inherit; font-size: 14px">+10</button>
+      <button style="min-height: 44px; border: 1.5px solid #5B9BF5; border-radius: 999px; background: #0F2140; color: #7DB3FF; font-family: inherit; font-size: 14px; font-weight: 600">To 20</button>
+      <button style="min-height: 44px; border: 1px solid #333; border-radius: 999px; background: #1F1F1F; color: #F5F5F5; font-family: inherit; font-size: 14px">Clear</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">1</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">2</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">3</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">4</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">5</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">6</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">7</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">8</div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">9</div>
+      <div style="height: 46px"></div>
+      <div style="height: 46px; border-radius: 14px; background: #1F1F1F; font-size: 22px; display: flex; align-items: center; justify-content: center">0</div>
+      <div aria-label="Delete" style="height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></div>
+    </div>
+
+    <button style="min-height: 56px; border: 0; border-radius: 999px; background: #5B9BF5; color: #000; font-family: inherit; font-size: 17px; font-weight: 600; margin-top: auto">Add 12 pages</button>
+  </div>
+</div>
+</body>
+</html>

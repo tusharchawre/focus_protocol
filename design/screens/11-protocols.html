@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Protocols: swipe to mark</title>
+</head>
+<body>
+<style>
+@font-face{font-family:'Instrument Sans';font-weight:400;font-style:normal;src:url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:500;font-style:normal;src:url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:600;font-style:normal;src:url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Sans';font-weight:700;font-style:normal;src:url('fonts/instrument-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2')}
+body{margin:0}
+a{color:#5B9BF5}a:hover{color:#8AB8FF}
+</style>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #000000; color: #F5F5F5; font-family: 'Instrument Sans', sans-serif; padding: 22px 16px 24px; display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden">
+  <div style="padding: 0 4px; display: flex; justify-content: space-between; align-items: flex-end">
+    <div>
+      <div style="font-size: 13px; color: #8E8E93">Tue, 13 Oct</div>
+      <div style="font-family: 'Instrument Serif', serif; font-size: 34px; line-height: 1.1">Protocols</div>
+    </div>
+    <div style="font-size: 13px; color: #8E8E93; padding-bottom: 6px">2 of 4 marked</div>
+  </div>
+
+  <div style="background: #161616; border: 1px solid #262626; border-radius: 24px; overflow: hidden">
+
+    <button style="width: 100%; border: 0; background: transparent; color: inherit; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 72px; border-bottom: 1px solid #222">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px">
+        <div style="font-size: 15px">Phone off until work is done</div>
+        <div style="display: flex; align-items: center; gap: 4px">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #FF9F43"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B; box-shadow: 0 0 0 1.5px #161616, 0 0 0 2.5px #F5F5F5"></span>
+          <span style="font-size: 12px; color: #8E8E93; margin-left: 8px">6 of 7</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: #0E2A17; color: #5FE08A; font-size: 13px; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Kept</div>
+    </button>
+
+    <button style="width: 100%; border: 0; background: transparent; color: inherit; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; min-height: 64px">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px">
+        <div style="font-size: 15px">Phone off by 4 AM</div>
+        <div style="display: flex; align-items: center; gap: 4px">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #FF9F43"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #FF9F43; box-shadow: 0 0 0 1.5px #161616, 0 0 0 2.5px #F5F5F5"></span>
+          <span style="font-size: 12px; color: #8E8E93; margin-left: 8px">that's okay</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #2A1A08; border: 1px solid #FF9F43; color: #FFB86B; font-size: 13px; font-weight: 600"><span style="width: 10px; height: 2px; border-radius: 2px; background: #FF9F43"></span>Missed</div>
+    </button>
+    <a href="09-mess-up-recovery.html" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 6px; text-decoration: none; border-bottom: 1px solid #222">
+      <span style="width: 2px; height: 22px; border-radius: 2px; background: #333"></span>
+      <span style="flex: 1; font-size: 13px; color: #8E8E93">One small fix so it doesn't repeat</span>
+      <span style="font-size: 13px; color: #5B9BF5; font-weight: 600">Repair</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B9BF5" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+
+    <div style="position: relative; border-bottom: 1px solid #222">
+      <div style="position: absolute; left: 0; top: 0; bottom: 0; right: 0; background: #0E2A17; display: flex; align-items: center; gap: 8px; padding-left: 18px; color: #5FE08A; font-size: 14px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Kept</div>
+      <div style="position: relative; transform: translateX(120px); background: #161616; display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 72px; box-sizing: border-box; box-shadow: -8px 0 16px rgba(0,0,0,0.4)">
+        <div style="display: flex; flex-direction: column; gap: 7px">
+          <div style="font-size: 15px; white-space: nowrap">No YouTube before 6 PM</div>
+          <div style="display: flex; align-items: center; gap: 4px"><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <button style="width: 100%; border: 0; background: transparent; color: inherit; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 72px">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px">
+        <div style="font-size: 15px">No phone in bed</div>
+        <div style="display: flex; align-items: center; gap: 4px">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #FF9F43"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; border-radius: 999px; background: #3DD26B"></span><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px dashed #8E8E93; box-shadow: 0 0 0 1.5px #161616, 0 0 0 2.5px #F5F5F5"></span>
+          <span style="font-size: 12px; color: #8E8E93; margin-left: 8px">tonight</span>
+        </div>
+      </div>
+    </button>
+  </div>
+
+  <div style="position: absolute; left: 16px; right: 16px; bottom: 28px; background: #1F1F1F; border: 1px solid #333; border-radius: 18px; padding: 0 8px 0 16px; min-height: 52px; display: flex; align-items: center; justify-content: space-between">
+    <div style="font-size: 14px">Marked <span style="color: #5FE08A; font-weight: 600">kept</span> · No YouTube before 6 PM</div>
+    <button style="min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #5B9BF5; font-family: inherit; font-size: 14px; font-weight: 600">Undo</button>
+  </div>
+</div>
+</body>
+</html>
