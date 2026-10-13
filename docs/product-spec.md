@@ -323,7 +323,7 @@ Ten SQLite tables cover everything; raw events are append-only and every screen 
 
 ## Design system
 
-Black, quiet and polished: a pure black ground, grey cards with hairline borders, serif numbers, and colour used only for meaning. The palette follows the Fold app's feel; layouts are our own.
+Black, quiet and polished: a pure black ground, grey cards with hairline borders, serif numbers, and colour used only for meaning. The palette follows the Fold app's feel; layouts are our own. The app is dark-only for now; light mode is on the roadmap under Later.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ v1 is the phone app alone and should take 2 to 3 weekends; the Mac hub and AI co
 | v1 · Phone core | Habit engine + Habits and Add habit screens; sessions with activities and tags; phone-off and first phone-on tracking; app usage with Growth/Neutral/Junk tags; Today screen; local SQLite + export | I use it daily for 2 weeks without opening another tracker |
 | v2 · Plan and reflect | Protocol calendar + week planner; plan vs reality (phone only); phone-on check notification; journal with 5 types; mess-up recovery; weekly review with stats; chill credit; streak freezes | First full Sunday review + plan cycle |
 | v3 · Mac hub and AI | Mac watcher in the Tauri app; phone to Mac sync; Mac usage in plan vs reality and sessions; Ollama pattern spotter and "one change" suggestion; on-phone daily summary; YouTube title labelling | The weekly suggestion is right often enough to apply |
-| Later | Daily quests; ask-my-data chat; home screen widget; iPhone build (manual tracking only) | Pulled in when needed |
+| Later | Daily quests; ask-my-data chat; home screen widget; iPhone build (manual tracking only); light mode (light palette designed first, then tokens split into light and dark, chosen by the system setting) | Pulled in when needed |
 
 **v1 build order**
 
