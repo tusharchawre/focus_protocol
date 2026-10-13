@@ -6,6 +6,7 @@ export const colors = {
   cardBorder: '#262626',
   chip: '#1F1F1F',
   chipBorder: '#333333',
+  divider: '#222222',
   checkboxBorder: '#444444',
   text: '#F5F5F5',
   muted: '#8E8E93',
@@ -16,6 +17,8 @@ export const colors = {
   goodSoftText: '#5FE08A',
 
   offTask: '#FF9F43',
+  offTaskSoftBg: '#2A1A08',
+  offTaskSoftText: '#FFB86B',
 
   action: '#5B9BF5',
   actionSoftBg: '#0F2140',

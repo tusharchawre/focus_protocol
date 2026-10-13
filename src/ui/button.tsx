@@ -1,52 +1,93 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
-import { Text } from './text';
+import { Text, type TextWeight } from './text';
 import { colors, layout, radius } from './tokens';
+
+type ButtonVariant =
+  /** Blue, black text. */
+  | 'primary'
+  /** Card grey with a border (Pause on the live session). */
+  | 'secondary'
+  /** Chip grey with a border (Undo, Keep going, Kept / Missed). */
+  | 'tonal'
+  /** No background, muted text (Discard…). */
+  | 'ghost'
+  /** Selected "kept": green tint with a green border. */
+  | 'good';
+
+type ButtonSize = 'md' | 'tall' | 'lg' | 'xl';
 
 type ButtonProps = {
   label: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary';
-  size?: 'md' | 'lg';
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  disabled?: boolean;
+  /** Icon before / after the label. */
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  /** Overrides the variant's label colour, e.g. a muted unselected option. */
+  labelColor?: string;
+  accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, variant = 'primary', size = 'md', style }: ButtonProps) {
-  const primary = variant === 'primary';
+const heights: Record<ButtonSize, number> = { md: layout.minTouch, tall: 48, lg: 56, xl: 56 };
+const labelSizes: Record<ButtonSize, number> = { md: 15, tall: 15, lg: 16, xl: 17 };
+
+const labels: Record<ButtonVariant, { color: string; weight: TextWeight }> = {
+  primary: { color: colors.onLight, weight: 600 },
+  secondary: { color: colors.text, weight: 500 },
+  tonal: { color: colors.text, weight: 400 },
+  ghost: { color: colors.muted, weight: 400 },
+  good: { color: colors.goodSoftText, weight: 600 },
+};
+
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  size = 'md',
+  disabled = false,
+  leading,
+  trailing,
+  labelColor,
+  accessibilityLabel,
+  style,
+}: ButtonProps) {
+  const text = labels[variant];
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
-        size === 'lg' ? styles.lg : styles.md,
-        primary ? styles.primary : styles.secondary,
+        { minHeight: heights[size], paddingHorizontal: size === 'md' ? 20 : 18 },
+        styles[variant],
         pressed && styles.pressed,
+        disabled && styles.disabled,
         style,
       ]}>
-      <Text
-        size={size === 'lg' ? 16 : 15}
-        weight={primary ? 600 : 500}
-        color={primary ? colors.onLight : colors.text}>
+      {leading}
+      <Text size={labelSizes[size]} weight={text.weight} color={labelColor ?? text.color}>
         {label}
       </Text>
+      {trailing}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
+    flexDirection: 'row',
+    gap: 8,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  md: {
-    minHeight: layout.minTouch,
-    paddingHorizontal: 20,
-  },
-  lg: {
-    minHeight: 56,
-    paddingHorizontal: 24,
   },
   primary: {
     backgroundColor: colors.action,
@@ -56,7 +97,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.chipBorder,
   },
+  tonal: {
+    backgroundColor: colors.chip,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+  },
+  ghost: {
+    backgroundColor: 'transparent',
+  },
+  good: {
+    backgroundColor: colors.goodSoftBg,
+    borderWidth: 1.5,
+    borderColor: colors.good,
+  },
   pressed: {
     opacity: 0.8,
+  },
+  disabled: {
+    opacity: 0.4,
   },
 });

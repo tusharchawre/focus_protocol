@@ -1,0 +1,133 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { Habit, HabitCategory, HabitType, Schedule } from '@/habits/model';
+import { type DayConfig, dayOf } from '@/time';
+
+import { notifyDbChanged } from '../events';
+
+type HabitRow = {
+  id: number;
+  name: string;
+  type: HabitType;
+  category: HabitCategory;
+  pillar: string | null;
+  routine_id: number | null;
+  sort_order: number;
+  schedule_kind: 'days' | 'weekly';
+  schedule_days: number;
+  times_per_week: number | null;
+  quota: number | null;
+  when_then: string | null;
+  archived: number;
+  created_at: number;
+};
+
+export type HabitInput = {
+  name: string;
+  type: HabitType;
+  category: HabitCategory;
+  pillar?: string | null;
+  routineId?: number | null;
+  schedule: Schedule;
+  quota?: number | null;
+  whenThen?: string | null;
+};
+
+function toHabit(row: HabitRow, config: DayConfig): Habit {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    category: row.category,
+    pillar: row.pillar,
+    routineId: row.routine_id,
+    sortOrder: row.sort_order,
+    schedule:
+      row.schedule_kind === 'weekly'
+        ? { kind: 'weekly', timesPerWeek: row.times_per_week ?? 1 }
+        : { kind: 'days', days: row.schedule_days },
+    quota: row.quota,
+    whenThen: row.when_then,
+    archived: row.archived === 1,
+    createdDay: dayOf(row.created_at, config),
+  };
+}
+
+function scheduleColumns(schedule: Schedule) {
+  return schedule.kind === 'weekly'
+    ? { kind: 'weekly', days: 0b1111111, timesPerWeek: schedule.timesPerWeek }
+    : { kind: 'days', days: schedule.days, timesPerWeek: null };
+}
+
+export async function listHabits(
+  db: SQLiteDatabase,
+  config: DayConfig,
+  { includeArchived = false } = {},
+) {
+  const rows = await db.getAllAsync<HabitRow>(
+    `SELECT * FROM habit ${includeArchived ? '' : 'WHERE archived = 0'} ORDER BY sort_order, id`,
+  );
+  return rows.map((row) => toHabit(row, config));
+}
+
+export async function getHabit(db: SQLiteDatabase, id: number, config: DayConfig) {
+  const row = await db.getFirstAsync<HabitRow>('SELECT * FROM habit WHERE id = ?', id);
+  return row ? toHabit(row, config) : null;
+}
+
+/** New habits go to the end of their routine (or of the loose habits). */
+export async function createHabit(db: SQLiteDatabase, input: HabitInput, createdAt = Date.now()) {
+  const routineId = input.routineId ?? null;
+  const next = await db.getFirstAsync<{ next: number }>(
+    'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM habit WHERE routine_id IS ?',
+    routineId,
+  );
+  const schedule = scheduleColumns(input.schedule);
+  const result = await db.runAsync(
+    `INSERT INTO habit
+      (name, type, category, pillar, routine_id, sort_order, schedule_kind, schedule_days,
+       times_per_week, quota, when_then, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    input.name.trim(),
+    input.type,
+    input.category,
+    input.pillar ?? null,
+    routineId,
+    next?.next ?? 0,
+    schedule.kind,
+    schedule.days,
+    schedule.timesPerWeek,
+    input.quota ?? null,
+    input.whenThen?.trim() || null,
+    createdAt,
+  );
+  notifyDbChanged();
+  return result.lastInsertRowId;
+}
+
+export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitInput) {
+  const schedule = scheduleColumns(input.schedule);
+  await db.runAsync(
+    `UPDATE habit SET name = ?, type = ?, category = ?, pillar = ?, routine_id = ?,
+       schedule_kind = ?, schedule_days = ?, times_per_week = ?, quota = ?, when_then = ?
+     WHERE id = ?`,
+    input.name.trim(),
+    input.type,
+    input.category,
+    input.pillar ?? null,
+    input.routineId ?? null,
+    schedule.kind,
+    schedule.days,
+    schedule.timesPerWeek,
+    input.quota ?? null,
+    input.whenThen?.trim() || null,
+    id,
+  );
+  notifyDbChanged();
+}
+
+/** Habits are archived, not deleted: their logs are append-only history. */
+export async function archiveHabit(db: SQLiteDatabase, id: number, archived = true) {
+  await db.runAsync('UPDATE habit SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
+  notifyDbChanged();
+}

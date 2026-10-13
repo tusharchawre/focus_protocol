@@ -10,10 +10,14 @@ import {
 } from '@expo-google-fonts/instrument-serif';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { SQLiteProvider } from 'expo-sqlite';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { DATABASE_NAME, migrate } from '@/db/migrate';
+import { SettingsProvider } from '@/settings/provider';
 import { colors } from '@/ui';
 
 SplashScreen.preventAutoHideAsync();
@@ -47,19 +51,33 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider value={theme}>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerBackTitle: 'Back',
-          headerStyle: { backgroundColor: colors.background },
-          headerShadowVisible: false,
-          headerTintColor: colors.text,
-        }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
-      </Stack>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider value={theme}>
+        <StatusBar style="light" />
+        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
+          <SettingsProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                headerBackTitle: 'Back',
+                headerStyle: { backgroundColor: colors.background },
+                headerShadowVisible: false,
+                headerTintColor: colors.text,
+              }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="add-habit" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="session" />
+              <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
+              <Stack.Screen
+                name="protocols"
+                options={{ headerShown: true, title: '', headerTransparent: false }}
+              />
+              <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
+              <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
+            </Stack>
+          </SettingsProvider>
+        </SQLiteProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

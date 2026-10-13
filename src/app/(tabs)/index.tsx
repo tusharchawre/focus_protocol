@@ -1,4 +1,12 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+
+import { getHabitsForDay } from '@/db/repos/day';
+import { listRoutines } from '@/db/repos/routines';
+import { useDbQuery } from '@/db/use-db-query';
+import type { HabitDayState } from '@/habits/model';
+import { useToday } from '@/hooks/use-today';
+import { useSettings } from '@/settings/provider';
 
 import {
   Badge,
@@ -13,7 +21,8 @@ import {
   Text,
 } from '@/ui';
 
-// Static sample data until the database lands.
+// Static sample data for the parts that need tracking (First chill, chill credit) or the
+// calendar (next block). Quotas and the wake-up routine come from the database.
 const today = {
   dateLine: 'Mon, 12 Oct · Day 14',
   greeting: 'Afternoon, Tushar',
@@ -28,21 +37,23 @@ const today = {
   ],
   timelineLabels: ['Off overnight 7h 35m', 'Work', 'Phone', 'Rest of day'],
   chillCreditMinutes: 25,
-  wakeUp: { done: 3, total: 4 },
-  quotas: [
-    { label: 'Reading', done: true },
-    { label: 'Gym', done: true },
-    { label: 'Multivitamin', done: true },
-    { label: 'Focus 2/3', done: false },
-    { label: 'AI course 30/60m', done: false },
-    { label: 'Music 0/45m', done: false },
-  ],
   next: { time: '2:00–4:00 PM', title: 'Focus · Finish UBA PR' },
 };
 
 export default function TodayScreen() {
-  const { firstChill, wakeUp, quotas, next } = today;
+  const day = useToday();
+  const settings = useSettings();
+  const habits = useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings));
+  const routines = useDbQuery('routines', listRoutines);
+  const { firstChill, next } = today;
+
+  const quotas = (habits ?? []).filter((h) => h.category === 'growth' && h.type !== 'avoid');
   const quotasDone = quotas.filter((q) => q.done).length;
+  const wakeUpRoutine = routines?.find((r) => r.trigger === 'wake_up');
+  const wakeUpHabits = (habits ?? []).filter(
+    (h) => wakeUpRoutine && h.routineId === wakeUpRoutine.id,
+  );
+  const wakeUp = { done: wakeUpHabits.filter((h) => h.done).length, total: wakeUpHabits.length };
 
   return (
     <Screen>
@@ -98,16 +109,24 @@ export default function TodayScreen() {
         </Card>
         <Card style={styles.smallCard}>
           <Label>Wake-up routine</Label>
-          <BigNumber value={wakeUp.done} unit={`/${wakeUp.total}`} />
-          <SegmentedBar
-            height={6}
-            gap={4}
-            segmentRadius={3}
-            segments={Array.from({ length: wakeUp.total }, (_, i) => ({
-              value: 1,
-              color: i < wakeUp.done ? colors.good : colors.chipBorder,
-            }))}
-          />
+          {wakeUp.total > 0 ? (
+            <>
+              <BigNumber value={wakeUp.done} unit={`/${wakeUp.total}`} />
+              <SegmentedBar
+                height={6}
+                gap={4}
+                segmentRadius={3}
+                segments={wakeUpHabits.map((h) => ({
+                  value: 1,
+                  color: h.done ? colors.good : colors.chipBorder,
+                }))}
+              />
+            </>
+          ) : (
+            <Text size={12} color={colors.muted}>
+              No wake-up routine yet
+            </Text>
+          )}
         </Card>
       </View>
 
@@ -120,15 +139,17 @@ export default function TodayScreen() {
             {quotasDone} of {quotas.length}
           </Text>
         </View>
-        <View style={styles.chips}>
-          {quotas.map((q) => (
-            <Chip
-              key={q.label}
-              label={q.done ? `${q.label} · done` : q.label}
-              variant={q.done ? 'good' : 'default'}
-            />
-          ))}
-        </View>
+        {quotas.length > 0 ? (
+          <View style={styles.chips}>
+            {quotas.map((q) => (
+              <Chip key={q.id} label={quotaLabel(q)} variant={q.done ? 'good' : 'default'} />
+            ))}
+          </View>
+        ) : (
+          <Text size={13} color={colors.muted}>
+            No growth habits yet
+          </Text>
+        )}
       </Card>
 
       <Card style={styles.nextCard}>
@@ -138,10 +159,17 @@ export default function TodayScreen() {
             {next.title}
           </Text>
         </View>
-        <Button label="Start" />
+        <Button label="Start" onPress={() => router.push('/session')} />
       </Card>
     </Screen>
   );
+}
+
+function quotaLabel(habit: HabitDayState) {
+  if (habit.done) return `${habit.name} · done`;
+  if (habit.type === 'timed') return `${habit.name} ${habit.value}/${habit.target}m`;
+  if (habit.type === 'count') return `${habit.name} ${habit.value}/${habit.target}`;
+  return habit.name;
 }
 
 const styles = StyleSheet.create({

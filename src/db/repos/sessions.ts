@@ -1,0 +1,185 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { Day } from '@/time';
+
+import { notifyDbChanged } from '../events';
+import { logHabit } from './logs';
+
+export type GoalResult = 'done' | 'partly' | 'not_yet';
+
+export type Session = {
+  id: number;
+  habitId: number;
+  tagId: number | null;
+  goal: string | null;
+  start: number;
+  end: number | null;
+  pausedMs: number;
+  pausedAt: number | null;
+  energy: number | null;
+  note: string | null;
+  goalResult: GoalResult | null;
+};
+
+type SessionRow = {
+  id: number;
+  habit_id: number;
+  tag_id: number | null;
+  goal: string | null;
+  start: number;
+  end: number | null;
+  paused_ms: number;
+  paused_at: number | null;
+  energy: number | null;
+  note: string | null;
+  goal_result: GoalResult | null;
+};
+
+function toSession(row: SessionRow): Session {
+  return {
+    id: row.id,
+    habitId: row.habit_id,
+    tagId: row.tag_id,
+    goal: row.goal,
+    start: row.start,
+    end: row.end,
+    pausedMs: row.paused_ms,
+    pausedAt: row.paused_at,
+    energy: row.energy,
+    note: row.note,
+    goalResult: row.goal_result,
+  };
+}
+
+/** Milliseconds actually worked: wall time minus pauses (including a pause still running). */
+export function activeMs(session: Session, now: number) {
+  const until = session.end ?? now;
+  const pausing = session.pausedAt !== null ? until - session.pausedAt : 0;
+  return Math.max(0, until - session.start - session.pausedMs - pausing);
+}
+
+/** The session that hasn't been ended yet, if any. There is at most one. */
+export async function getOpenSession(db: SQLiteDatabase) {
+  const row = await db.getFirstAsync<SessionRow>(
+    'SELECT * FROM session WHERE "end" IS NULL ORDER BY start DESC LIMIT 1',
+  );
+  return row ? toSession(row) : null;
+}
+
+export async function startSession(db: SQLiteDatabase, habitId: number, now = Date.now()) {
+  const result = await db.runAsync(
+    'INSERT INTO session (habit_id, start) VALUES (?, ?)',
+    habitId,
+    now,
+  );
+  notifyDbChanged();
+  return result.lastInsertRowId;
+}
+
+/** Switching activity mid-session clears the tag, which belongs to the old activity. */
+export async function setSessionActivity(db: SQLiteDatabase, id: number, habitId: number) {
+  await db.runAsync('UPDATE session SET habit_id = ?, tag_id = NULL WHERE id = ?', habitId, id);
+  notifyDbChanged();
+}
+
+export async function setSessionTag(db: SQLiteDatabase, id: number, tagId: number | null) {
+  await db.runAsync('UPDATE session SET tag_id = ? WHERE id = ?', tagId, id);
+  notifyDbChanged();
+}
+
+export async function setSessionGoal(db: SQLiteDatabase, id: number, goal: string) {
+  await db.runAsync('UPDATE session SET goal = ? WHERE id = ?', goal.trim() || null, id);
+  notifyDbChanged();
+}
+
+export async function pauseSession(db: SQLiteDatabase, id: number, now = Date.now()) {
+  await db.runAsync('UPDATE session SET paused_at = ? WHERE id = ? AND paused_at IS NULL', now, id);
+  notifyDbChanged();
+}
+
+export async function resumeSession(db: SQLiteDatabase, id: number, now = Date.now()) {
+  await db.runAsync(
+    'UPDATE session SET paused_ms = paused_ms + (? - paused_at), paused_at = NULL WHERE id = ? AND paused_at IS NOT NULL',
+    now,
+    id,
+  );
+  notifyDbChanged();
+}
+
+/**
+ * Ends the session with its rating, then logs the worked minutes to the habit
+ * (source 'session') on `day`, the logical day the session started.
+ */
+export async function endSession(
+  db: SQLiteDatabase,
+  session: Session,
+  day: Day,
+  {
+    energy,
+    note,
+    goalResult = null,
+    now = Date.now(),
+  }: { energy: number | null; note: string; goalResult?: GoalResult | null; now?: number },
+) {
+  const minutes = Math.round(activeMs(session, now) / 60_000);
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const pausedMs = session.pausedMs + (session.pausedAt !== null ? now - session.pausedAt : 0);
+    await tx.runAsync(
+      'UPDATE session SET "end" = ?, paused_ms = ?, paused_at = NULL, energy = ?, note = ?, goal_result = ? WHERE id = ?',
+      now,
+      pausedMs,
+      energy,
+      note.trim() || null,
+      goalResult,
+      session.id,
+    );
+    if (minutes > 0) {
+      await logHabit(tx, session.habitId, day, { value: minutes, source: 'session', ts: now });
+    }
+  });
+  notifyDbChanged();
+  return minutes;
+}
+
+/** Throws the open session away without logging anything. */
+export async function discardSession(db: SQLiteDatabase, id: number) {
+  await db.runAsync('DELETE FROM session WHERE id = ? AND "end" IS NULL', id);
+  notifyDbChanged();
+}
+
+/**
+ * For a forgotten timer: records a finished session of `minutes` starting at `start`, and logs
+ * the minutes to the habit on `day` (the logical day of `start`).
+ */
+export async function logPastSession(
+  db: SQLiteDatabase,
+  {
+    habitId,
+    tagId,
+    note,
+    minutes,
+    day,
+    start,
+  }: {
+    habitId: number;
+    tagId: number | null;
+    note: string;
+    minutes: number;
+    day: Day;
+    start: number;
+  },
+) {
+  const end = start + minutes * 60_000;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      'INSERT INTO session (habit_id, tag_id, start, "end", note) VALUES (?, ?, ?, ?, ?)',
+      habitId,
+      tagId,
+      start,
+      end,
+      note.trim() || null,
+    );
+    await logHabit(tx, habitId, day, { value: minutes, source: 'session', ts: end });
+  });
+  notifyDbChanged();
+}

@@ -1,20 +1,31 @@
 import { Redirect } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { type ReactNode, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
+
+import { resetDatabase } from '@/db/migrate';
+import { seedDemoData } from '@/db/seed';
 
 import {
   Badge,
   BigNumber,
   Button,
   Card,
+  CardHeader,
   Checkbox,
   Chip,
+  ChoiceCard,
+  CircleToggle,
   colors,
+  IconButton,
   Label,
+  PlusIcon,
   ProgressBar,
   Screen,
   SegmentedBar,
+  SegmentedControl,
   Text,
+  TextField,
 } from '@/ui';
 
 // Dev-only catalogue of every UI kit component. Open with:
@@ -27,11 +38,49 @@ export default function UiKitScreen() {
 }
 
 function UiKit() {
+  const db = useSQLiteContext();
   const [checked, setChecked] = useState(true);
   const [unchecked, setUnchecked] = useState(false);
+  const [segment, setSegment] = useState<'check' | 'timed' | 'count'>('check');
+  const [choice, setChoice] = useState<'growth' | 'maintenance'>('maintenance');
+  const [day, setDay] = useState(true);
+  const [text, setText] = useState('Multivitamin');
+
+  const confirm = (title: string, message: string, action: () => Promise<void>) =>
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Do it',
+        style: 'destructive',
+        onPress: () => action().then(() => Alert.alert('Done')),
+      },
+    ]);
 
   return (
     <Screen>
+      <Section title="Dev data">
+        <Text size={13} color={colors.muted}>
+          Seeding wipes the database first, then adds demo habits with two weeks of history.
+        </Text>
+        <Row>
+          <Button
+            label="Seed demo data"
+            onPress={() =>
+              confirm('Seed demo data?', 'This wipes all data first.', () => seedDemoData(db))
+            }
+          />
+          <Button
+            label="Reset DB"
+            variant="secondary"
+            onPress={() =>
+              confirm('Reset database?', 'All habits and logs are deleted.', () =>
+                resetDatabase(db),
+              )
+            }
+          />
+        </Row>
+      </Section>
+
       <Section title="Text">
         <Text serif size={34}>
           Instrument Serif 34
@@ -122,6 +171,57 @@ function UiKit() {
         />
       </Section>
 
+      <Section title="CardHeader">
+        <CardHeader title="Wake-up routine" detail="after waking · 3/4" />
+      </Section>
+
+      <Section title="IconButton">
+        <IconButton accessibilityLabel="Add">
+          <PlusIcon color={colors.onLight} />
+        </IconButton>
+      </Section>
+
+      <Section title="TextField">
+        <TextField label="What's the habit?" display value={text} onChangeText={setText} />
+        <TextField label="When / then" placeholder="After my glass of water…" />
+      </Section>
+
+      <Section title="SegmentedControl">
+        <SegmentedControl
+          options={[
+            { value: 'check', label: 'Check' },
+            { value: 'timed', label: 'Timed' },
+            { value: 'count', label: 'Count' },
+          ]}
+          value={segment}
+          onChange={setSegment}
+        />
+      </Section>
+
+      <Section title="ChoiceCard">
+        <View style={styles.choices}>
+          <ChoiceCard
+            title="Growth"
+            subtitle="adds to score + pillar"
+            selected={choice === 'growth'}
+            onPress={() => setChoice('growth')}
+          />
+          <ChoiceCard
+            title="Maintenance"
+            subtitle="streak only, light"
+            selected={choice === 'maintenance'}
+            onPress={() => setChoice('maintenance')}
+          />
+        </View>
+      </Section>
+
+      <Section title="CircleToggle">
+        <View style={styles.choices}>
+          <CircleToggle label="M" selected={day} onPress={() => setDay((d) => !d)} />
+          <CircleToggle label="T" selected={!day} onPress={() => setDay((d) => !d)} />
+        </View>
+      </Section>
+
       <Section title="Checkbox">
         <View style={styles.checkRow}>
           <Text>Glass of water</Text>
@@ -162,6 +262,10 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  choices: {
+    flexDirection: 'row',
+    gap: 8,
   },
   checkRow: {
     flexDirection: 'row',

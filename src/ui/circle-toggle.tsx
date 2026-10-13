@@ -1,0 +1,46 @@
+import { Pressable, StyleSheet } from 'react-native';
+
+import { Text } from './text';
+import { colors, radius } from './tokens';
+
+type CircleToggleProps = {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  accessibilityLabel?: string;
+};
+
+/** Round 40px toggle, e.g. the M T W T F S S day picker. Lay out with flex: 1. */
+export function CircleToggle({ label, selected, onPress, accessibilityLabel }: CircleToggleProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      style={[styles.circle, selected ? styles.selected : styles.unselected]}>
+      <Text size={14} weight={selected ? 600 : 400} color={selected ? colors.onLight : colors.text}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  circle: {
+    flex: 1,
+    height: 40,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selected: {
+    backgroundColor: colors.text,
+  },
+  unselected: {
+    backgroundColor: colors.chip,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+  },
+});
