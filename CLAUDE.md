@@ -41,5 +41,5 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 ## Working style
 - One phase at a time; stop and summarize when a phase is done.
 - Small, reviewable commits with clear messages.
-- Ask before adding a new dependency.
+- Standard, well-known packages that a fix or feature needs (Expo SDK modules, Software Mansion libs, react-native-keyboard-controller and the like): install with `bunx expo install` and use them, no need to ask. Mention them in the summary. Ask only for unusual, heavy or niche dependencies.
 - Keep components small; screens in `src/app/`, shared UI in `src/ui/`, logic in `src/`.
