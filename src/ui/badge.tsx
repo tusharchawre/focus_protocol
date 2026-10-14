@@ -5,10 +5,10 @@ import { colors } from './tokens';
 
 type BadgeProps = {
   label: string;
-  tone: 'good' | 'offTask';
+  tone: 'good' | 'offTask' | 'muted';
 };
 
-// Small status tag, e.g. EARNED / SLIP on the First chill card.
+// Small status tag, e.g. EARNED / SLIP / NOT YET on the First chill card.
 export function Badge({ label, tone }: BadgeProps) {
   return (
     <View style={styles.badge}>

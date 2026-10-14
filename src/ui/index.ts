@@ -15,8 +15,10 @@ export {
   CheckIcon,
   ChevronRightIcon,
   ClockIcon,
+  GearIcon,
   MinusIcon,
   PlusIcon,
+  SearchIcon,
 } from './icons';
 export { Keypad } from './keypad';
 export { Label } from './label';

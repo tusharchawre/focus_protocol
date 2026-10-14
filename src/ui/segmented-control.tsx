@@ -10,15 +10,24 @@ type SegmentedControlProps<T extends string> = {
   options: Option<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** 'sm' for inline use in a list row. */
+  size?: 'md' | 'sm';
+  accessibilityLabel?: string;
 };
 
 export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  size = 'md',
+  accessibilityLabel,
 }: SegmentedControlProps<T>) {
+  const small = size === 'sm';
   return (
-    <View style={styles.track} accessibilityRole="tablist">
+    <View
+      style={[styles.track, small && styles.trackSmall]}
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -29,9 +38,9 @@ export function SegmentedControl<T extends string>({
             }}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            style={[styles.item, selected && styles.selected]}>
+            style={[styles.item, small && styles.itemSmall, selected && styles.selected]}>
             <Text
-              size={14}
+              size={small ? 13 : 14}
               weight={selected ? 600 : 400}
               color={selected ? colors.onLight : colors.text}>
               {option.label}
@@ -59,6 +68,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  trackSmall: {
+    gap: 4,
+    padding: 3,
+  },
+  itemSmall: {
+    minHeight: 32,
   },
   selected: {
     backgroundColor: colors.text,
