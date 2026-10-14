@@ -158,3 +158,29 @@ export function isLaterToday(time: string, now: number, { boundaryHour, timeZone
   const target = minutesSinceDayStart(parseTimeOfDay(time), boundaryHour) || 1440;
   return minutesSinceDayStart(minuteOfDay(now, timeZone), boundaryHour) < target;
 }
+
+/** Clock time of `ts` in `timeZone`, split for display: { time: '1:40', period: 'PM' }. */
+export function clockParts(ts: number, timeZone: string) {
+  const minute = minuteOfDay(ts, timeZone);
+  const h = Math.floor(minute / 60);
+  const m = minute % 60;
+  return {
+    time: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`,
+    period: h < 12 ? 'AM' : 'PM',
+  };
+}
+
+/** '1:40 PM' for `ts` in `timeZone`. */
+export function formatClock(ts: number, timeZone: string) {
+  const { time, period } = clockParts(ts, timeZone);
+  return `${time} ${period}`;
+}
+
+/** Minutes as '45m', '1h 5m', '2h'; whole and half hours from an hour up as '1.5h'. */
+export function formatMinutes(minutes: number, { halfHours = false } = {}) {
+  const m = Math.round(Math.abs(minutes));
+  if (halfHours && m >= 60 && m % 30 === 0) return `${m / 60}h`;
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return m % 60 === 0 ? `${h}h` : `${h}h ${m % 60}m`;
+}

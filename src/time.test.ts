@@ -2,9 +2,12 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   addDays,
+  clockParts,
   dayOf,
   daysBetween,
+  formatClock,
   formatDayLabel,
+  formatMinutes,
   formatTimeOfDay,
   isLaterToday,
   isWithinMinutes,
@@ -176,5 +179,23 @@ describe('isLaterToday', () => {
   test('a check time on the boundary is the end of the day', () => {
     expect(isLaterToday('04:00', at('2026-10-13T10:00:00', '+05:30'), IST)).toBe(true);
     expect(isLaterToday('04:00', at('2026-10-14T03:59:00', '+05:30'), IST)).toBe(true);
+  });
+});
+
+describe('formatting', () => {
+  test('clock parts', () => {
+    expect(clockParts(Date.parse('2026-10-14T13:40:00Z'), 'UTC')).toEqual({
+      time: '1:40',
+      period: 'PM',
+    });
+    expect(formatClock(Date.parse('2026-10-14T00:05:00Z'), 'UTC')).toBe('12:05 AM');
+  });
+
+  test('minutes', () => {
+    expect(formatMinutes(45)).toBe('45m');
+    expect(formatMinutes(75)).toBe('1h 15m');
+    expect(formatMinutes(120)).toBe('2h');
+    expect(formatMinutes(90, { halfHours: true })).toBe('1.5h');
+    expect(formatMinutes(75, { halfHours: true })).toBe('1h 15m');
   });
 });
