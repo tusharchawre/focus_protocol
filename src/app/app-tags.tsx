@@ -2,7 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Image, StyleSheet, TextInput, View } from 'react-native';
 
-import { getAppRules, loadEvents, setAppRule } from '@/db/repos/tracking';
+import { getAppInfos, getAppRules, loadEvents, setAppRule } from '@/db/repos/tracking';
 import { useDbQuery } from '@/db/use-db-query';
 import { useToday } from '@/hooks/use-today';
 import { dayConfig } from '@/settings/model';
@@ -43,14 +43,17 @@ export default function AppTagsScreen() {
       ...used.map((u) => u.app),
       ...[...rules.keys()].filter((a) => !used.some((u) => u.app === a)),
     ];
-    const info = new Map((await source.getApps(apps)).map((a) => [a.packageName, a]));
-    return apps.map((app): AppRow => ({
-      app,
-      name: info.get(app)?.name ?? app,
-      icon: info.get(app)?.icon ?? null,
-      minutes: used.find((u) => u.app === app)?.minutes ?? 0,
-      tag: classOf(app, rules),
-    }));
+    // Labels and icons come from the cache; apps with no launcher entry (system parts) are left out.
+    const info = await getAppInfos(db, source, apps);
+    return apps
+      .filter((app) => info.has(app))
+      .map((app): AppRow => ({
+        app,
+        name: info.get(app)!.name,
+        icon: info.get(app)!.icon,
+        minutes: used.find((u) => u.app === app)?.minutes ?? 0,
+        tag: classOf(app, rules),
+      }));
   });
 
   const needle = query.trim().toLowerCase();

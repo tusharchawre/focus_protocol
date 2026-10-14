@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { exportBackup, InvalidBackupError, listDailyBackups, restoreFromFile } from '@/db/backup';
 import { useDbQuery } from '@/db/use-db-query';
@@ -92,7 +92,25 @@ export default function SettingsScreen() {
           busy={false}
           onPress={() => push('/app-tags')}
         />
+        {Platform.OS === 'android' ? (
+          <>
+            <View style={styles.divider} />
+            <Row
+              title="App settings"
+              detail="Battery and permissions for Focus Protocol"
+              busy={false}
+              onPress={() => Linking.openSettings()}
+            />
+          </>
+        ) : null}
       </Card>
+      {Platform.OS === 'android' ? (
+        <Text size={13} color={colors.muted} style={styles.note}>
+          If data looks missing: some phones (Xiaomi, Oppo, Vivo, Samsung and others) pause apps in
+          the background or switch off usage access. Open App settings, set battery to Unrestricted
+          (or turn off battery optimisation), and check Usage access is still on.
+        </Text>
+      ) : null}
 
       <Label style={styles.section}>Backup</Label>
       {mockMode ? (
