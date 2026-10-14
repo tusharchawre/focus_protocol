@@ -176,7 +176,10 @@ export function ProtocolRow({ habit, last, onMark, onRepair, pendingLabel }: Pro
   );
 }
 
-/** Last 7 days as dots: filled = kept, orange ring = missed, dashed = not marked; today ringed. */
+/**
+ * Last 7 days as dots: filled = kept, orange ring = missed, grey ring = not marked. Today is one
+ * slightly larger mark (white ring while unmarked), not a second ring around the dot.
+ */
 function HistoryDots({ habit }: { habit: HabitDayState }) {
   const today = habit.recent[habit.recent.length - 1].day;
   return (
@@ -190,6 +193,7 @@ function HistoryDots({ habit }: { habit: HabitDayState }) {
               styles.dot,
               value >= 1 ? styles.dotKept : value <= -1 ? styles.dotMissed : styles.dotOpen,
               day === today && styles.dotToday,
+              day === today && value === 0 && styles.dotTodayOpen,
             ]}
           />
         ))}
@@ -284,16 +288,17 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.offTask,
   },
+  // A dashed border breaks into stray arcs at 8px, so "not marked" is a plain grey ring.
   dotOpen: {
     borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.muted,
+    borderColor: '#555555',
   },
   dotToday: {
-    outlineWidth: 1,
-    outlineColor: colors.text,
-    outlineOffset: 1.5,
-    outlineStyle: 'solid',
+    width: 11,
+    height: 11,
+  },
+  dotTodayOpen: {
+    borderColor: colors.text,
   },
   chip: {
     flexDirection: 'row',

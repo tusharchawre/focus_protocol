@@ -46,10 +46,10 @@ export async function exportBackup(db: SQLiteDatabase, day: Day) {
   });
 }
 
-/** One automatic copy per logical day in Documents/backups, keeping the newest `keep`. */
 /** The daily backup in progress, so a second call (a re-mount) waits for it instead of racing. */
 let dailyRun: Promise<void> | null = null;
 
+/** One automatic copy per logical day in Documents/backups, keeping the newest `keep`. */
 export function runDailyBackup(db: SQLiteDatabase, day: Day, keep: number) {
   dailyRun ??= makeDailyBackup(db, day, keep).finally(() => {
     dailyRun = null;
