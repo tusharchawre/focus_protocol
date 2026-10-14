@@ -79,13 +79,6 @@ export async function latestUndoableLog(db: SQLiteDatabase, habitId: number, day
   return row?.id ?? null;
 }
 
-/** Undoes the most recent log for a habit on a day. Returns the undone log's id, or null. */
-export async function undoLatestLog(db: SQLiteDatabase, habitId: number, day: Day) {
-  const logId = await latestUndoableLog(db, habitId, day);
-  if (logId !== null) await undoLog(db, logId);
-  return logId;
-}
-
 /**
  * Tap on a check habit that the screen showed as `done`: check it if it wasn't, otherwise
  * uncheck it. Decided against the database, not the screen, so a double tap on an unchecked

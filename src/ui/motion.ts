@@ -2,7 +2,6 @@
 // every animation respects the system Reduce Motion setting (ReduceMotion.System → instant).
 import {
   Easing,
-  FadeIn,
   FadeInDown,
   FadeOut,
   LinearTransition,
@@ -59,7 +58,6 @@ export const layout = LinearTransition.duration(durations.base)
   .easing(Easing.out(Easing.cubic))
   .reduceMotion(ReduceMotion.System);
 
-export const fadeIn = FadeIn.duration(durations.base).reduceMotion(ReduceMotion.System);
 export const fadeOut = FadeOut.duration(durations.fast).reduceMotion(ReduceMotion.System);
 
 /** Staggered entrance for the nth card/row on first load. */

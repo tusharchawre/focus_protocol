@@ -145,11 +145,6 @@ export function formatDayLabel(day: Day): string {
   return `${WEEKDAYS[date.getUTCDay()]}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
 }
 
-/** 'M', 'T', … for the weekday strip. */
-export function weekdayLetter(day: Day): string {
-  return 'MTWTFSS'[weekdayOf(day)];
-}
-
 /** Minutes since the start of the logical day (the boundary hour), 0–1439. */
 export function minutesSinceDayStart(minute: number, boundaryHour: number): number {
   return (((minute - boundaryHour * 60) % 1440) + 1440) % 1440;
