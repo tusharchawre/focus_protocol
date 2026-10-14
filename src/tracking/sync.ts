@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { notifyDbChanged } from '@/db/events';
 import { listHabits } from '@/db/repos/habits';
 import { logHabit } from '@/db/repos/logs';
-import { setSetting } from '@/db/repos/settings';
+import { getSettings, setSetting } from '@/db/repos/settings';
 import { insertEvents, lastUtilityEvents } from '@/db/repos/tracking';
 import { serial } from '@/db/serial';
 import { isScheduledOn } from '@/habits/progress';
@@ -33,14 +33,17 @@ export async function syncTracking(
   const config = dayConfig(settings);
   const today = dayOf(now, config);
   const earliest = dayWindow(addDays(today, -HISTORY_DAYS), config).start;
-  const last = settings.trackingLastSync[source.device];
+  // Read from the database, not the caller's settings: after a restore those are stale and
+  // would skip the week the restored database doesn't have yet.
+  const lastSync = (await getSettings(db)).trackingLastSync;
+  const last = lastSync[source.device];
   const from = last ? Math.max(earliest, last - OVERLAP_MS) : earliest;
 
   const events = await source.queryEvents(from, now);
   const added =
     (await insertEvents(db, source.device, events)) +
     (await insertEvents(db, source.device, await utilityChanges(db, source, now)));
-  await setSetting(db, 'trackingLastSync', { ...settings.trackingLastSync, [source.device]: now });
+  await setSetting(db, 'trackingLastSync', { ...lastSync, [source.device]: now });
   const checked = await runAutoChecks(db, source, settings, now);
   if (added > 0 || checked > 0) notifyDbChanged();
   return true;

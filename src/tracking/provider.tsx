@@ -1,21 +1,13 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import {
-  createContext,
-  type ReactNode,
-  use,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, type ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { getSettings } from '@/db/repos/settings';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 
-import { useMockModeValue } from './mock-mode';
-
 import { registerBackgroundSync } from './background';
+import { useMockModeValue } from './mock-mode';
 import { trackingSource } from './source';
 import { syncTracking } from './sync';
 import type { TrackingSource } from './types';
@@ -26,6 +18,8 @@ type Tracking = {
   permitted: boolean | undefined;
   /** Asks for access, then re-checks and syncs. */
   grant: () => Promise<void>;
+  /** Sync now, e.g. right after a restore replaced the database. */
+  refresh: () => Promise<void>;
 };
 
 const TrackingContext = createContext<Tracking | null>(null);
@@ -41,39 +35,50 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   const source = trackingSource(useMockModeValue(), dayConfig(settings));
   const [permitted, setPermitted] = useState<boolean | undefined>(undefined);
 
-  // Latest settings without re-running the effect: a sync writes settings itself.
-  const settingsRef = useRef(settings);
-  useEffect(() => {
-    settingsRef.current = settings;
-  });
-
-  const refresh = useCallback(async () => {
+  /** Syncs; resolves to whether usage access is granted. Settings come straight from the
+   *  database, since a sync (or a restore) may have just changed them. */
+  const sync = useCallback(async () => {
     try {
-      const ok = await syncTracking(db, source, settingsRef.current);
-      setPermitted(ok);
+      return await syncTracking(db, source, await getSettings(db));
     } catch (error) {
       console.warn('Tracking sync failed', error);
+      return undefined;
     }
   }, [db, source]);
+
+  const refresh = async () => {
+    const ok = await sync();
+    if (ok !== undefined) setPermitted(ok);
+  };
 
   useEffect(() => {
     if (source.device === 'phone') registerBackgroundSync();
   }, [source]);
 
   useEffect(() => {
-    refresh();
+    let alive = true;
+    const run = () =>
+      sync().then((ok) => {
+        if (alive && ok !== undefined) setPermitted(ok);
+      });
+    run();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (state === 'active') run();
     });
-    return () => subscription.remove();
-  }, [refresh]);
+    return () => {
+      alive = false;
+      subscription.remove();
+    };
+  }, [sync]);
 
   const grant = async () => {
     await source.requestPermission();
     await refresh();
   };
 
-  return <TrackingContext value={{ source, permitted, grant }}>{children}</TrackingContext>;
+  return (
+    <TrackingContext value={{ source, permitted, grant, refresh }}>{children}</TrackingContext>
+  );
 }
 
 export function useTracking(): Tracking {

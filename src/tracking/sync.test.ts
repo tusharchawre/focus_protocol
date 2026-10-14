@@ -127,3 +127,17 @@ test('auto-checks never backfill days before the habit existed', async () => {
     .all();
   expect(logs).toEqual([{ day: '2026-10-14', value: 1 }]);
 });
+
+test('a stale last-sync time from the caller (e.g. before a restore) is ignored', async () => {
+  const { db, raw } = await testDb();
+  const old: TrackingEvent = { kind: 'startup', ts: NOW - 3 * 24 * 3600_000, app: null };
+  // The caller still thinks it synced a minute ago; the database (just restored) has no record.
+  const stale = { ...settings, trackingLastSync: { phone: NOW - 60_000 } };
+  await syncTracking(db, new FakeSource([old]), stale, NOW);
+  const n = (
+    raw.query("SELECT COUNT(*) AS n FROM device_event WHERE kind = 'startup'").get() as {
+      n: number;
+    }
+  ).n;
+  expect(n).toBe(1);
+});

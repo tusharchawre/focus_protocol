@@ -11,6 +11,7 @@ import { push } from '@/navigation';
 import type { Settings } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { useMockModeValue } from '@/tracking/mock-mode';
+import { useTracking } from '@/tracking/provider';
 import { formatDayLabel, formatMinutes, formatTimeOfDay } from '@/time';
 import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
 
@@ -20,6 +21,7 @@ export default function SettingsScreen() {
   const today = useToday();
   const settings = useSettings();
   const mockMode = useMockModeValue();
+  const { refresh: refreshTracking } = useTracking();
   const backups = useDbQuery(`backups:${today}`, async () => listDailyBackups());
   const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
 
@@ -58,6 +60,8 @@ export default function SettingsScreen() {
                 setBusy('restore');
                 try {
                   await restoreFromFile(db, file.uri);
+                  // The restored data has no phone events yet: pull the last week now.
+                  refreshTracking();
                   haptic.success();
                   Alert.alert('Restored', 'Your data now comes from the backup.');
                 } catch (error) {
