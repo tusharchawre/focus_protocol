@@ -28,6 +28,8 @@ export type Settings = {
   bedtimeProtocol: TimeOfDay;
   vessifyCap: TimeRange;
   weekStartsOn: WeekStartsOn;
+  /** Automatic daily backups kept in the app's documents folder. */
+  dailyBackupsToKeep: number;
 };
 
 export type SettingKey = keyof Settings;
@@ -47,6 +49,7 @@ export function defaultSettings(): Settings {
     bedtimeProtocol: '04:00',
     vessifyCap: { start: '19:00', end: '22:00' },
     weekStartsOn: 1,
+    dailyBackupsToKeep: 7,
   };
 }
 

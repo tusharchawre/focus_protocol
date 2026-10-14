@@ -1,7 +1,7 @@
 // When a routine is "on" during the day, for grouping on Habits. Pure TS so `bun test` can run it.
 
 import type { Settings } from '../settings/model';
-import { minuteOfDay, parseTimeOfDay } from '../time';
+import { minuteOfDay, minutesSinceDayStart, parseTimeOfDay } from '../time';
 import type { RoutineTrigger } from './model';
 
 type WindowSettings = Pick<
@@ -30,11 +30,6 @@ export function routineWindow(trigger: RoutineTrigger, settings: WindowSettings)
   return null;
 }
 
-/** Minutes since the start of the logical day (the boundary hour), 0–1439. */
-function sinceDayStart(minute: number, boundaryHour: number) {
-  return (((minute - boundaryHour * 60) % 1440) + 1440) % 1440;
-}
-
 /**
  * True when the routine's window hasn't started yet today, e.g. the night routine at 3 PM.
  * Routines without a time of day are never "later".
@@ -42,8 +37,11 @@ function sinceDayStart(minute: number, boundaryHour: number) {
 export function isRoutineLater(trigger: RoutineTrigger, now: number, settings: WindowSettings) {
   const window = routineWindow(trigger, settings);
   if (!window) return false;
-  const nowRel = sinceDayStart(minuteOfDay(now, settings.timeZone), settings.dayBoundaryHour);
-  return nowRel < sinceDayStart(window.start, settings.dayBoundaryHour);
+  const nowRel = minutesSinceDayStart(
+    minuteOfDay(now, settings.timeZone),
+    settings.dayBoundaryHour,
+  );
+  return nowRel < minutesSinceDayStart(window.start, settings.dayBoundaryHour);
 }
 
 /** 'HH:MM' when the routine's window opens, or null. */

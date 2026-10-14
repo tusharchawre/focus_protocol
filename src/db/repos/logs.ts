@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Day } from '@/time';
 
 import { notifyDbChanged } from '../events';
+import { serial } from '../serial';
 
 export type LogSource = 'tap' | 'auto' | 'session';
 
@@ -85,15 +86,34 @@ export async function undoLatestLog(db: SQLiteDatabase, habitId: number, day: Da
   return logId;
 }
 
-/** Tap on a check habit: log it if not done today, otherwise undo the latest log. */
-export async function toggleCheckHabit(
-  db: SQLiteDatabase,
-  habitId: number,
-  day: Day,
-  done: boolean,
-) {
-  if (!done) return logHabit(db, habitId, day);
-  return undoLatestLog(db, habitId, day);
+/**
+ * Tap on a check habit that the screen showed as `done`: check it if it wasn't, otherwise
+ * uncheck it. Decided against the database, not the screen, so a double tap on an unchecked
+ * habit checks it once instead of logging it twice.
+ */
+export function toggleCheckHabit(db: SQLiteDatabase, habitId: number, day: Day, done: boolean) {
+  return serial(async () => {
+    const total = await dayTotal(db, habitId, day);
+    if (!done) {
+      if (total <= 0) await logHabit(db, habitId, day);
+      return;
+    }
+    // Unchecking clears every log that day, so one tap always unchecks.
+    let logId = await latestUndoableLog(db, habitId, day);
+    while (logId !== null) {
+      await undoLog(db, logId);
+      logId = await latestUndoableLog(db, habitId, day);
+    }
+  });
+}
+
+async function dayTotal(db: SQLiteDatabase, habitId: number, day: Day) {
+  const row = await db.getFirstAsync<{ total: number | null }>(
+    'SELECT SUM(value) AS total FROM habit_log WHERE habit_id = ? AND day = ?',
+    habitId,
+    day,
+  );
+  return row?.total ?? 0;
 }
 
 export type AvoidOutcome = 'kept' | 'missed';
@@ -103,17 +123,30 @@ export type AvoidOutcome = 'kept' | 'missed';
  * Earlier marks that day are undone first, so the day's total is always 1, −1 or 0.
  * Manual marks use source 'tap'; automatic tracking will write 'auto'.
  */
-export async function setAvoidOutcome(
+export function setAvoidOutcome(
   db: SQLiteDatabase,
   habitId: number,
   day: Day,
   outcome: AvoidOutcome | null,
   source: LogSource = 'tap',
 ) {
-  let logId = await latestUndoableLog(db, habitId, day);
-  while (logId !== null) {
-    await undoLog(db, logId);
-    logId = await latestUndoableLog(db, habitId, day);
-  }
-  if (outcome) await logHabit(db, habitId, day, { value: outcome === 'kept' ? 1 : -1, source });
+  return serial(async () => {
+    let logId = await latestUndoableLog(db, habitId, day);
+    while (logId !== null) {
+      await undoLog(db, logId);
+      logId = await latestUndoableLog(db, habitId, day);
+    }
+    if (outcome) await logHabit(db, habitId, day, { value: outcome === 'kept' ? 1 : -1, source });
+  });
+}
+
+/**
+ * Count sheet "Set total": appends whatever correction makes the day's total `total`, worked
+ * out from the database at write time (not from the number the screen showed).
+ */
+export function setDayTotal(db: SQLiteDatabase, habitId: number, day: Day, total: number) {
+  return serial(async () => {
+    const delta = total - (await dayTotal(db, habitId, day));
+    if (delta !== 0) await logHabit(db, habitId, day, { value: delta });
+  });
 }

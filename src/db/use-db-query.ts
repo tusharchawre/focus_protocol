@@ -10,7 +10,9 @@ import { subscribeDbChanges } from './events';
  */
 export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promise<T>) {
   const db = useSQLiteContext();
-  const [data, setData] = useState<T>();
+  // Results remember which key they belong to, so a changed key (another habit, a new day)
+  // reads as loading instead of showing the previous key's rows.
+  const [result, setResult] = useState<{ key: string; data: T }>();
   const [version, setVersion] = useState(0);
   const queryRef = useRef(query);
 
@@ -33,8 +35,8 @@ export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promis
   useEffect(() => {
     let cancelled = false;
     queryRef.current(db).then(
-      (result) => {
-        if (!cancelled) setData(result);
+      (data) => {
+        if (!cancelled) setResult({ key, data });
       },
       (error: unknown) => console.error(`useDbQuery(${key}) failed`, error),
     );
@@ -43,5 +45,5 @@ export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promis
     };
   }, [db, key, version]);
 
-  return data;
+  return result?.key === key ? result.data : undefined;
 }

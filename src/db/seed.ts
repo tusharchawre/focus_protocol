@@ -132,6 +132,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
   },
   {
     name: 'Pages read',
+    unit: 'pages',
     type: 'count',
     category: 'growth',
     pillar: 'Intelligent',
@@ -142,6 +143,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
   },
   {
     name: 'Beats made',
+    unit: 'beats',
     type: 'count',
     category: 'growth',
     pillar: 'Craft',
@@ -160,6 +162,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
   },
   {
     name: `Phone off by ${formatTimeOfDay(settings.bedtimeProtocol)}`,
+    checkAt: settings.bedtimeProtocol,
     type: 'avoid',
     category: 'growth',
     schedule: daily,
@@ -168,6 +171,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
   },
   {
     name: 'No YouTube before 6 PM',
+    checkAt: '18:00',
     type: 'avoid',
     category: 'growth',
     schedule: daily,

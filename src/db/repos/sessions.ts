@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Day } from '@/time';
 
 import { notifyDbChanged } from '../events';
+import { serial } from '../serial';
 import { logHabit } from './logs';
 
 export type GoalResult = 'done' | 'partly' | 'not_yet';
@@ -66,14 +67,19 @@ export async function getOpenSession(db: SQLiteDatabase) {
   return row ? toSession(row) : null;
 }
 
-export async function startSession(db: SQLiteDatabase, habitId: number, now = Date.now()) {
-  const result = await db.runAsync(
-    'INSERT INTO session (habit_id, start) VALUES (?, ?)',
-    habitId,
-    now,
-  );
-  notifyDbChanged();
-  return result.lastInsertRowId;
+/** Starts a session, unless one is already open (then that one's id is returned). */
+export function startSession(db: SQLiteDatabase, habitId: number, now = Date.now()) {
+  return serial(async () => {
+    const open = await getOpenSession(db);
+    if (open) return open.id;
+    const result = await db.runAsync(
+      'INSERT INTO session (habit_id, start) VALUES (?, ?)',
+      habitId,
+      now,
+    );
+    notifyDbChanged();
+    return result.lastInsertRowId;
+  });
 }
 
 /** Switching activity mid-session clears the tag, which belongs to the old activity. */
@@ -122,10 +128,12 @@ export async function endSession(
   }: { energy: number | null; note: string; goalResult?: GoalResult | null; now?: number },
 ) {
   const minutes = Math.round(activeMs(session, now) / 60_000);
+  let ended = false;
   await db.withExclusiveTransactionAsync(async (tx) => {
     const pausedMs = session.pausedMs + (session.pausedAt !== null ? now - session.pausedAt : 0);
-    await tx.runAsync(
-      'UPDATE session SET "end" = ?, paused_ms = ?, paused_at = NULL, energy = ?, note = ?, goal_result = ? WHERE id = ?',
+    // Only an open session ends; a second call (double tap) changes nothing and logs nothing.
+    const result = await tx.runAsync(
+      'UPDATE session SET "end" = ?, paused_ms = ?, paused_at = NULL, energy = ?, note = ?, goal_result = ? WHERE id = ? AND "end" IS NULL',
       now,
       pausedMs,
       energy,
@@ -133,7 +141,8 @@ export async function endSession(
       goalResult,
       session.id,
     );
-    if (minutes > 0) {
+    ended = result.changes > 0;
+    if (ended && minutes > 0) {
       await logHabit(tx, session.habitId, day, { value: minutes, source: 'session', ts: now });
     }
   });

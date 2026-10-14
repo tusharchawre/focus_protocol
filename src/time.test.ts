@@ -6,6 +6,7 @@ import {
   daysBetween,
   formatDayLabel,
   formatTimeOfDay,
+  isLaterToday,
   isWithinMinutes,
   minuteOfDay,
   parseTimeOfDay,
@@ -157,5 +158,23 @@ describe('formatDayLabel', () => {
   test('short weekday, day, month', () => {
     expect(formatDayLabel('2026-10-13')).toBe('Tue, 13 Oct');
     expect(formatDayLabel('2027-01-03')).toBe('Sun, 3 Jan');
+  });
+});
+
+describe('isLaterToday', () => {
+  test('evening check time is later in the morning, not after it passes', () => {
+    expect(isLaterToday('22:00', at('2026-10-13T10:00:00', '+05:30'), IST)).toBe(true);
+    expect(isLaterToday('22:00', at('2026-10-13T22:30:00', '+05:30'), IST)).toBe(false);
+  });
+
+  test('times after midnight still belong to tonight', () => {
+    // 2 AM check, it's 11 PM: still ahead within the logical day (boundary 4 AM).
+    expect(isLaterToday('02:00', at('2026-10-13T23:00:00', '+05:30'), IST)).toBe(true);
+    expect(isLaterToday('02:00', at('2026-10-14T03:00:00', '+05:30'), IST)).toBe(false);
+  });
+
+  test('a check time on the boundary is the end of the day', () => {
+    expect(isLaterToday('04:00', at('2026-10-13T10:00:00', '+05:30'), IST)).toBe(true);
+    expect(isLaterToday('04:00', at('2026-10-14T03:59:00', '+05:30'), IST)).toBe(true);
   });
 });

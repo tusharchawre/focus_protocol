@@ -21,6 +21,10 @@ export type Habit = {
   /** Minutes for timed habits, target count for count habits. */
   quota: number | null;
   whenThen: string | null;
+  /** Count habits: what is counted, e.g. "pages". */
+  unit: string | null;
+  /** Avoid habits: when it's checked, 'HH:MM', e.g. "22:00" for "tonight". */
+  checkAt: string | null;
   archived: boolean;
   createdDay: Day;
 };

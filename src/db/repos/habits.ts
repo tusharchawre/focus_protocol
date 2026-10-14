@@ -18,6 +18,8 @@ type HabitRow = {
   times_per_week: number | null;
   quota: number | null;
   when_then: string | null;
+  unit: string | null;
+  check_at: string | null;
   archived: number;
   created_at: number;
 };
@@ -31,6 +33,8 @@ export type HabitInput = {
   schedule: Schedule;
   quota?: number | null;
   whenThen?: string | null;
+  unit?: string | null;
+  checkAt?: string | null;
 };
 
 function toHabit(row: HabitRow, config: DayConfig): Habit {
@@ -48,6 +52,8 @@ function toHabit(row: HabitRow, config: DayConfig): Habit {
         : { kind: 'days', days: row.schedule_days },
     quota: row.quota,
     whenThen: row.when_then,
+    unit: row.unit,
+    checkAt: row.check_at,
     archived: row.archived === 1,
     createdDay: dayOf(row.created_at, config),
   };
@@ -86,8 +92,8 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
   const result = await db.runAsync(
     `INSERT INTO habit
       (name, type, category, pillar, routine_id, sort_order, schedule_kind, schedule_days,
-       times_per_week, quota, when_then, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       times_per_week, quota, when_then, unit, check_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     input.name.trim(),
     input.type,
     input.category,
@@ -99,6 +105,8 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
     schedule.timesPerWeek,
     input.quota ?? null,
     input.whenThen?.trim() || null,
+    input.unit?.trim() || null,
+    input.checkAt ?? null,
     createdAt,
   );
   notifyDbChanged();
@@ -109,7 +117,8 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
   const schedule = scheduleColumns(input.schedule);
   await db.runAsync(
     `UPDATE habit SET name = ?, type = ?, category = ?, pillar = ?, routine_id = ?,
-       schedule_kind = ?, schedule_days = ?, times_per_week = ?, quota = ?, when_then = ?
+       schedule_kind = ?, schedule_days = ?, times_per_week = ?, quota = ?, when_then = ?,
+       unit = ?, check_at = ?
      WHERE id = ?`,
     input.name.trim(),
     input.type,
@@ -121,6 +130,8 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
     schedule.timesPerWeek,
     input.quota ?? null,
     input.whenThen?.trim() || null,
+    input.unit?.trim() || null,
+    input.checkAt ?? null,
     id,
   );
   notifyDbChanged();
@@ -129,5 +140,42 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
 /** Habits are archived, not deleted: their logs are append-only history. */
 export async function archiveHabit(db: SQLiteDatabase, id: number, archived = true) {
   await db.runAsync('UPDATE habit SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
+  notifyDbChanged();
+}
+
+/** New order for some habits (e.g. one group in Manage habits): sort_order follows the array. */
+export async function reorderHabits(db: SQLiteDatabase, ids: number[]) {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    for (const [index, id] of ids.entries()) {
+      await tx.runAsync('UPDATE habit SET sort_order = ? WHERE id = ?', index, id);
+    }
+  });
+  notifyDbChanged();
+}
+
+/** Logs that still count (not undone, not reversals): what "Delete permanently" would remove. */
+export async function countHabitLogs(db: SQLiteDatabase, id: number) {
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM habit_log l
+     WHERE l.habit_id = ? AND l.reverts_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM habit_log r WHERE r.reverts_id = l.id)`,
+    id,
+  );
+  return row?.n ?? 0;
+}
+
+/**
+ * The only place logs are removed: deletes the habit with its logs, sessions and tags in one
+ * transaction, via the allow_log_delete exception to the append-only trigger.
+ */
+export async function deleteHabitPermanently(db: SQLiteDatabase, id: number) {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync('INSERT OR IGNORE INTO allow_log_delete (habit_id) VALUES (?)', id);
+    await tx.runAsync('DELETE FROM habit_log WHERE habit_id = ?', id);
+    await tx.runAsync('DELETE FROM allow_log_delete WHERE habit_id = ?', id);
+    await tx.runAsync('DELETE FROM session WHERE habit_id = ?', id);
+    await tx.runAsync('DELETE FROM activity_tag WHERE habit_id = ?', id);
+    await tx.runAsync('DELETE FROM habit WHERE id = ?', id);
+  });
   notifyDbChanged();
 }

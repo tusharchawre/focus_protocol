@@ -104,4 +104,35 @@ export const migrations: string[] = [
   `
   ALTER TABLE session ADD COLUMN goal_result TEXT CHECK (goal_result IN ('done', 'partly', 'not_yet'));
   `,
+
+  // v4: a unit for count habits ("pages") and a time of day a protocol is checked ("22:00").
+  `
+  ALTER TABLE habit ADD COLUMN unit TEXT;
+  ALTER TABLE habit ADD COLUMN check_at TEXT;
+  `,
+
+  // v5: "Delete permanently" is the one exception to append-only logs. A habit's logs can be
+  // deleted only while its id is in allow_log_delete, which deleteHabitPermanently() fills
+  // and empties inside a single transaction.
+  `
+  CREATE TABLE allow_log_delete (habit_id INTEGER PRIMARY KEY);
+  DROP TRIGGER habit_log_no_delete;
+  CREATE TRIGGER habit_log_no_delete BEFORE DELETE ON habit_log
+    WHEN NOT EXISTS (SELECT 1 FROM allow_log_delete WHERE habit_id = OLD.habit_id)
+    BEGIN SELECT RAISE(ABORT, 'habit_log is append-only'); END;
+  `,
+
+  // v6: an activity's tag names are unique (any case). Duplicates made by a double-firing
+  // input are merged into the oldest one first; sessions pointing at a duplicate move over.
+  `
+  UPDATE session SET tag_id = (
+    SELECT MIN(keep.id) FROM activity_tag dup, activity_tag keep
+    WHERE dup.id = session.tag_id AND keep.habit_id = dup.habit_id
+      AND keep.name = dup.name COLLATE NOCASE
+  ) WHERE tag_id IS NOT NULL;
+  DELETE FROM activity_tag WHERE id NOT IN (
+    SELECT MIN(id) FROM activity_tag GROUP BY habit_id, name COLLATE NOCASE
+  );
+  CREATE UNIQUE INDEX activity_tag_unique_name ON activity_tag (habit_id, name COLLATE NOCASE);
+  `,
 ];

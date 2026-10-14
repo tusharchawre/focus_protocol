@@ -149,3 +149,17 @@ export function formatDayLabel(day: Day): string {
 export function weekdayLetter(day: Day): string {
   return 'MTWTFSS'[weekdayOf(day)];
 }
+
+/** Minutes since the start of the logical day (the boundary hour), 0–1439. */
+export function minutesSinceDayStart(minute: number, boundaryHour: number): number {
+  return (((minute - boundaryHour * 60) % 1440) + 1440) % 1440;
+}
+
+/**
+ * Whether wall-clock `time` ('HH:MM') is still ahead of `now` within the current logical day.
+ * A time exactly at the boundary (4 AM bedtime with a 4 AM boundary) is the day's last moment.
+ */
+export function isLaterToday(time: string, now: number, { boundaryHour, timeZone }: DayConfig) {
+  const target = minutesSinceDayStart(parseTimeOfDay(time), boundaryHour) || 1440;
+  return minutesSinceDayStart(minuteOfDay(now, timeZone), boundaryHour) < target;
+}
