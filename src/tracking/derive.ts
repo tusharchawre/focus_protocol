@@ -277,6 +277,9 @@ export type Segment = { kind: SegmentKind; start: number; end: number };
 
 const PRIORITY: SegmentKind[] = ['junk', 'work', 'other'];
 
+/** An off gap shorter than this (the moment between two apps) folds into the segment before it. */
+const MIN_SEGMENT_MS = 60_000;
+
 /**
  * The day so far as segments: work (focus sessions), Junk app use, other apps in use, and off
  * (screen off, switched off or just not used); the rest of the day after `now` is 'later'.
@@ -317,7 +320,26 @@ export function timeline(input: DayInput): Segment[] {
     else segments.push({ kind, start, end });
   }
   if (until < window.end) segments.push({ kind: 'later', start: until, end: window.end });
-  return segments;
+  return mergeSlivers(segments);
+}
+
+/**
+ * Folds sub-minute off gaps into the segment before them so a busy day stays a readable bar.
+ * App time is never dropped, however short: a 30-second Instagram check still counts.
+ */
+function mergeSlivers(segments: Segment[]): Segment[] {
+  const merged: Segment[] = [];
+  for (const segment of segments) {
+    const last = merged[merged.length - 1];
+    if (last && segment.kind === 'off' && segment.end - segment.start < MIN_SEGMENT_MS) {
+      last.end = segment.end;
+    } else if (last && last.kind === segment.kind) {
+      last.end = segment.end;
+    } else {
+      merged.push({ ...segment });
+    }
+  }
+  return merged;
 }
 
 // ─── Chill credit ────────────────────────────────────────────────────────────

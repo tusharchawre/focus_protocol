@@ -139,7 +139,9 @@ function Timeline({ segments, focused }: { segments: Segment[]; focused: boolean
 
   return (
     <>
+      {/* No gaps: a busy day has many short segments, and gaps would eat the whole bar. */}
       <SegmentedBar
+        gap={0}
         reveal={focused}
         segments={segments.map((s) => ({
           value: (s.end - s.start) / 60_000,

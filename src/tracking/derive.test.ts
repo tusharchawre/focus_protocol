@@ -203,6 +203,27 @@ describe('timeline', () => {
     expect(minutesOf(segments, 'off')).toBe(16 * 60 - 50);
   });
 
+  test('slivers under a minute merge into their neighbour', () => {
+    // Two chat opens 20 seconds apart: one stretch of other apps, not other / off / other.
+    const events = [
+      { kind: 'app_fg' as const, ts: at('2026-10-14 12:00'), app: CHAT },
+      { kind: 'app_bg' as const, ts: at('2026-10-14 12:10'), app: CHAT },
+      { kind: 'app_fg' as const, ts: at('2026-10-14 12:10') + 20_000, app: CHAT },
+      { kind: 'app_bg' as const, ts: at('2026-10-14 12:20'), app: CHAT },
+    ];
+    const segments = timeline(input(events, { now: at('2026-10-14 13:00') }));
+    expect(segments.map((x) => x.kind)).toEqual(['off', 'other', 'off', 'later']);
+  });
+
+  test('a short junk open is kept, not folded away', () => {
+    const quick = [
+      { kind: 'app_fg' as const, ts: at('2026-10-14 12:00'), app: YT },
+      { kind: 'app_bg' as const, ts: at('2026-10-14 12:00') + 30_000, app: YT },
+    ];
+    const segments = timeline(input(quick, { now: at('2026-10-14 13:00') }));
+    expect(segments.map((x) => x.kind)).toEqual(['off', 'junk', 'off', 'later']);
+  });
+
   test('off / work / junk, then later', () => {
     const segments = timeline(
       input([...night, ...use(YT, '2026-10-14 14:20', '2026-10-14 14:45')], {
