@@ -17,6 +17,7 @@ function session(overrides: Partial<Session> = {}): Session {
     energy: null,
     note: null,
     goalResult: null,
+    source: 'timer',
     ...overrides,
   };
 }

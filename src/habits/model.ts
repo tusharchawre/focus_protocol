@@ -9,6 +9,9 @@ export type Schedule = { kind: 'days'; days: number } | { kind: 'weekly'; timesP
 
 export const EVERY_DAY = 0b1111111;
 
+/** Protocols the app can judge from phone tracking. */
+export type AutoCheck = 'bedtime_off' | 'off_until_work';
+
 export type Habit = {
   id: number;
   name: string;
@@ -25,6 +28,10 @@ export type Habit = {
   unit: string | null;
   /** Avoid habits: when it's checked, 'HH:MM', e.g. "22:00" for "tonight". */
   checkAt: string | null;
+  /** Avoid habits: checked automatically from tracking. A manual mark always wins. */
+  autoCheck: AutoCheck | null;
+  /** Timed habits: this is work. Its minutes decide whether First chill was earned. */
+  isFocus: boolean;
   archived: boolean;
   createdDay: Day;
 };

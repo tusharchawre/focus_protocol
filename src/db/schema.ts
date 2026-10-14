@@ -1,7 +1,14 @@
 // Versioned migrations. Append new entries; never edit a shipped one.
 // Index + 1 is the schema version stored in PRAGMA user_version.
 
-export const migrations: string[] = [
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+export type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
+
+/** Plain SQL, or a step that needs to look before it changes something. */
+export type Migration = string | ((db: MigrationDb) => Promise<void>);
+
+export const migrations: Migration[] = [
   // v1: phone core tables.
   `
   -- User settings: one row per key, value is JSON. Defaults are inserted on first run.
@@ -135,4 +142,84 @@ export const migrations: string[] = [
   );
   CREATE UNIQUE INDEX activity_tag_unique_name ON activity_tag (habit_id, name COLLATE NOCASE);
   `,
+
+  // v7: tracking foundation.
+  // - device_event gains screen on/off (fallback for phone-off windows) and utility windows
+  //   (calls, hotspot), and a unique key so re-syncing the same events is a no-op. SQLite can't
+  //   change a CHECK, so the table is rebuilt; it's append-only, so rows are copied, not edited.
+  // - Avoid habits can be checked automatically from tracking (source 'auto').
+  `
+  CREATE TABLE device_event_v7 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+      'shutdown', 'startup', 'unlock', 'screen_on', 'screen_off',
+      'app_fg', 'app_bg', 'window', 'utility_start', 'utility_end'
+    )),
+    app TEXT,
+    title TEXT,
+    url TEXT,
+    ts INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX device_event_unique ON device_event_v7 (device, kind, ts, COALESCE(app, ''));
+  INSERT OR IGNORE INTO device_event_v7 (id, device, kind, app, title, url, ts)
+    SELECT id, device, kind, app, title, url, ts FROM device_event;
+  DROP TABLE device_event;
+  ALTER TABLE device_event_v7 RENAME TO device_event;
+  CREATE INDEX device_event_device_ts ON device_event (device, ts);
+  CREATE TRIGGER device_event_no_update BEFORE UPDATE ON device_event
+    BEGIN SELECT RAISE(ABORT, 'device_event is append-only'); END;
+  CREATE TRIGGER device_event_no_delete BEFORE DELETE ON device_event
+    BEGIN SELECT RAISE(ABORT, 'device_event is append-only'); END;
+
+  ALTER TABLE habit ADD COLUMN auto_check TEXT CHECK (auto_check IN ('bedtime_off', 'off_until_work'));
+  UPDATE habit SET auto_check = 'bedtime_off'
+    WHERE type = 'avoid' AND lower(name) LIKE 'phone off by%';
+  UPDATE habit SET auto_check = 'off_until_work'
+    WHERE type = 'avoid' AND lower(name) LIKE '%until work%';
+  `,
+
+  // v8: focus and session sources. Written as a step that checks first, because an early
+  // draft of v7 reached some dev databases without these columns and others with them.
+  async (db) => {
+    // Focus = work. Minutes from focus sessions decide whether First chill was earned.
+    if (!(await hasColumn(db, 'habit', 'is_focus'))) {
+      await db.execAsync(`
+        ALTER TABLE habit ADD COLUMN is_focus INTEGER NOT NULL DEFAULT 0;
+        UPDATE habit SET is_focus = 1 WHERE type = 'timed' AND lower(name) = 'focus';
+      `);
+    }
+    // Where a session came from: the live timer, a retro "worked before phone-on" log, or
+    // "Log a past session". The weekly review counts them separately.
+    if (!(await hasColumn(db, 'session', 'source'))) {
+      await db.execAsync(`
+        ALTER TABLE session ADD COLUMN source TEXT NOT NULL DEFAULT 'timer'
+          CHECK (source IN ('timer', 'retro', 'past'));
+      `);
+    }
+  },
+
+  // v9: mock tracking used to write into the real database. It now runs on a scratch copy,
+  // so clear what it left here: its events, its auto-marks (no real tracking has written any
+  // yet, so every 'auto' log is from the mock) and its sync times. The append-only triggers
+  // are lifted for this one cleanup and put straight back.
+  `
+  DROP TRIGGER device_event_no_delete;
+  DELETE FROM device_event WHERE device LIKE 'mock:%';
+  CREATE TRIGGER device_event_no_delete BEFORE DELETE ON device_event
+    BEGIN SELECT RAISE(ABORT, 'device_event is append-only'); END;
+
+  INSERT INTO allow_log_delete (habit_id)
+    SELECT DISTINCT habit_id FROM habit_log WHERE source = 'auto';
+  DELETE FROM habit_log WHERE reverts_id IN (SELECT id FROM habit_log WHERE source = 'auto');
+  DELETE FROM habit_log WHERE source = 'auto';
+  DELETE FROM allow_log_delete;
+
+  DELETE FROM settings WHERE key IN ('mockScenario', 'trackingLastSync');
+  `,
 ];
+
+async function hasColumn(db: MigrationDb, table: string, column: string) {
+  const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+  return columns.some((c) => c.name === column);
+}

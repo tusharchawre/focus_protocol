@@ -23,7 +23,7 @@ function backupsDir() {
 }
 
 /** Consistent copy of the open database (works while it's in use, WAL included). */
-async function snapshot(db: SQLiteDatabase, file: File) {
+export async function snapshot(db: SQLiteDatabase, file: File) {
   if (file.exists) file.delete();
   await db.execAsync(`VACUUM INTO '${toPath(file.uri).replace(/'/g, "''")}'`);
 }

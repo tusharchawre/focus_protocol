@@ -8,6 +8,9 @@ import { logHabit } from './logs';
 
 export type GoalResult = 'done' | 'partly' | 'not_yet';
 
+/** The live timer, a retro "worked before phone-on" log, or "Log a past session". */
+export type SessionSource = 'timer' | 'retro' | 'past';
+
 export type Session = {
   id: number;
   habitId: number;
@@ -20,6 +23,7 @@ export type Session = {
   energy: number | null;
   note: string | null;
   goalResult: GoalResult | null;
+  source: SessionSource;
 };
 
 type SessionRow = {
@@ -34,6 +38,7 @@ type SessionRow = {
   energy: number | null;
   note: string | null;
   goal_result: GoalResult | null;
+  source: SessionSource;
 };
 
 function toSession(row: SessionRow): Session {
@@ -49,6 +54,7 @@ function toSession(row: SessionRow): Session {
     energy: row.energy,
     note: row.note,
     goalResult: row.goal_result,
+    source: row.source,
   };
 }
 
@@ -181,12 +187,65 @@ export async function logPastSession(
   const end = start + minutes * 60_000;
   await db.withExclusiveTransactionAsync(async (tx) => {
     await tx.runAsync(
-      'INSERT INTO session (habit_id, tag_id, start, "end", note) VALUES (?, ?, ?, ?, ?)',
+      `INSERT INTO session (habit_id, tag_id, start, "end", note, source)
+       VALUES (?, ?, ?, ?, ?, 'past')`,
       habitId,
       tagId,
       start,
       end,
       note.trim() || null,
+    );
+    await logHabit(tx, habitId, day, { value: minutes, source: 'session', ts: end });
+  });
+  notifyDbChanged();
+}
+
+/** A focus session for the tracking day: when it ran and where it came from. */
+export type FocusSession = { start: number; end: number; minutes: number; source: SessionSource };
+
+/**
+ * Focus sessions (habits marked as work) overlapping [from, to). A running one ends at `now`.
+ * Minutes are worked time, without pauses.
+ */
+export async function listFocusSessions(
+  db: SQLiteDatabase,
+  from: number,
+  to: number,
+  now: number,
+): Promise<FocusSession[]> {
+  const rows = await db.getAllAsync<SessionRow>(
+    `SELECT s.* FROM session s JOIN habit h ON h.id = s.habit_id
+     WHERE h.is_focus = 1 AND s.start < ? AND COALESCE(s."end", ?) > ?
+     ORDER BY s.start`,
+    to,
+    now,
+    from,
+  );
+  return rows.map((row) => {
+    const session = toSession(row);
+    return {
+      start: session.start,
+      end: session.end ?? now,
+      minutes: Math.round(activeMs(session, now) / 60_000),
+      source: session.source,
+    };
+  });
+}
+
+/**
+ * "Worked before this?": logs `minutes` of focus ending at `end` (when the phone came on) as a
+ * finished session with source 'retro', and adds the minutes to the habit on `day`.
+ */
+export async function logRetroFocus(
+  db: SQLiteDatabase,
+  { habitId, minutes, end, day }: { habitId: number; minutes: number; end: number; day: Day },
+) {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      `INSERT INTO session (habit_id, start, "end", source) VALUES (?, ?, ?, 'retro')`,
+      habitId,
+      end - minutes * 60_000,
+      end,
     );
     await logHabit(tx, habitId, day, { value: minutes, source: 'session', ts: end });
   });

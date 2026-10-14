@@ -93,6 +93,17 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
     doneDaysAgo: range(0, 14, [8]),
   },
   {
+    // Work. Its minutes (timer or a retro log) decide First chill.
+    name: 'Focus',
+    pillar: 'Rich',
+    type: 'timed',
+    category: 'growth',
+    isFocus: true,
+    quota: 180,
+    schedule: daily,
+    doneDaysAgo: range(1, 14, [3, 10]),
+  },
+  {
     name: 'AI course',
     pillar: 'Intelligent',
     tags: ['Lectures', 'Project'],
@@ -151,19 +162,21 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
     schedule: daily,
     doneDaysAgo: range(0, 14, [3, 4]),
   },
-  // Protocols: marked by hand until tracking lands.
+  // Protocols. The first two are checked from tracking; today is left for the auto-check.
   {
     name: 'Phone stays off until work is done',
     type: 'avoid',
     category: 'growth',
+    autoCheck: 'off_until_work',
     schedule: daily,
-    doneDaysAgo: range(0, 14, [2, 9]),
+    doneDaysAgo: range(1, 14, [2, 9]),
     missedDaysAgo: [2, 9],
   },
   {
     name: `Phone off by ${formatTimeOfDay(settings.bedtimeProtocol)}`,
     checkAt: settings.bedtimeProtocol,
     type: 'avoid',
+    autoCheck: 'bedtime_off',
     category: 'growth',
     schedule: daily,
     doneDaysAgo: range(1, 14, [6]),

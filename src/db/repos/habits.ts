@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { Habit, HabitCategory, HabitType, Schedule } from '@/habits/model';
+import type { AutoCheck, Habit, HabitCategory, HabitType, Schedule } from '@/habits/model';
 import { type DayConfig, dayOf } from '@/time';
 
 import { notifyDbChanged } from '../events';
@@ -20,6 +20,8 @@ type HabitRow = {
   when_then: string | null;
   unit: string | null;
   check_at: string | null;
+  auto_check: AutoCheck | null;
+  is_focus: number;
   archived: number;
   created_at: number;
 };
@@ -35,6 +37,8 @@ export type HabitInput = {
   whenThen?: string | null;
   unit?: string | null;
   checkAt?: string | null;
+  autoCheck?: AutoCheck | null;
+  isFocus?: boolean;
 };
 
 function toHabit(row: HabitRow, config: DayConfig): Habit {
@@ -54,6 +58,8 @@ function toHabit(row: HabitRow, config: DayConfig): Habit {
     whenThen: row.when_then,
     unit: row.unit,
     checkAt: row.check_at,
+    autoCheck: row.auto_check,
+    isFocus: row.is_focus === 1,
     archived: row.archived === 1,
     createdDay: dayOf(row.created_at, config),
   };
@@ -92,8 +98,8 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
   const result = await db.runAsync(
     `INSERT INTO habit
       (name, type, category, pillar, routine_id, sort_order, schedule_kind, schedule_days,
-       times_per_week, quota, when_then, unit, check_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       times_per_week, quota, when_then, unit, check_at, auto_check, is_focus, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     input.name.trim(),
     input.type,
     input.category,
@@ -107,6 +113,8 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
     input.whenThen?.trim() || null,
     input.unit?.trim() || null,
     input.checkAt ?? null,
+    input.autoCheck ?? null,
+    input.isFocus ? 1 : 0,
     createdAt,
   );
   notifyDbChanged();
@@ -118,7 +126,7 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
   await db.runAsync(
     `UPDATE habit SET name = ?, type = ?, category = ?, pillar = ?, routine_id = ?,
        schedule_kind = ?, schedule_days = ?, times_per_week = ?, quota = ?, when_then = ?,
-       unit = ?, check_at = ?
+       unit = ?, check_at = ?, auto_check = ?, is_focus = ?
      WHERE id = ?`,
     input.name.trim(),
     input.type,
@@ -132,6 +140,8 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
     input.whenThen?.trim() || null,
     input.unit?.trim() || null,
     input.checkAt ?? null,
+    input.autoCheck ?? null,
+    input.isFocus ? 1 : 0,
     id,
   );
   notifyDbChanged();
@@ -178,4 +188,23 @@ export async function deleteHabitPermanently(db: SQLiteDatabase, id: number) {
     await tx.runAsync('DELETE FROM habit WHERE id = ?', id);
   });
   notifyDbChanged();
+}
+
+/**
+ * The habit focus minutes go to: the first habit marked as focus, or a new timed "Focus"
+ * habit (Growth, 3 hours a day) when there is none yet.
+ */
+export async function ensureFocusHabit(db: SQLiteDatabase) {
+  const row = await db.getFirstAsync<{ id: number }>(
+    'SELECT id FROM habit WHERE is_focus = 1 AND archived = 0 ORDER BY sort_order, id LIMIT 1',
+  );
+  if (row) return row.id;
+  return createHabit(db, {
+    name: 'Focus',
+    type: 'timed',
+    category: 'growth',
+    quota: 180,
+    isFocus: true,
+    schedule: { kind: 'days', days: 0b1111111 },
+  });
 }
