@@ -63,7 +63,7 @@ export function useTrackingDay(day: Day): TrackingDay {
   return {
     status: 'ready',
     chill,
-    segments: timeline(input, settings.overnightMinMinutes),
+    segments: timeline(input),
     credit: chillCredit(input, {
       perFocusHour: settings.chillCreditPerFocusHour,
       freeBlock: settings.freeBlock,

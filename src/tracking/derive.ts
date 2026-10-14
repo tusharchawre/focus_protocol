@@ -275,25 +275,24 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
 export type SegmentKind = 'off' | 'work' | 'junk' | 'other' | 'later';
 export type Segment = { kind: SegmentKind; start: number; end: number };
 
-const PRIORITY: SegmentKind[] = ['junk', 'work', 'off'];
+const PRIORITY: SegmentKind[] = ['junk', 'work', 'other'];
 
 /**
- * The day so far as segments: phone off, work (focus sessions), junk use, and other time;
- * the rest of the day after `now` is 'later'. Overlaps resolve junk > work > off.
+ * The day so far as segments: work (focus sessions), Junk app use, other apps in use, and off
+ * (screen off, switched off or just not used); the rest of the day after `now` is 'later'.
+ * "Other" is only time an app was actually open, so Junk + Other is roughly screen time.
+ * Overlaps resolve junk > work > other.
  */
-export function timeline(input: DayInput, overnightMinMinutes: number): Segment[] {
-  const { day, config, events, now } = input;
+export function timeline(input: DayInput): Segment[] {
+  const { day, config, now } = input;
   const window = dayWindow(day, config);
   const until = Math.min(Math.max(now, window.start), window.end);
 
-  const off: Interval[] = [];
-  const night = overnightOff(events, day, config, overnightMinMinutes);
-  if (night) off.push(night);
-  off.push(...offWindows(events).shutdowns.filter((w) => w !== night));
+  const uses = appUses(input.events, now);
   const layers: Record<string, Interval[]> = {
     junk: junkUses(input),
     work: input.focus,
-    off,
+    other: uses.filter((u) => classOf(u.app, input.rules) !== 'junk'),
   };
 
   const cuts = new Set([window.start, until]);
@@ -312,7 +311,7 @@ export function timeline(input: DayInput, overnightMinMinutes: number): Segment[
     if (end <= start) continue;
     const mid = (start + end) / 2;
     const kind =
-      PRIORITY.find((p) => layers[p].some((i) => i.start <= mid && i.end > mid)) ?? 'other';
+      PRIORITY.find((p) => layers[p].some((i) => i.start <= mid && i.end > mid)) ?? 'off';
     const last = segments[segments.length - 1];
     if (last?.kind === kind && last.end === start) last.end = end;
     else segments.push({ kind, start, end });

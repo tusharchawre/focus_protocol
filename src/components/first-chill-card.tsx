@@ -6,13 +6,15 @@ import type { TrackingDay } from '@/tracking/use-tracking-day';
 import { clockParts, formatClock, formatMinutes, formatTimeOfDay } from '@/time';
 import { Badge, BigNumber, Card, colors, Label, SegmentedBar, Text } from '@/ui';
 
-const SEGMENT_COLORS: Record<SegmentKind, string> = {
-  off: '#3A3A3C',
-  work: colors.good,
-  junk: colors.offTask,
-  other: '#2A2A2A',
-  later: colors.chip,
+/** One clearly different colour per state, each named in the legend under the bar. */
+const SEGMENTS: Record<SegmentKind, { color: string; label: string }> = {
+  off: { color: '#3A3A3C', label: 'Off' },
+  work: { color: colors.good, label: 'Work' },
+  junk: { color: colors.offTask, label: 'Junk' },
+  other: { color: '#7C7C80', label: 'Other apps' },
+  later: { color: colors.chip, label: 'Rest of day' },
 };
+const LEGEND_ORDER: SegmentKind[] = ['off', 'work', 'junk', 'other', 'later'];
 
 /**
  * Today's top card (design/screens/01-today.html, labelled FIRST CHILL): when entertainment
@@ -126,12 +128,14 @@ function ruleLabel(rule: ChillRule, earned: boolean) {
 function Timeline({ segments, focused }: { segments: Segment[]; focused: boolean }) {
   const total = (kind: SegmentKind) =>
     segments.filter((s) => s.kind === kind).reduce((sum, s) => sum + (s.end - s.start), 0) / 60_000;
-  const labels = [
-    total('off') > 0 && `Off ${formatMinutes(total('off'))}`,
-    total('work') > 0 && `Work ${formatMinutes(total('work'))}`,
-    total('junk') > 0 && `Junk ${formatMinutes(total('junk'))}`,
-    total('later') > 0 && 'Rest of day',
-  ].filter((label): label is string => Boolean(label));
+  // Only states that appear today, each with its time (the rest of the day has none yet).
+  const legend = LEGEND_ORDER.filter((kind) => total(kind) >= 1).map((kind) => ({
+    kind,
+    text:
+      kind === 'later'
+        ? SEGMENTS.later.label
+        : `${SEGMENTS[kind].label} ${formatMinutes(total(kind))}`,
+  }));
 
   return (
     <>
@@ -139,15 +143,24 @@ function Timeline({ segments, focused }: { segments: Segment[]; focused: boolean
         reveal={focused}
         segments={segments.map((s) => ({
           value: (s.end - s.start) / 60_000,
-          color: SEGMENT_COLORS[s.kind],
+          color: SEGMENTS[s.kind].color,
         }))}
-        accessibilityLabel={`Day so far: ${labels.join(', ')}`}
+        accessibilityLabel={`Day so far: ${legend.map((l) => l.text).join(', ')}`}
       />
-      <View style={styles.rowBetween}>
-        {labels.map((label) => (
-          <Text key={label} size={12} color={colors.muted}>
-            {label}
-          </Text>
+      <View style={styles.legend}>
+        {legend.map(({ kind, text }) => (
+          <View key={kind} style={styles.legendItem}>
+            <View
+              style={[
+                styles.dot,
+                { backgroundColor: SEGMENTS[kind].color },
+                kind === 'later' && styles.dotLater,
+              ]}
+            />
+            <Text size={12} color={colors.muted} tabular>
+              {text}
+            </Text>
+          </View>
         ))}
       </View>
     </>
@@ -167,5 +180,27 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 14,
+    rowGap: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  // The rest of the day is empty track, so its dot is an outline.
+  dotLater: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
   },
 });
