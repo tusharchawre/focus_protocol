@@ -102,3 +102,28 @@ test('without permission nothing is stored', async () => {
   expect(await syncTracking(db, source, settings, NOW)).toBe(false);
   expect((raw.query('SELECT COUNT(*) AS n FROM device_event').get() as { n: number }).n).toBe(0);
 });
+
+test('auto-checks never backfill days before the habit existed', async () => {
+  const { db, raw } = await testDb();
+  // Created this afternoon (the 14th), auto-checked from First chill.
+  raw.exec(
+    `INSERT INTO habit (name, type, category, schedule_kind, schedule_days, auto_check, created_at)
+     VALUES ('Phone off until work is done', 'avoid', 'growth', 'days', 127, 'off_until_work', ${NOW - 3600_000})`,
+  );
+  const at = (iso: string) => Date.parse(iso);
+  const youtube = 'com.google.android.youtube';
+  // Junk early on the 12th and 13th (would be slips), and at 2 PM today with no focus logged
+  // (earned by the 1 PM fallback).
+  const events: TrackingEvent[] = ['2026-10-12', '2026-10-13'].flatMap((day) => [
+    { kind: 'app_fg' as const, ts: at(`${day}T10:00:00Z`), app: youtube },
+    { kind: 'app_bg' as const, ts: at(`${day}T10:30:00Z`), app: youtube },
+  ]);
+  events.push({ kind: 'app_fg', ts: at('2026-10-14T14:00:00Z'), app: youtube });
+  events.push({ kind: 'app_bg', ts: at('2026-10-14T14:20:00Z'), app: youtube });
+
+  await syncTracking(db, new FakeSource(events), settings, NOW);
+  const logs = raw
+    .query("SELECT day, value FROM habit_log WHERE source = 'auto' ORDER BY day")
+    .all();
+  expect(logs).toEqual([{ day: '2026-10-14', value: 1 }]);
+});
