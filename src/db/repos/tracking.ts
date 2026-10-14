@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { DEFAULT_JUNK_APPS } from '@/tracking/apps';
-import type { AppClass, TrackingEvent } from '@/tracking/types';
+import type { AppClass, AppInfo, TrackingEvent, TrackingSource } from '@/tracking/types';
 
 import { notifyDbChanged } from '../events';
 
@@ -64,4 +64,74 @@ export async function setAppRule(db: SQLiteDatabase, app: string, appClass: AppC
     appClass,
   );
   notifyDbChanged();
+}
+
+/** Labels and icons are looked up again after this long (apps get renamed and re-iconed). */
+const APP_INFO_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Name and icon per package, from the cache, asking the source only for packages it doesn't
+ * know yet. Apps without a launcher entry are left out.
+ */
+export async function getAppInfos(
+  db: SQLiteDatabase,
+  source: TrackingSource,
+  packages: string[],
+  now = Date.now(),
+): Promise<Map<string, AppInfo>> {
+  const cached = await db.getAllAsync<{
+    package: string;
+    name: string;
+    icon: string | null;
+    launchable: number;
+    fetched_at: number;
+  }>('SELECT * FROM app_info');
+  const fresh = new Map(
+    cached
+      .filter((row) => now - row.fetched_at < APP_INFO_MAX_AGE_MS)
+      .map((row) => [row.package, row]),
+  );
+  const missing = packages.filter((p) => !fresh.has(p));
+  if (missing.length > 0) {
+    const found = new Map((await source.getApps(missing)).map((a) => [a.packageName, a]));
+    for (const pkg of missing) {
+      const app = found.get(pkg);
+      await db.runAsync(
+        `INSERT INTO app_info (package, name, icon, launchable, fetched_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (package) DO UPDATE SET name = excluded.name, icon = excluded.icon,
+           launchable = excluded.launchable, fetched_at = excluded.fetched_at`,
+        pkg,
+        app?.name ?? pkg,
+        app?.icon ?? null,
+        app ? 1 : 0,
+        now,
+      );
+      fresh.set(pkg, {
+        package: pkg,
+        name: app?.name ?? pkg,
+        icon: app?.icon ?? null,
+        launchable: app ? 1 : 0,
+        fetched_at: now,
+      });
+    }
+  }
+  const result = new Map<string, AppInfo>();
+  for (const pkg of packages) {
+    const row = fresh.get(pkg);
+    if (row?.launchable) result.set(pkg, { packageName: pkg, name: row.name, icon: row.icon });
+  }
+  return result;
+}
+
+/** The last utility event per kind ('call', 'hotspot'), to tell a change from a repeat. */
+export async function lastUtilityEvents(db: SQLiteDatabase, device: string) {
+  const rows = await db.getAllAsync<{ app: string; kind: TrackingEvent['kind'] }>(
+    `SELECT app, kind FROM device_event e
+     WHERE device = ? AND kind IN ('utility_start', 'utility_end') AND ts = (
+       SELECT MAX(ts) FROM device_event
+       WHERE device = e.device AND app = e.app AND kind IN ('utility_start', 'utility_end')
+     )`,
+    device,
+  );
+  return new Map(rows.map((row) => [row.app, row.kind]));
 }

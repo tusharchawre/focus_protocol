@@ -15,6 +15,7 @@ import { useSettings } from '@/settings/provider';
 
 import { useMockModeValue } from './mock-mode';
 
+import { registerBackgroundSync } from './background';
 import { trackingSource } from './source';
 import { syncTracking } from './sync';
 import type { TrackingSource } from './types';
@@ -54,6 +55,10 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
       console.warn('Tracking sync failed', error);
     }
   }, [db, source]);
+
+  useEffect(() => {
+    if (source.device === 'phone') registerBackgroundSync();
+  }, [source]);
 
   useEffect(() => {
     refresh();

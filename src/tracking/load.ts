@@ -6,7 +6,7 @@ import { dayConfig, type Settings } from '@/settings/model';
 import type { Day } from '@/time';
 
 import { type DayInput, dayWindow } from './derive';
-import { isMockSource } from './source';
+import { isMockSource } from './mock';
 import type { TrackingSource } from './types';
 
 const HOUR = 60 * 60_000;

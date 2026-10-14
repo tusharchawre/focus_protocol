@@ -4,7 +4,7 @@ import { notifyDbChanged } from '@/db/events';
 import { listHabits } from '@/db/repos/habits';
 import { logHabit } from '@/db/repos/logs';
 import { setSetting } from '@/db/repos/settings';
-import { insertEvents } from '@/db/repos/tracking';
+import { insertEvents, lastUtilityEvents } from '@/db/repos/tracking';
 import { serial } from '@/db/serial';
 import { isScheduledOn } from '@/habits/progress';
 import { dayConfig, type Settings } from '@/settings/model';
@@ -12,10 +12,10 @@ import { addDays, type Day, dayOf } from '@/time';
 
 import { bedtimeVerdict, dayWindow, firstChill, offUntilWorkVerdict, type Verdict } from './derive';
 import { loadTrackingDay } from './load';
-import type { TrackingSource } from './types';
+import type { TrackingEvent, TrackingSource } from './types';
 
 /** Events can land a little late; each sync re-reads this much before the last one. */
-const OVERLAP_MS = 15 * 60_000;
+const OVERLAP_MS = 10 * 60_000;
 /** How far back a first sync (or a new source) reaches. */
 const HISTORY_DAYS = 7;
 
@@ -37,11 +37,36 @@ export async function syncTracking(
   const from = last ? Math.max(earliest, last - OVERLAP_MS) : earliest;
 
   const events = await source.queryEvents(from, now);
-  const added = await insertEvents(db, source.device, events);
+  const added =
+    (await insertEvents(db, source.device, events)) +
+    (await insertEvents(db, source.device, await utilityChanges(db, source, now)));
   await setSetting(db, 'trackingLastSync', { ...settings.trackingLastSync, [source.device]: now });
   const checked = await runAutoChecks(db, source, settings, now);
   if (added > 0 || checked > 0) notifyDbChanged();
   return true;
+}
+
+/**
+ * Android has no history of calls or hotspot, so each sync samples them and stores a change as
+ * utility_start / utility_end at the time it was seen. First chill and the timeline then treat
+ * those windows as utility, not judged.
+ */
+async function utilityChanges(
+  db: SQLiteDatabase,
+  source: TrackingSource,
+  now: number,
+): Promise<TrackingEvent[]> {
+  const state = await source.getUtilityState();
+  const last = await lastUtilityEvents(db, source.device);
+  const changes: TrackingEvent[] = [];
+  for (const [app, on] of [
+    ['call', state.call],
+    ['hotspot', state.hotspot],
+  ] as const) {
+    const wasOn = last.get(app) === 'utility_start';
+    if (on !== wasOn) changes.push({ kind: on ? 'utility_start' : 'utility_end', ts: now, app });
+  }
+  return changes;
 }
 
 /**

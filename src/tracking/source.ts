@@ -1,5 +1,6 @@
 import type { DayConfig } from '@/time';
 
+import { androidSource } from './android';
 import { MockTrackingSource } from './mock';
 import type { MockMode } from './mode';
 import type { AppInfo, TrackingEvent, TrackingSource, UtilityState } from './types';
@@ -24,20 +25,20 @@ class NoTrackingSource implements TrackingSource {
 }
 
 const none = new NoTrackingSource();
+/** Created once: null in Expo Go and on iOS, where the module isn't built in. */
+const android = androidSource();
 let mock: { key: string; source: MockTrackingSource } | null = null;
 
 /**
- * The tracking source in use: the mock while a mock scenario is on (on its scratch database),
- * otherwise none until the Android module exists. One instance per scenario run, so a granted
- * mock permission survives re-renders.
+ * The tracking source in use. This is the single plug-in point:
+ * - a mock scenario is on (scratch database): the mock, in any build;
+ * - Android build with the usage-tracker module: the phone's real usage events;
+ * - otherwise (Expo Go, iOS): none, and Today says "Not tracked".
+ * One mock instance per scenario run, so a granted mock permission survives re-renders.
  */
 export function trackingSource(mode: MockMode | null, config: DayConfig): TrackingSource {
-  if (!mode) return none;
+  if (!mode) return android ?? none;
   const key = `${mode.database}:${mode.scenario}`;
   if (mock?.key !== key) mock = { key, source: new MockTrackingSource(mode.scenario, config) };
   return mock.source;
-}
-
-export function isMockSource(source: TrackingSource): source is MockTrackingSource {
-  return source instanceof MockTrackingSource;
 }

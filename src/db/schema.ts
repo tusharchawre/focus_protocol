@@ -217,6 +217,19 @@ export const migrations: Migration[] = [
 
   DELETE FROM settings WHERE key IN ('mockScenario', 'trackingLastSync');
   `,
+
+  // v10: app labels and icons from the phone, cached so App tags doesn't ask Android for them
+  // every time. Apps without a launcher entry are cached too (launchable = 0), so they're
+  // skipped instead of looked up again.
+  `
+  CREATE TABLE app_info (
+    package TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    icon TEXT,
+    launchable INTEGER NOT NULL,
+    fetched_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

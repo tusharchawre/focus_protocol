@@ -172,3 +172,7 @@ export class MockTrackingSource implements TrackingSource {
     return { call: false, hotspot: false };
   }
 }
+
+export function isMockSource(source: TrackingSource): source is MockTrackingSource {
+  return source instanceof MockTrackingSource;
+}
