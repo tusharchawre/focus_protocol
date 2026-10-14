@@ -88,15 +88,16 @@ class UsageTrackerModule : Module() {
 
   private fun hasUsageAccess(): Boolean {
     val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      appOps.unsafeCheckOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
-      )
+    val op = AppOpsManager.OPSTR_GET_USAGE_STATS
+    // Android 10–15 want unsafeCheckOpNoThrow; 16 (API 36) deprecates it and brings
+    // checkOpNoThrow back, which is also the call before 10.
+    val sdk = Build.VERSION.SDK_INT
+    val mode = if (sdk >= Build.VERSION_CODES.Q && sdk < Build.VERSION_CODES.BAKLAVA) {
+      @Suppress("DEPRECATION")
+      appOps.unsafeCheckOpNoThrow(op, Process.myUid(), context.packageName)
     } else {
       @Suppress("DEPRECATION")
-      appOps.checkOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
-      )
+      appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
     }
     return if (mode == AppOpsManager.MODE_DEFAULT) {
       context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
