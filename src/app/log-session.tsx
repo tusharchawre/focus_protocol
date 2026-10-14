@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getDayValue } from '@/db/repos/day';
 import { listHabits } from '@/db/repos/habits';
-import { logPastSession } from '@/db/repos/sessions';
+import { activeMs, discardSession, getOpenSession, logPastSession } from '@/db/repos/sessions';
 import { listTags } from '@/db/repos/tags';
 import { useDbQuery } from '@/db/use-db-query';
 import { targetOf } from '@/habits/progress';
@@ -34,6 +34,9 @@ import {
   PressableScale,
 } from '@/ui';
 
+/** A live timer younger than this was only opened, not used: a past log replaces it. */
+const ABANDON_MS = 2 * 60_000;
+
 type Part = 'activity' | 'tag' | 'minutes' | 'day' | 'time';
 
 const MINUTE_CHOICES = [15, 30, 45, 60, 90];
@@ -51,7 +54,7 @@ export default function LogSessionScreen() {
   const today = useToday();
   const now = useNow();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ habitId?: string }>();
+  const params = useLocalSearchParams<{ habitId?: string; fromSession?: string }>();
 
   const habits = useDbQuery('timed-habits', async (db) =>
     (await listHabits(db, dayConfig(settings))).filter((h) => h.type === 'timed'),
@@ -91,6 +94,23 @@ export default function LogSessionScreen() {
         day,
         start,
       });
+      // Opened from a live timer that was only just started (by opening the screen): the past
+      // log replaces it, so drop the timer and close both screens. A timer with real time on it
+      // keeps running.
+      if (params.fromSession) {
+        const open = await getOpenSession(db);
+        if (
+          open &&
+          open.id === Number(params.fromSession) &&
+          activeMs(open, Date.now()) < ABANDON_MS
+        ) {
+          await discardSession(db, open.id);
+          if (router.canDismiss()) {
+            router.dismiss(2);
+            return;
+          }
+        }
+      }
       goBack();
     });
 

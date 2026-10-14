@@ -261,7 +261,8 @@ export default function SessionScreen() {
         onPress={() =>
           push({
             pathname: '/log-session',
-            params: { habitId: activity.id },
+            // So saving a past log can drop this timer if it was only just started.
+            params: { habitId: activity.id, fromSession: session.id },
           })
         }
         accessibilityRole="link"
