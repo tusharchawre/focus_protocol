@@ -275,7 +275,7 @@ describe('chill credit', () => {
       ],
       [focus('2026-10-14 12:00', '2026-10-14 14:00')],
     );
-    expect(result).toEqual({ earned: 30, spent: 20, balance: 10 });
+    expect(result).toEqual({ earned: 30, spent: 20, balance: 10, insideFree: 80 });
   });
 
   test('can go negative', () => {

@@ -1,0 +1,376 @@
+// The numbers behind the Today card and the "Where today went" report. Pure functions over
+// derived day inputs: nothing here is stored, and every sentence the UI shows is built from
+// these results, never hardcoded.
+
+import type { FocusSession } from '@/db/repos/sessions';
+import { minuteOfDay, minutesSinceDayStart, parseTimeOfDay } from '@/time';
+
+import { classOf } from './apps';
+import {
+  type AppUse,
+  type ChillSettings,
+  type DayInput,
+  dayWindow,
+  firstChill,
+  type FirstChill,
+  type Interval,
+  appUses,
+  normalizeEvents,
+  utilityWindows,
+} from './derive';
+import type { AppClass } from './types';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** Uses of the same app less than this apart are one session (switching screens inside it). */
+const SAME_SESSION_GAP = MINUTE;
+
+/** Days needed on each side of the cutoff before comparing them. */
+export const MIN_DAYS_PER_SIDE = 5;
+
+const ms = (i: Interval) => i.end - i.start;
+const toMinutes = (msValue: number) => Math.round(msValue / MINUTE);
+
+function clip(i: Interval, to: Interval): Interval | null {
+  const start = Math.max(i.start, to.start);
+  const end = Math.min(i.end, to.end);
+  return end > start ? { start, end } : null;
+}
+
+/** The part of the day that has happened: [day start, now) clipped to the day. */
+export function elapsed(input: DayInput): Interval {
+  const window = dayWindow(input.day, input.config);
+  return { start: window.start, end: Math.min(Math.max(input.now, window.start), window.end) };
+}
+
+/** App uses inside the elapsed day, clipped to it. */
+function dayUses(input: DayInput): AppUse[] {
+  const span = elapsed(input);
+  return appUses(input.events, input.now)
+    .map((u) => {
+      const c = clip(u, span);
+      return c ? { app: u.app, ...c } : null;
+    })
+    .filter((u): u is AppUse => u !== null);
+}
+
+function dayFocus(input: DayInput): FocusSession[] {
+  const window = dayWindow(input.day, input.config);
+  return input.focus.filter((f) => f.end > window.start && f.start < window.end);
+}
+
+/** Same-app uses under a minute apart, merged: what a person would call one session. */
+export function appSessions(uses: AppUse[]): AppUse[] {
+  const sorted = [...uses].sort((a, b) => a.start - b.start);
+  const sessions: AppUse[] = [];
+  for (const use of sorted) {
+    const last = sessions[sessions.length - 1];
+    if (last && last.app === use.app && use.start - last.end < SAME_SESSION_GAP) {
+      last.end = Math.max(last.end, use.end);
+    } else {
+      sessions.push({ ...use });
+    }
+  }
+  return sessions;
+}
+
+// ─── Minutes per hour ────────────────────────────────────────────────────────
+
+export type HourBar = { utility: number; focus: number; other: number; junk: number };
+const BAR_PRIORITY = ['junk', 'focus', 'utility', 'other'] as const;
+
+/**
+ * 24 hours from the day's start, each with minutes of Junk, focus, calls/hotspot and other
+ * apps. Every moment counts once, in that order of priority, so a bar never passes 60.
+ */
+export function hourBars(input: DayInput): HourBar[] {
+  const span = elapsed(input);
+  const uses = dayUses(input);
+  const layers: Record<(typeof BAR_PRIORITY)[number], Interval[]> = {
+    junk: uses.filter((u) => classOf(u.app, input.rules) === 'junk'),
+    focus: dayFocus(input),
+    utility: utilityWindows(input.events, input.now),
+    other: uses.filter((u) => classOf(u.app, input.rules) !== 'junk'),
+  };
+  const bars: HourBar[] = Array.from({ length: 24 }, () => ({
+    utility: 0,
+    focus: 0,
+    other: 0,
+    junk: 0,
+  }));
+
+  const cuts = new Set([span.start, span.end]);
+  for (const list of Object.values(layers)) {
+    for (const i of list) {
+      const c = clip(i, span);
+      if (c) {
+        cuts.add(c.start);
+        cuts.add(c.end);
+      }
+    }
+  }
+  for (let h = 1; h < 24; h++) {
+    const t = span.start + h * HOUR;
+    if (t < span.end) cuts.add(t);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  for (let k = 0; k < points.length - 1; k++) {
+    const [start, end] = [points[k], points[k + 1]];
+    const mid = (start + end) / 2;
+    const kind = BAR_PRIORITY.find((p) => layers[p].some((i) => i.start <= mid && i.end > mid));
+    if (!kind) continue;
+    const hour = Math.min(23, Math.floor((start - span.start) / HOUR));
+    bars[hour][kind] += (end - start) / MINUTE;
+  }
+  for (const bar of bars) {
+    for (const key of BAR_PRIORITY) bar[key] = Math.round(bar[key] * 10) / 10;
+  }
+  return bars;
+}
+
+// ─── One day's numbers ───────────────────────────────────────────────────────
+
+export type DayStats = {
+  day: string;
+  hasData: boolean;
+  chill: FirstChill;
+  firstJunk: { at: number; app: string } | null;
+  /** Minutes after the day's start (4 AM = 0), for averaging times of day. */
+  firstJunkMinute: number | null;
+  /** Focus that ended before the first Junk; with no Junk yet, all focus so far. */
+  focusBefore: number;
+  focus: number;
+  junk: number;
+  other: number;
+  /** Junk + other apps. */
+  screen: number;
+  pickups: number;
+};
+
+export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
+  const uses = dayUses(input);
+  const junk = uses.filter((u) => classOf(u.app, input.rules) === 'junk');
+  const other = uses.filter((u) => classOf(u.app, input.rules) !== 'junk');
+  const focusList = dayFocus(input);
+  const focus = focusList.reduce((sum, f) => sum + f.minutes, 0);
+  const chill = firstChill(input, settings);
+  const firstJunk =
+    chill.status === 'earned' || chill.status === 'slip' ? { at: chill.at, app: chill.app } : null;
+  const focusBefore = firstJunk
+    ? focusList.filter((f) => f.end <= firstJunk.at).reduce((sum, f) => sum + f.minutes, 0)
+    : focus;
+  const junkMinutes = toMinutes(junk.reduce((sum, u) => sum + ms(u), 0));
+  const otherMinutes = toMinutes(other.reduce((sum, u) => sum + ms(u), 0));
+  return {
+    day: input.day,
+    hasData: chill.status !== 'noData',
+    chill,
+    firstJunk,
+    firstJunkMinute: firstJunk
+      ? minutesSinceDayStart(
+          minuteOfDay(firstJunk.at, input.config.timeZone),
+          input.config.boundaryHour,
+        )
+      : null,
+    focusBefore,
+    focus,
+    junk: junkMinutes,
+    other: otherMinutes,
+    screen: junkMinutes + otherMinutes,
+    pickups: pickups(input),
+  };
+}
+
+/** Times the phone was unlocked (screen-ons where the phone reports no unlocks). */
+export function pickups(input: DayInput): number {
+  const span = elapsed(input);
+  const events = normalizeEvents(input.events).filter((e) => e.ts >= span.start && e.ts < span.end);
+  const unlocks = events.filter((e) => e.kind === 'unlock').length;
+  return unlocks > 0 ? unlocks : events.filter((e) => e.kind === 'screen_on').length;
+}
+
+/** Median length of a screen-on stretch, in ms, or null with none. */
+export function medianScreenSession(input: DayInput): number | null {
+  const span = elapsed(input);
+  const lengths: number[] = [];
+  let on: number | null = null;
+  for (const e of normalizeEvents(input.events)) {
+    if (e.ts < span.start || e.ts >= span.end) continue;
+    if ((e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup') && on === null)
+      on = e.ts;
+    if ((e.kind === 'screen_off' || e.kind === 'shutdown') && on !== null) {
+      lengths.push(e.ts - on);
+      on = null;
+    }
+  }
+  if (lengths.length === 0) return null;
+  lengths.sort((a, b) => a - b);
+  const mid = Math.floor(lengths.length / 2);
+  return lengths.length % 2 ? lengths[mid] : (lengths[mid - 1] + lengths[mid]) / 2;
+}
+
+export function longestFocus(input: DayInput): FocusSession | null {
+  return dayFocus(input).reduce<FocusSession | null>(
+    (best, f) => (!best || f.minutes > best.minutes ? f : best),
+    null,
+  );
+}
+
+export type Averages = {
+  /** Days that had any data. */
+  days: number;
+  firstJunkMinute: number | null;
+  focus: number;
+  focusBefore: number;
+  junk: number;
+  screen: number;
+  pickups: number;
+};
+
+/** Means over days with data; the first-junk time over days that had one. */
+export function averages(stats: DayStats[]): Averages {
+  const withData = stats.filter((s) => s.hasData);
+  const mean = (values: number[]) =>
+    values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+  const firsts = withData.map((s) => s.firstJunkMinute).filter((m): m is number => m !== null);
+  return {
+    days: withData.length,
+    firstJunkMinute: firsts.length ? mean(firsts) : null,
+    focus: mean(withData.map((s) => s.focus)),
+    focusBefore: mean(withData.map((s) => s.focusBefore)),
+    junk: mean(withData.map((s) => s.junk)),
+    screen: mean(withData.map((s) => s.screen)),
+    pickups: mean(withData.map((s) => s.pickups)),
+  };
+}
+
+// ─── How Junk happens ────────────────────────────────────────────────────────
+
+export const JUNK_BUCKETS = [
+  { label: '< 1m', upTo: 1 },
+  { label: '1–5m', upTo: 5 },
+  { label: '5–15m', upTo: 15 },
+  { label: '15m +', upTo: Infinity },
+] as const;
+
+export type JunkBucket = { label: string; count: number; minutes: number };
+
+/** Junk sessions grouped by length. */
+export function junkBuckets(input: DayInput): JunkBucket[] {
+  const sessions = appSessions(
+    dayUses(input).filter((u) => classOf(u.app, input.rules) === 'junk'),
+  );
+  return JUNK_BUCKETS.map((bucket, i) => {
+    const from = i === 0 ? 0 : JUNK_BUCKETS[i - 1].upTo;
+    const inBucket = sessions.filter((s) => {
+      const m = ms(s) / MINUTE;
+      return m >= from && m < bucket.upTo;
+    });
+    return {
+      label: bucket.label,
+      count: inBucket.length,
+      minutes: toMinutes(inBucket.reduce((sum, s) => sum + ms(s), 0)),
+    };
+  });
+}
+
+/** Home screens aren't a reason to open Junk; look past them to the app before. */
+const isLauncher = (app: string) => /launcher|\.home$|homescreen|systemui/i.test(app);
+
+export const FRESH_UNLOCK = 'fresh';
+
+/**
+ * What came right before each Junk session: the app in front just before it, or a fresh
+ * unlock when the screen came on and Junk was the first app. Most frequent first.
+ */
+export function leadIns(input: DayInput): { app: string; count: number }[] {
+  const sessions = appSessions(dayUses(input)).filter((s) => !isLauncher(s.app));
+  const screenOns = normalizeEvents(input.events)
+    .filter((e) => e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup')
+    .map((e) => e.ts);
+  const counts = new Map<string, number>();
+  for (const [index, session] of sessions.entries()) {
+    if (classOf(session.app, input.rules) !== 'junk') continue;
+    const previous = sessions[index - 1];
+    const lastOn = screenOns.filter((t) => t <= session.start).at(-1) ?? -Infinity;
+    const lead = previous && previous.end > lastOn ? previous.app : FRESH_UNLOCK;
+    counts.set(lead, (counts.get(lead) ?? 0) + 1);
+  }
+  return [...counts].map(([app, count]) => ({ app, count })).sort((a, b) => b.count - a.count);
+}
+
+// ─── Apps ────────────────────────────────────────────────────────────────────
+
+export type AppRow = { app: string; cls: AppClass; minutes: number; opens: number; vsAvg: number };
+
+/** Today's most used apps with opens and the change against their average on earlier days. */
+export function appRows(today: DayInput, earlier: DayInput[], limit = 6): AppRow[] {
+  const minutesByApp = (input: DayInput) => {
+    const totals = new Map<string, { ms: number; opens: number }>();
+    for (const s of appSessions(dayUses(input))) {
+      const t = totals.get(s.app) ?? { ms: 0, opens: 0 };
+      t.ms += ms(s);
+      t.opens += 1;
+      totals.set(s.app, t);
+    }
+    return totals;
+  };
+  const todayTotals = minutesByApp(today);
+  const history = earlier.map(minutesByApp).filter((m) => m.size > 0);
+  return [...todayTotals]
+    .filter(([app]) => !isLauncher(app))
+    .map(([app, t]) => {
+      const avgMs = history.length
+        ? history.reduce((sum, m) => sum + (m.get(app)?.ms ?? 0), 0) / history.length
+        : t.ms;
+      return {
+        app,
+        cls: classOf(app, today.rules),
+        minutes: toMinutes(t.ms),
+        opens: t.opens,
+        vsAvg: toMinutes(t.ms - avgMs),
+      };
+    })
+    .filter((r) => r.minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, limit);
+}
+
+// ─── Week patterns ───────────────────────────────────────────────────────────
+
+/** The heaviest run of `hours` consecutive hours (wrapping) across days of junk-per-hour rows. */
+export function junkCluster(rows: number[][], hours = 4) {
+  const totals = Array.from({ length: 24 }, (_, h) =>
+    rows.reduce((sum, r) => sum + (r[h] ?? 0), 0),
+  );
+  const all = totals.reduce((a, b) => a + b, 0);
+  if (all < 30) return null;
+  let best = { start: 0, minutes: -1 };
+  for (let start = 0; start < 24; start++) {
+    let minutes = 0;
+    for (let k = 0; k < hours; k++) minutes += totals[(start + k) % 24];
+    if (minutes > best.minutes) best = { start, minutes };
+  }
+  return { startHour: best.start, endHour: (best.start + hours) % 24, share: best.minutes / all };
+}
+
+/**
+ * Junk totals on days whose first Junk came before vs at/after `cutoff` ('13:00'). Null until
+ * there are MIN_DAYS_PER_SIDE days on each side.
+ */
+export function earlyJunkCost(stats: DayStats[], cutoff: string, boundaryHour: number) {
+  const cut = minutesSinceDayStart(parseTimeOfDay(cutoff), boundaryHour);
+  const days = stats.filter((s) => s.firstJunkMinute !== null);
+  const before = days.filter((s) => s.firstJunkMinute! < cut);
+  const after = days.filter((s) => s.firstJunkMinute! >= cut);
+  if (before.length < MIN_DAYS_PER_SIDE || after.length < MIN_DAYS_PER_SIDE) return null;
+  const mean = (list: DayStats[]) =>
+    Math.round(list.reduce((sum, s) => sum + s.junk, 0) / list.length);
+  return {
+    before: mean(before),
+    after: mean(after),
+    beforeDays: before.length,
+    afterDays: after.length,
+  };
+}

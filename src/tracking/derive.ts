@@ -116,20 +116,23 @@ export function appUses(events: TrackingEvent[], now: number): AppUse[] {
   return uses;
 }
 
-/** Calls and hotspot as intervals; one still running lasts until `now`. */
-export function utilityWindows(events: TrackingEvent[], now: number): Interval[] {
+/** Calls and hotspot as intervals ('call' / 'hotspot'); one still running lasts until `now`. */
+export function utilityWindows(
+  events: TrackingEvent[],
+  now: number,
+): (Interval & { app: string })[] {
   const open = new Map<string, number>();
-  const windows: Interval[] = [];
+  const windows: (Interval & { app: string })[] = [];
   for (const e of normalizeEvents(events)) {
     if (e.ts > now) break;
     const key = e.app ?? 'utility';
     if (e.kind === 'utility_start' && !open.has(key)) open.set(key, e.ts);
     if (e.kind === 'utility_end' && open.has(key)) {
-      windows.push({ start: open.get(key)!, end: e.ts });
+      windows.push({ app: key, start: open.get(key)!, end: e.ts });
       open.delete(key);
     }
   }
-  for (const start of open.values()) windows.push({ start, end: now });
+  for (const [app, start] of open) windows.push({ app, start, end: now });
   return windows.sort((a, b) => a.start - b.start);
 }
 
@@ -344,7 +347,8 @@ function mergeSlivers(segments: Segment[]): Segment[] {
 
 // ─── Chill credit ────────────────────────────────────────────────────────────
 
-export type ChillCredit = { earned: number; spent: number; balance: number };
+/** Minutes: credit earned from focus, Junk outside the Free block (spent), Junk inside it (not counted). */
+export type ChillCredit = { earned: number; spent: number; balance: number; insideFree: number };
 
 function overlapMs(a: Interval, list: Interval[]) {
   return list.reduce(
@@ -366,13 +370,12 @@ export function chillCredit(
     .filter((f) => f.end > window.start && f.start < window.end)
     .reduce((sum, f) => sum + f.minutes, 0);
   const free = rangeInDay(input.day, freeBlock, input.config);
-  const spentMs = junkUses(input).reduce(
-    (sum, u) => sum + (u.end - u.start) - overlapMs(u, free),
-    0,
-  );
+  const junk = junkUses(input);
+  const freeMs = junk.reduce((sum, u) => sum + overlapMs(u, free), 0);
+  const spentMs = junk.reduce((sum, u) => sum + (u.end - u.start), 0) - freeMs;
   const earned = Math.round((focusMinutes * perFocusHour) / 60);
   const spent = Math.round(spentMs / MINUTE);
-  return { earned, spent, balance: earned - spent };
+  return { earned, spent, balance: earned - spent, insideFree: Math.round(freeMs / MINUTE) };
 }
 
 // ─── Auto-checks ─────────────────────────────────────────────────────────────

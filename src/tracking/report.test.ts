@@ -1,0 +1,246 @@
+import { describe, expect, test } from 'bun:test';
+
+import type { FocusSession } from '@/db/repos/sessions';
+
+import type { DayInput } from './derive';
+import {
+  appRows,
+  appSessions,
+  averages,
+  dayStats,
+  earlyJunkCost,
+  FRESH_UNLOCK,
+  hourBars,
+  junkBuckets,
+  junkCluster,
+  leadIns,
+  medianScreenSession,
+  type DayStats,
+} from './report';
+import type { AppClass, TrackingEvent } from './types';
+
+const config = { boundaryHour: 4, timeZone: 'UTC' };
+const DAY = '2026-10-14';
+const at = (when: string) => Date.parse(`${when.replace(' ', 'T')}:00Z`);
+const ev = (kind: TrackingEvent['kind'], when: string, app: string | null = null) => ({
+  kind,
+  ts: at(when),
+  app,
+});
+const use = (app: string, from: string, to: string) => [
+  ev('app_fg', from, app),
+  ev('app_bg', to, app),
+];
+const focus = (from: string, to: string): FocusSession => ({
+  start: at(from),
+  end: at(to),
+  minutes: (at(to) - at(from)) / 60_000,
+  source: 'timer',
+});
+
+const YT = 'com.google.android.youtube';
+const CHAT = 'com.whatsapp';
+const rules = new Map<string, AppClass>([[YT, 'junk']]);
+const settings = { focusMinutesBeforeChill: 60, earnedAfterTime: '13:00' };
+const input = (events: TrackingEvent[], extra: Partial<DayInput> = {}): DayInput => ({
+  day: DAY,
+  config,
+  events,
+  rules,
+  focus: [],
+  now: at('2026-10-14 23:00'),
+  ...extra,
+});
+
+describe('hour bars', () => {
+  test('each minute counts once: junk over focus over calls over other apps', () => {
+    const events = [
+      ...use(CHAT, '2026-10-14 12:00', '2026-10-14 12:20'),
+      ev('utility_start', '2026-10-14 12:10', 'call'),
+      ev('utility_end', '2026-10-14 12:30', 'call'),
+      ...use(YT, '2026-10-14 12:40', '2026-10-14 13:20'),
+    ];
+    const bars = hourBars(
+      input(events, { focus: [focus('2026-10-14 12:30', '2026-10-14 12:50')] }),
+    );
+    // 12 PM is hour 8 after the 4 AM start.
+    expect(bars[8]).toEqual({ utility: 20, focus: 10, other: 10, junk: 20 });
+    expect(bars[9]).toEqual({ utility: 0, focus: 0, other: 0, junk: 20 });
+    for (const bar of bars)
+      expect(bar.utility + bar.focus + bar.other + bar.junk).toBeLessThanOrEqual(60);
+  });
+
+  test('hours after now stay empty', () => {
+    const bars = hourBars(
+      input(use(CHAT, '2026-10-14 12:00', '2026-10-14 18:00'), { now: at('2026-10-14 13:00') }),
+    );
+    expect(bars[8].other).toBe(60);
+    expect(bars[9].other).toBe(0);
+  });
+});
+
+describe('day stats', () => {
+  test('first junk, focus before it, screen and pickups', () => {
+    const events = [
+      ev('unlock', '2026-10-14 11:00'),
+      ...use(CHAT, '2026-10-14 11:01', '2026-10-14 11:31'),
+      ev('screen_off', '2026-10-14 11:31'),
+      ev('unlock', '2026-10-14 14:00'),
+      ...use(YT, '2026-10-14 14:01', '2026-10-14 14:46'),
+    ];
+    const stats = dayStats(
+      input(events, {
+        focus: [
+          focus('2026-10-14 12:00', '2026-10-14 13:15'),
+          focus('2026-10-14 15:00', '2026-10-14 15:30'),
+        ],
+      }),
+      settings,
+    );
+    expect(stats).toMatchObject({
+      hasData: true,
+      firstJunk: { at: at('2026-10-14 14:01'), app: YT },
+      firstJunkMinute: 10 * 60 + 1,
+      focusBefore: 75,
+      focus: 105,
+      junk: 45,
+      other: 30,
+      screen: 75,
+      pickups: 2,
+    });
+  });
+
+  test('before any junk, focus before is the focus so far', () => {
+    const stats = dayStats(
+      input(use(CHAT, '2026-10-14 11:00', '2026-10-14 11:10'), {
+        focus: [focus('2026-10-14 12:00', '2026-10-14 12:40')],
+      }),
+      settings,
+    );
+    expect(stats.firstJunk).toBeNull();
+    expect(stats.focusBefore).toBe(40);
+  });
+
+  test('averages skip days without data and time-of-day without junk', () => {
+    const day = (over: Partial<DayStats>): DayStats => ({
+      day: DAY,
+      hasData: true,
+      chill: { status: 'notYet', utilityAt: null },
+      firstJunk: null,
+      firstJunkMinute: null,
+      focusBefore: 0,
+      focus: 0,
+      junk: 0,
+      other: 0,
+      screen: 0,
+      pickups: 0,
+      ...over,
+    });
+    const avg = averages([
+      day({ firstJunkMinute: 600, junk: 60, focus: 120 }),
+      day({ firstJunkMinute: 400, junk: 120, focus: 0 }),
+      day({ junk: 0 }),
+      day({ hasData: false, junk: 999 }),
+    ]);
+    expect(avg).toMatchObject({ days: 3, firstJunkMinute: 500, junk: 60, focus: 40 });
+  });
+});
+
+describe('sessions and junk', () => {
+  test('same-app uses under a minute apart are one session', () => {
+    const uses = [
+      { app: YT, start: 0, end: 60_000 },
+      { app: YT, start: 90_000, end: 120_000 },
+      { app: CHAT, start: 130_000, end: 140_000 },
+      { app: YT, start: 400_000, end: 500_000 },
+    ];
+    expect(appSessions(uses).map((s) => [s.app, s.start, s.end])).toEqual([
+      [YT, 0, 120_000],
+      [CHAT, 130_000, 140_000],
+      [YT, 400_000, 500_000],
+    ]);
+  });
+
+  test('junk sessions by length', () => {
+    const events = [
+      ev('app_fg', '2026-10-14 13:00', YT),
+      { kind: 'app_bg' as const, ts: at('2026-10-14 13:00') + 30_000, app: YT },
+      ...use(YT, '2026-10-14 14:00', '2026-10-14 14:03'),
+      ...use(YT, '2026-10-14 15:00', '2026-10-14 15:20'),
+    ];
+    expect(junkBuckets(input(events)).map((b) => [b.label, b.count, b.minutes])).toEqual([
+      ['< 1m', 1, 1],
+      ['1–5m', 1, 3],
+      ['5–15m', 0, 0],
+      ['15m +', 1, 20],
+    ]);
+  });
+
+  test('what led into junk: the app before it, or a fresh unlock', () => {
+    const events = [
+      ev('unlock', '2026-10-14 11:00'),
+      ...use(CHAT, '2026-10-14 11:00', '2026-10-14 11:05'),
+      ...use('com.google.android.apps.nexuslauncher', '2026-10-14 11:05', '2026-10-14 11:06'),
+      ...use(YT, '2026-10-14 11:06', '2026-10-14 11:20'),
+      ev('screen_off', '2026-10-14 11:20'),
+      ev('unlock', '2026-10-14 15:00'),
+      ...use(YT, '2026-10-14 15:00', '2026-10-14 15:10'),
+    ];
+    expect(leadIns(input(events))).toEqual([
+      { app: CHAT, count: 1 },
+      { app: FRESH_UNLOCK, count: 1 },
+    ]);
+  });
+
+  test('median screen session', () => {
+    const events = [
+      ev('unlock', '2026-10-14 11:00'),
+      ev('screen_off', '2026-10-14 11:02'),
+      ev('unlock', '2026-10-14 12:00'),
+      ev('screen_off', '2026-10-14 12:10'),
+      ev('unlock', '2026-10-14 13:00'),
+      ev('screen_off', '2026-10-14 13:04'),
+    ];
+    expect(medianScreenSession(input(events))).toBe(4 * 60_000);
+  });
+});
+
+describe('apps and week', () => {
+  test('apps table: today, opens and change against earlier days', () => {
+    const today = input([
+      ...use(YT, '2026-10-14 12:00', '2026-10-14 12:30'),
+      ...use(YT, '2026-10-14 14:00', '2026-10-14 14:10'),
+    ]);
+    const yesterday = input(use(YT, '2026-10-13 12:00', '2026-10-13 13:00'), {
+      day: '2026-10-13',
+      now: at('2026-10-14 23:00'),
+    });
+    expect(appRows(today, [yesterday])).toEqual([
+      { app: YT, cls: 'junk', minutes: 40, opens: 2, vsAvg: -20 },
+    ]);
+  });
+
+  test('the heaviest 4-hour stretch of junk, wrapping past midnight', () => {
+    const row = Array(24).fill(0);
+    row[18] = 30; // 10 PM
+    row[19] = 40;
+    row[20] = 20;
+    row[21] = 10; // 1 AM
+    row[5] = 10;
+    expect(junkCluster([row, row])).toEqual({ startHour: 18, endHour: 22, share: 200 / 220 });
+    expect(junkCluster([Array(24).fill(1)].map((r) => r.map(() => 0)))).toBeNull();
+  });
+
+  test('early first junk comparison needs 5 days on each side', () => {
+    const day = (minute: number, junk: number) => ({ firstJunkMinute: minute, junk }) as DayStats;
+    const early = Array.from({ length: 5 }, () => day(8 * 60, 240));
+    const late = Array.from({ length: 4 }, () => day(10 * 60, 120));
+    expect(earlyJunkCost([...early, ...late], '13:00', 4)).toBeNull();
+    expect(earlyJunkCost([...early, ...late, day(11 * 60, 140)], '13:00', 4)).toEqual({
+      before: 240,
+      after: 124,
+      beforeDays: 5,
+      afterDays: 5,
+    });
+  });
+});

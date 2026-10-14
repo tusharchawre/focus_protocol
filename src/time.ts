@@ -176,11 +176,11 @@ export function formatClock(ts: number, timeZone: string) {
   return `${time} ${period}`;
 }
 
-/** Minutes as '45m', '1h 5m', '2h'; whole and half hours from an hour up as '1.5h'. */
+/** Minutes as '45m', '1h 05m', '2h'; whole and half hours from an hour up as '1.5h'. */
 export function formatMinutes(minutes: number, { halfHours = false } = {}) {
   const m = Math.round(Math.abs(minutes));
   if (halfHours && m >= 60 && m % 30 === 0) return `${m / 60}h`;
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
-  return m % 60 === 0 ? `${h}h` : `${h}h ${m % 60}m`;
+  return m % 60 === 0 ? `${h}h` : `${h}h ${String(m % 60).padStart(2, '0')}m`;
 }
