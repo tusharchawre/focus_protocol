@@ -15,13 +15,16 @@ import { SQLiteProvider } from 'expo-sqlite';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
+import { MockModeProvider } from '@/tracking/mock-mode';
+import { cleanupMockDatabases, readMockMode } from '@/tracking/mode';
+import { TrackingProvider } from '@/tracking/provider';
 import { SettingsProvider } from '@/settings/provider';
 import { colors } from '@/ui';
 
@@ -55,6 +58,10 @@ export default function RootLayout() {
     InstrumentSerif_400Regular_Italic,
   });
   const ready = fontsLoaded || !!fontError;
+  // Mock tracking runs on a scratch copy of the database; changing it reopens the app there.
+  const [mockMode, setMockMode] = useState(readMockMode);
+  const databaseName = mockMode?.database ?? DATABASE_NAME;
+  useEffect(() => cleanupMockDatabases(mockMode?.database ?? null), [mockMode]);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -69,44 +76,49 @@ export default function RootLayout() {
       <KeyboardProvider>
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
-          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
-            <SettingsProvider>
-              <DailyBackup />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  // Pushed screens slide in from the right on both platforms; iOS can swipe
-                  // back from anywhere on the screen.
-                  animation: 'slide_from_right',
-                  gestureEnabled: true,
-                  fullScreenGestureEnabled: true,
-                  contentStyle: { backgroundColor: colors.background },
-                  headerBackTitle: 'Back',
-                  headerStyle: { backgroundColor: colors.background },
-                  headerShadowVisible: false,
-                  headerTintColor: colors.text,
-                }}>
-                <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="add-habit" />
-                <Stack.Screen name="session" />
-                <Stack.Screen name="log-session" />
-                <Stack.Screen
-                  name="protocols"
-                  options={{
-                    headerShown: true,
-                    title: '',
-                    headerTransparent: false,
-                    // Rows swipe right to mark kept; going back is an edge swipe only here.
-                    fullScreenGestureEnabled: false,
-                  }}
-                />
-                <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
-                <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
-                <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
-                <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
-              </Stack>
-            </SettingsProvider>
-          </SQLiteProvider>
+          <MockModeProvider value={{ mode: mockMode, setMode: setMockMode }}>
+            <SQLiteProvider key={databaseName} databaseName={databaseName} onInit={migrate}>
+              <SettingsProvider>
+                <TrackingProvider>
+                  {mockMode ? null : <DailyBackup />}
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      // Pushed screens slide in from the right on both platforms; iOS can swipe
+                      // back from anywhere on the screen.
+                      animation: 'slide_from_right',
+                      gestureEnabled: true,
+                      fullScreenGestureEnabled: true,
+                      contentStyle: { backgroundColor: colors.background },
+                      headerBackTitle: 'Back',
+                      headerStyle: { backgroundColor: colors.background },
+                      headerShadowVisible: false,
+                      headerTintColor: colors.text,
+                    }}>
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="add-habit" />
+                    <Stack.Screen name="session" />
+                    <Stack.Screen name="log-session" />
+                    <Stack.Screen
+                      name="protocols"
+                      options={{
+                        headerShown: true,
+                        title: '',
+                        headerTransparent: false,
+                        // Rows swipe right to mark kept; going back is an edge swipe only here.
+                        fullScreenGestureEnabled: false,
+                      }}
+                    />
+                    <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
+                  </Stack>
+                </TrackingProvider>
+              </SettingsProvider>
+            </SQLiteProvider>
+          </MockModeProvider>
         </ThemeProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

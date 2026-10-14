@@ -7,15 +7,19 @@ import { exportBackup, InvalidBackupError, listDailyBackups, restoreFromFile } f
 import { useDbQuery } from '@/db/use-db-query';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useToday } from '@/hooks/use-today';
+import { push } from '@/navigation';
+import type { Settings } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
-import { formatDayLabel } from '@/time';
+import { useMockModeValue } from '@/tracking/mock-mode';
+import { formatDayLabel, formatMinutes, formatTimeOfDay } from '@/time';
 import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
 
-/** Settings (opened from the Lv chip on Today). For now: backup and restore. */
+/** Settings (gear on Today): app tags, backup and restore, and every tunable (read-only for now). */
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const today = useToday();
   const settings = useSettings();
+  const mockMode = useMockModeValue();
   const backups = useDbQuery(`backups:${today}`, async () => listDailyBackups());
   const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
 
@@ -80,29 +84,108 @@ export default function SettingsScreen() {
         Settings
       </Text>
 
-      <Label style={styles.section}>Backup</Label>
+      <Label style={styles.section}>Tracking</Label>
       <Card style={styles.card}>
         <Row
-          title="Export backup"
-          detail="Save or send the database file"
-          busy={busy === 'export'}
-          onPress={onExport}
-        />
-        <View style={styles.divider} />
-        <Row
-          title="Restore from backup"
-          detail="Pick a backup file; replaces all data"
-          busy={busy === 'restore'}
-          onPress={onRestore}
+          title="App tags"
+          detail="Growth, Neutral or Junk for each app"
+          busy={false}
+          onPress={() => push('/app-tags')}
         />
       </Card>
+
+      <Label style={styles.section}>Backup</Label>
+      {mockMode ? (
+        <Text size={13} color={colors.muted} style={styles.note}>
+          Mock tracking is on, so the app is using a scratch copy. Turn it off to back up or restore
+          your real data.
+        </Text>
+      ) : (
+        <>
+          <Card style={styles.card}>
+            <Row
+              title="Export backup"
+              detail="Save or send the database file"
+              busy={busy === 'export'}
+              onPress={onExport}
+            />
+            <View style={styles.divider} />
+            <Row
+              title="Restore from backup"
+              detail="Pick a backup file; replaces all data"
+              busy={busy === 'restore'}
+              onPress={onRestore}
+            />
+          </Card>
+          <Text size={13} color={colors.muted} style={styles.note}>
+            {latest
+              ? `Automatic daily backup on this phone · last ${formatDayLabel(latest.day)} · keeps ${settings.dailyBackupsToKeep}`
+              : `Automatic daily backup on this phone · keeps ${settings.dailyBackupsToKeep}`}
+          </Text>
+        </>
+      )}
+
+      {__DEV__ ? (
+        <>
+          <Label style={styles.section}>Developer</Label>
+          <Card style={styles.card}>
+            <Row
+              title="UI kit & mock tracking"
+              detail={
+                mockMode ? `Mock day on: ${mockMode.scenario}` : 'Mock tracking off · real data'
+              }
+              busy={false}
+              onPress={() => push('/ui-kit')}
+            />
+          </Card>
+        </>
+      ) : null}
+
+      <Label style={styles.section}>Tunables</Label>
+      <Card style={styles.card}>
+        {tunables(settings).map(([label, value], i) => (
+          <View key={label} style={[styles.tunable, i > 0 && styles.tunableDivider]}>
+            <Text size={14} color={colors.muted} style={styles.flex}>
+              {label}
+            </Text>
+            <Text size={14} tabular>
+              {value}
+            </Text>
+          </View>
+        ))}
+      </Card>
       <Text size={13} color={colors.muted} style={styles.note}>
-        {latest
-          ? `Automatic daily backup on this phone · last ${formatDayLabel(latest.day)} · keeps ${settings.dailyBackupsToKeep}`
-          : `Automatic daily backup on this phone · keeps ${settings.dailyBackupsToKeep}`}
+        Editing comes later; these are the values the app uses today.
       </Text>
     </Screen>
   );
+}
+
+const range = (r: { start: string; end: string }) =>
+  `${formatTimeOfDay(r.start)}–${formatTimeOfDay(r.end)}`;
+
+/** Every user-tunable value, as label and current value. */
+function tunables(s: Settings): [string, string][] {
+  return [
+    ['Name', s.name || '—'],
+    ['Anchor', s.anchor || '—'],
+    ['Day starts at', formatTimeOfDay(`${String(s.dayBoundaryHour).padStart(2, '0')}:00`)],
+    ['Timezone', s.timeZone],
+    ['Wake target', formatTimeOfDay(s.wakeTarget)],
+    ['Wake-up routine open for', `${s.wakeRoutineOpenHours}h`],
+    ['Night routine opens before bedtime', formatMinutes(s.nightRoutineLeadMinutes)],
+    ['Phone off by', formatTimeOfDay(s.bedtimeProtocol)],
+    ['Free block', range(s.freeBlock)],
+    ['Vessify cap', range(s.vessifyCap)],
+    ['Focus block from', formatMinutes(s.focusBlockMinMinutes)],
+    ['Focus block on task', `${s.focusBlockOnTaskPct}%`],
+    ['Chill credit per focus hour', `${s.chillCreditPerFocusHour}m`],
+    ['Focus before First chill', formatMinutes(s.focusMinutesBeforeChill)],
+    ['No focus logged: earned after', formatTimeOfDay(s.earnedAfterTime)],
+    ['Overnight needs screen off for', formatMinutes(s.overnightMinMinutes)],
+    ['Week starts on', ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][s.weekStartsOn]],
+    ['Daily backups kept', String(s.dailyBackupsToKeep)],
+  ];
 }
 
 function Row({
@@ -166,5 +249,18 @@ const styles = StyleSheet.create({
   },
   note: {
     paddingHorizontal: 4,
+  },
+  tunable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 44,
+  },
+  tunableDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  flex: {
+    flex: 1,
   },
 });

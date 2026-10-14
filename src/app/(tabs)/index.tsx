@@ -2,6 +2,11 @@ import { useIsFocused } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { ChillCreditCard } from '@/components/chill-credit-card';
+import { FirstChillCard } from '@/components/first-chill-card';
+import { PermissionCard } from '@/components/permission-card';
+import { RetroFocusCard } from '@/components/retro-focus-card';
+import { UpNextCard } from '@/components/up-next-card';
 import { getHabitsForDay } from '@/db/repos/day';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
@@ -9,16 +14,18 @@ import type { HabitDayState } from '@/habits/model';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
+import { useMockModeValue } from '@/tracking/mock-mode';
+import { useTrackingDay } from '@/tracking/use-tracking-day';
 import { useSettings } from '@/settings/provider';
 import { type Day, daysBetween, formatDayLabel, minuteOfDay } from '@/time';
 
 import {
-  Badge,
   BigNumber,
-  Button,
   Card,
   Chip,
   colors,
+  GearIcon,
+  IconButton,
   Label,
   motion,
   Rolling,
@@ -27,38 +34,16 @@ import {
   Text,
 } from '@/ui';
 
-// Static sample data for the parts that need tracking (First chill, chill credit) or the
-// calendar (next block). The date, greeting, quotas and wake-up routine are real.
-const today = {
-  name: 'Tushar',
-  anchor: 'I want to be incredibly powerful.',
-  level: 6,
-  firstChill: {
-    time: '1:40',
-    period: ' PM',
-    earned: true,
-    focusBlocksBefore: 2,
-  },
-  timeline: [
-    { value: 30, color: colors.chipBorder },
-    { value: 26, color: colors.good },
-    { value: 8, color: colors.offTask },
-    { value: 36, color: colors.chip },
-  ],
-  timelineLabels: ['Off overnight 7h 35m', 'Work', 'Phone', 'Rest of day'],
-  chillCreditMinutes: 25,
-  next: { time: '2:00–4:00 PM', title: 'Focus · Finish UBA PR' },
-};
-
 export default function TodayScreen() {
   const day = useToday();
+  const mockMode = useMockModeValue();
   const now = useNow();
   // The day's timeline draws itself each time you come to Today.
   const focused = useIsFocused();
   const settings = useSettings();
   const habits = useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings));
   const routines = useDbQuery('routines', listRoutines);
-  const { firstChill, next } = today;
+  const tracking = useTrackingDay(day);
   // "Day 14": days since the first habit was added, counting today.
   const firstDay = (habits ?? []).reduce<Day | null>(
     (first, h) => (first === null || h.createdDay < first ? h.createdDay : first),
@@ -67,7 +52,9 @@ export default function TodayScreen() {
   const dateLine = [formatDayLabel(day), firstDay && `Day ${daysBetween(firstDay, day) + 1}`]
     .filter(Boolean)
     .join(' · ');
-  const greeting = `${partOfDay(minuteOfDay(now, settings.timeZone))}, ${today.name}`;
+  const greeting = [partOfDay(minuteOfDay(now, settings.timeZone)), settings.name]
+    .filter(Boolean)
+    .join(', ');
 
   const quotas = (habits ?? []).filter((h) => h.category === 'growth' && h.type !== 'avoid');
   const quotasDone = quotas.filter((q) => q.done).length;
@@ -88,59 +75,45 @@ export default function TodayScreen() {
             <Text size={13} color={colors.muted}>
               {dateLine}
             </Text>
+            {mockMode ? (
+              <Label color={colors.offTask} weight={600} style={styles.mock}>
+                {`Mock day · ${mockMode.scenario} · not your real data`}
+              </Label>
+            ) : null}
             <Text serif size={34} style={styles.greeting}>
               {greeting}
             </Text>
-            <Text size={15} color={colors.action} style={styles.anchor}>
-              {today.anchor}
-            </Text>
+            {settings.anchor ? (
+              <Text size={15} color={colors.action} style={styles.anchor}>
+                {settings.anchor}
+              </Text>
+            ) : null}
           </View>
-          <Chip
-            label={`Lv ${today.level}`}
-            size="sm"
-            weight={600}
-            onPress={() => push('/settings')}
-          />
+          <View style={styles.headerActions}>
+            <IconButton
+              variant="chip"
+              accessibilityLabel="Settings"
+              onPress={() => push('/settings')}>
+              <GearIcon color={colors.text} />
+            </IconButton>
+          </View>
         </View>
       </Animated.View>
-      <Animated.View entering={motion.enterItem(1)}>
-        <Card>
-          <View style={styles.rowBetween}>
-            <Label>First chill</Label>
-            <Badge
-              label={firstChill.earned ? 'Earned' : 'Slip'}
-              tone={firstChill.earned ? 'good' : 'offTask'}
-            />
-          </View>
-          <View style={styles.firstChillValue}>
-            <BigNumber value={firstChill.time} unit={firstChill.period} size={50} unitSize={20} />
-            <Text size={13} color={colors.muted}>
-              after {firstChill.focusBlocksBefore} focus blocks
-            </Text>
-          </View>
-          <SegmentedBar
-            reveal={focused}
-            segments={today.timeline}
-            accessibilityLabel="Day timeline: phone off overnight, work, phone, rest of day"
-          />
-          <View style={styles.rowBetween}>
-            {today.timelineLabels.map((label) => (
-              <Text key={label} size={12} color={colors.muted}>
-                {label}
-              </Text>
-            ))}
-          </View>
-        </Card>
+      {tracking.status === 'ready' && tracking.retroAt ? (
+        <Animated.View entering={motion.enterItem(1)} exiting={motion.fadeOut}>
+          <RetroFocusCard day={day} phoneOn={tracking.retroAt} />
+        </Animated.View>
+      ) : null}
+      <Animated.View entering={motion.enterItem(1)} layout={motion.layout}>
+        {tracking.status === 'permission' ? (
+          <PermissionCard />
+        ) : (
+          <FirstChillCard tracking={tracking} focused={focused} />
+        )}
       </Animated.View>
       <Animated.View entering={motion.enterItem(2)}>
         <View style={styles.twoUp}>
-          <Card style={styles.smallCard}>
-            <Label>Chill credit</Label>
-            <BigNumber value={today.chillCreditMinutes} unit="m" />
-            <Text size={12} color={colors.muted}>
-              +15m per focus hour
-            </Text>
-          </Card>
+          <ChillCreditCard tracking={tracking} />
           <Card style={styles.smallCard}>
             <Label>Wake-up routine</Label>
             {wakeUp.total > 0 ? (
@@ -192,15 +165,7 @@ export default function TodayScreen() {
         </Card>
       </Animated.View>
       <Animated.View entering={motion.enterItem(4)}>
-        <Card style={styles.nextCard}>
-          <View style={styles.nextText}>
-            <Label style={styles.nextLabel}>{`Next · ${next.time}`}</Label>
-            <Text size={16} weight={500} style={styles.nextTitle}>
-              {next.title}
-            </Text>
-          </View>
-          <Button label="Start" onPress={() => push('/session')} />
-        </Card>
+        <UpNextCard habits={habits ?? []} />
       </Animated.View>
     </Screen>
   );
@@ -222,6 +187,14 @@ function quotaLabel(habit: HabitDayState) {
 }
 
 const styles = StyleSheet.create({
+  mock: {
+    marginTop: 4,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -267,23 +240,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  nextCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingLeft: 18,
-    paddingRight: 14,
-  },
-  nextText: {
-    flex: 1,
-  },
-  nextLabel: {
-    letterSpacing: 1,
-  },
-  nextTitle: {
-    marginTop: 2,
   },
 });

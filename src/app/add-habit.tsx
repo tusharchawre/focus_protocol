@@ -10,6 +10,7 @@ import { createHabit, getHabit, updateHabit } from '@/db/repos/habits';
 import { createRoutine, ensureRoutine, listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
 import {
+  type AutoCheck,
   EVERY_DAY,
   type Habit,
   type HabitCategory,
@@ -57,6 +58,17 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 const WEEKDAYS = 0b0011111;
 const WEEKENDS = 0b1100000;
 /** When a protocol is checked; null = any time. */
+const AUTO_CHECKS: [AutoCheck | null, string][] = [
+  [null, 'Off'],
+  ['bedtime_off', 'Phone off by bedtime'],
+  ['off_until_work', 'Phone off until work is done'],
+];
+
+const FOCUS_OPTIONS: { value: 'yes' | 'no'; label: string }[] = [
+  { value: 'no', label: 'No' },
+  { value: 'yes', label: 'Yes, this is work' },
+];
+
 const CHECK_TIMES: (string | null)[] = [null, '12:00', '18:00', '22:00', '02:00'];
 
 /** 'wake_up' / 'night' are created on first use; a number is an existing custom routine. */
@@ -100,6 +112,8 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
   const [quota, setQuota] = useState(editing?.quota ? String(editing.quota) : '');
   const [unit, setUnit] = useState(editing?.unit ?? '');
   const [checkAt, setCheckAt] = useState<string | null>(editing?.checkAt ?? null);
+  const [autoCheck, setAutoCheck] = useState<AutoCheck | null>(editing?.autoCheck ?? null);
+  const [isFocus, setIsFocus] = useState(editing?.isFocus ?? false);
   const [scheduleKind, setScheduleKind] = useState<Schedule['kind']>(
     editing?.schedule.kind ?? 'days',
   );
@@ -136,6 +150,8 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
         quota: needsQuota ? quotaValue : null,
         unit: type === 'count' ? unit : null,
         checkAt: type === 'avoid' ? checkAt : null,
+        autoCheck: type === 'avoid' ? autoCheck : null,
+        isFocus: type === 'timed' && isFocus,
         whenThen,
         schedule: (scheduleKind === 'weekly'
           ? { kind: 'weekly', timesPerWeek }
@@ -224,6 +240,38 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
               />
             ))}
           </View>
+        </Section>
+      ) : null}
+
+      {type === 'avoid' ? (
+        <Section label="Checked automatically">
+          <View style={styles.wrap}>
+            {AUTO_CHECKS.map(([value, label]) => (
+              <Chip
+                key={value ?? 'off'}
+                label={label}
+                size="xl"
+                variant={autoCheck === value ? 'selected' : 'default'}
+                onPress={() => setAutoCheck(value)}
+              />
+            ))}
+          </View>
+          <Text size={12} color={colors.muted}>
+            Marked from phone tracking. Marking it yourself always wins.
+          </Text>
+        </Section>
+      ) : null}
+
+      {type === 'timed' ? (
+        <Section label="Counts as focus">
+          <SegmentedControl
+            options={FOCUS_OPTIONS}
+            value={isFocus ? 'yes' : 'no'}
+            onChange={(v) => setIsFocus(v === 'yes')}
+          />
+          <Text size={12} color={colors.muted}>
+            Focus minutes decide whether First chill is earned.
+          </Text>
         </Section>
       ) : null}
 

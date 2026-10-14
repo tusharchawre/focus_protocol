@@ -5,6 +5,8 @@ import { Alert, StyleSheet, View } from 'react-native';
 
 import { resetDatabase } from '@/db/migrate';
 import { seedDemoData } from '@/db/seed';
+import { useMockMode } from '@/tracking/mock-mode';
+import type { MockScenario } from '@/tracking/mode';
 
 import {
   Badge,
@@ -37,8 +39,17 @@ export default function UiKitScreen() {
   return <UiKit />;
 }
 
+const SCENARIOS: [MockScenario, string][] = [
+  ['good', 'Good day'],
+  ['slip', 'Slip day'],
+  ['heavyJunk', 'Heavy Junk'],
+  ['noData', 'No data yet'],
+  ['noPermission', 'Permission missing'],
+];
+
 function UiKit() {
   const db = useSQLiteContext();
+  const { mode, switchTo } = useMockMode();
   const [checked, setChecked] = useState(true);
   const [unchecked, setUnchecked] = useState(false);
   const [segment, setSegment] = useState<'check' | 'timed' | 'count'>('check');
@@ -79,6 +90,30 @@ function UiKit() {
             }
           />
         </Row>
+      </Section>
+
+      <Section title="Mock tracking">
+        <Text size={13} color={colors.muted}>
+          A scenario runs on a fresh copy of your data, so nothing done in it (auto-marks, taps,
+          logs) reaches your real habits. Off returns to the real data and deletes the copy.
+        </Text>
+        <View style={styles.wrap}>
+          <Chip
+            label="Off · real data"
+            size="lg"
+            variant={mode === null ? 'selected' : 'default'}
+            onPress={() => switchTo(null)}
+          />
+          {SCENARIOS.map(([value, label]) => (
+            <Chip
+              key={value}
+              label={label}
+              size="lg"
+              variant={mode?.scenario === value ? 'selected' : 'default'}
+              onPress={() => switchTo(value)}
+            />
+          ))}
+        </View>
       </Section>
 
       <Section title="Text">
@@ -122,7 +157,7 @@ function UiKit() {
 
       <Section title="Chip sizes">
         <Row>
-          <Chip label="Lv 6" size="sm" weight={600} />
+          <Chip label="Small" size="sm" weight={600} />
           <Chip label="Medium" size="md" />
           <Chip label="Large" size="lg" />
         </Row>
@@ -254,6 +289,11 @@ function Row({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
