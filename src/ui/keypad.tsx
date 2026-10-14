@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { BackspaceIcon } from './icons';
+import { PressableScale } from './pressable-scale';
 import { Text } from './text';
 import { colors } from './tokens';
 
@@ -26,28 +27,23 @@ export function Keypad({ onDigit, onBackspace }: KeypadProps) {
             key === '' ? (
               <View key={k} style={styles.cell} />
             ) : key === 'back' ? (
-              <Pressable
+              <PressableScale
                 key={k}
                 onPress={onBackspace}
                 accessibilityRole="button"
                 accessibilityLabel="Delete"
-                style={({ pressed }) => [styles.cell, styles.center, pressed && styles.pressed]}>
+                style={[styles.cell, styles.center]}>
                 <BackspaceIcon color={colors.text} />
-              </Pressable>
+              </PressableScale>
             ) : (
-              <Pressable
+              <PressableScale
                 key={k}
                 onPress={() => onDigit(key)}
                 accessibilityRole="button"
                 accessibilityLabel={key}
-                style={({ pressed }) => [
-                  styles.cell,
-                  styles.key,
-                  styles.center,
-                  pressed && styles.pressed,
-                ]}>
+                style={[styles.cell, styles.key, styles.center]}>
                 <Text size={22}>{key}</Text>
-              </Pressable>
+              </PressableScale>
             ),
           )}
         </View>
@@ -75,8 +71,5 @@ const styles = StyleSheet.create({
   center: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

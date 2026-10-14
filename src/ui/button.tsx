@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
+import { PRESSED_OPACITY_PRIMARY } from './motion';
+import { PressableScale } from './pressable-scale';
 import { Text, type TextWeight } from './text';
 import { colors, layout, radius } from './tokens';
 
@@ -33,8 +35,18 @@ type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-const heights: Record<ButtonSize, number> = { md: layout.minTouch, tall: 48, lg: 56, xl: 56 };
-const labelSizes: Record<ButtonSize, number> = { md: 15, tall: 15, lg: 16, xl: 17 };
+const heights: Record<ButtonSize, number> = {
+  md: layout.minTouch,
+  tall: 48,
+  lg: 56,
+  xl: 56,
+};
+const labelSizes: Record<ButtonSize, number> = {
+  md: 15,
+  tall: 15,
+  lg: 16,
+  xl: 17,
+};
 
 const labels: Record<ButtonVariant, { color: string; weight: TextWeight }> = {
   primary: { color: colors.onLight, weight: 600 },
@@ -58,17 +70,20 @@ export function Button({
 }: ButtonProps) {
   const text = labels[variant];
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={disabled}
+      pressedOpacity={variant === 'primary' ? PRESSED_OPACITY_PRIMARY : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [
+      style={[
         styles.base,
-        { minHeight: heights[size], paddingHorizontal: size === 'md' ? 20 : 18 },
+        {
+          minHeight: heights[size],
+          paddingHorizontal: size === 'md' ? 20 : 18,
+        },
         styles[variant],
-        pressed && styles.pressed,
         disabled && styles.disabled,
         style,
       ]}>
@@ -77,7 +92,7 @@ export function Button({
         {label}
       </Text>
       {trailing}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -109,9 +124,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.goodSoftBg,
     borderWidth: 1.5,
     borderColor: colors.good,
-  },
-  pressed: {
-    opacity: 0.8,
   },
   disabled: {
     opacity: 0.4,

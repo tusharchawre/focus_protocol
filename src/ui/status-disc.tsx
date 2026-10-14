@@ -1,6 +1,14 @@
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { CheckIcon, ClockIcon } from './icons';
+import { durations, timing } from './motion';
 import { colors, radius } from './tokens';
 
 export type DiscKind = 'kept' | 'missed' | 'unmarked' | 'later';
@@ -17,9 +25,21 @@ type StatusDiscProps = {
  * missed = orange ring with a dash, unmarked = dashed grey ring, later = grey with a clock.
  */
 export function StatusDisc({ kind, size = 36, ringed = false }: StatusDiscProps) {
+  // Turning kept or missed gives the same small pop as a checkbox; the first render doesn't.
+  const pop = useSharedValue(1);
+  const previous = useRef(kind);
+  useEffect(() => {
+    if (kind !== previous.current && (kind === 'kept' || kind === 'missed')) {
+      pop.set(withSequence(withTiming(1.15, timing(90)), withTiming(1, timing(durations.fast))));
+    }
+    previous.current = kind;
+  }, [kind, pop]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
+
   return (
-    <View
+    <Animated.View
       style={[
+        popStyle,
         styles.disc,
         { width: size, height: size },
         ringed && styles.ring,
@@ -35,7 +55,7 @@ export function StatusDisc({ kind, size = 36, ringed = false }: StatusDiscProps)
       ) : kind === 'later' ? (
         <ClockIcon size={size / 2} color={colors.muted} />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

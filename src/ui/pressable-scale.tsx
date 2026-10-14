@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react';
+import {
+  type GestureResponderEvent,
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+
+import { durations, PRESSED_OPACITY, PRESSED_SCALE, springs, timing } from './motion';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+type PressableScaleProps = Omit<PressableProps, 'style' | 'children'> & {
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+  /** Opacity while pressed; default 0.7. Primary buttons pass PRESSED_OPACITY_PRIMARY. */
+  pressedOpacity?: number;
+  /** How far it shrinks; default 0.97. */
+  pressedScale?: number;
+};
+
+/** Pressable that scales down and dims on press-in, then springs back. Use for everything tappable. */
+export function PressableScale({
+  style,
+  pressedOpacity = PRESSED_OPACITY,
+  pressedScale = PRESSED_SCALE,
+  onPressIn,
+  onPressOut,
+  children,
+  ...props
+}: PressableScaleProps) {
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+    opacity: opacity.get(),
+  }));
+
+  return (
+    <AnimatedPressable
+      {...props}
+      onPressIn={(e: GestureResponderEvent) => {
+        scale.set(withSpring(pressedScale, springs.press));
+        opacity.set(withTiming(pressedOpacity, timing(durations.fast / 2)));
+        onPressIn?.(e);
+      }}
+      onPressOut={(e: GestureResponderEvent) => {
+        scale.set(withSpring(1, springs.press));
+        opacity.set(withTiming(1, timing(durations.fast)));
+        onPressOut?.(e);
+      }}
+      style={[style, animatedStyle]}>
+      {children}
+    </AnimatedPressable>
+  );
+}

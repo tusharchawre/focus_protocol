@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
+import { PressableScale } from './pressable-scale';
 import { Text, type TextWeight } from './text';
 import { colors, radius } from './tokens';
 
@@ -26,7 +27,12 @@ const variantText: Record<ChipVariant, { color: string; weight: TextWeight }> = 
   dashed: { color: colors.muted, weight: 400 },
 };
 
-const fontSizeBySize: Record<ChipSize, number> = { sm: 13, md: 13, lg: 14, xl: 14 };
+const fontSizeBySize: Record<ChipSize, number> = {
+  sm: 13,
+  md: 13,
+  lg: 14,
+  xl: 14,
+};
 
 export function Chip({
   label,
@@ -39,7 +45,7 @@ export function Chip({
 }: ChipProps) {
   const text = variantText[variant];
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
@@ -51,13 +57,7 @@ export function Chip({
             }
           : undefined
       }
-      style={({ pressed }) => [
-        styles.base,
-        styles[size],
-        styles[variant],
-        pressed && styles.pressed,
-        style,
-      ]}>
+      style={[styles.base, styles[size], styles[variant], style]}>
       <Text
         size={caps ? 12 : fontSizeBySize[size]}
         weight={weight ?? text.weight}
@@ -65,7 +65,7 @@ export function Chip({
         style={caps && styles.caps}>
         {caps ? label.toUpperCase() : label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -103,9 +103,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.checkboxBorder,
-  },
-  pressed: {
-    opacity: 0.7,
   },
   caps: {
     letterSpacing: 1,

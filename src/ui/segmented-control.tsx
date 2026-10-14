@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { PressableScale } from './pressable-scale';
 import { Text } from './text';
 import { colors, radius } from './tokens';
 
@@ -21,9 +22,11 @@ export function SegmentedControl<T extends string>({
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <Pressable
+          <PressableScale
             key={option.value}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              if (!selected) onChange(option.value);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             style={[styles.item, selected && styles.selected]}>
@@ -33,7 +36,7 @@ export function SegmentedControl<T extends string>({
               color={selected ? colors.onLight : colors.text}>
               {option.label}
             </Text>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>

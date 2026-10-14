@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { PressableScale } from './pressable-scale';
 import { colors, layout, radius } from './tokens';
 
 type IconButtonProps = {
@@ -12,13 +13,13 @@ type IconButtonProps = {
 /** Round 44px primary button holding an icon, e.g. the + on Habits. */
 export function IconButton({ children, onPress, accessibilityLabel }: IconButtonProps) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+      style={styles.button}>
       {children}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -30,8 +31,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.8,
   },
 });

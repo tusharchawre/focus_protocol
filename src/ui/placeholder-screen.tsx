@@ -7,11 +7,12 @@ import { colors } from './tokens';
 type PlaceholderScreenProps = {
   title: string;
   message: string;
+  underHeader?: boolean;
 };
 
-export function PlaceholderScreen({ title, message }: PlaceholderScreenProps) {
+export function PlaceholderScreen({ title, message, underHeader }: PlaceholderScreenProps) {
   return (
-    <Screen>
+    <Screen underHeader={underHeader}>
       <View style={styles.header}>
         <Text serif size={34}>
           {title}

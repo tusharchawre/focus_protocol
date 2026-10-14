@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { PressableScale } from './pressable-scale';
 import { Text } from './text';
 import { colors } from './tokens';
 
@@ -13,7 +14,7 @@ type ChoiceCardProps = {
 /** One of a set of large choices, e.g. Growth / Maintenance on Add habit. */
 export function ChoiceCard({ title, subtitle, selected, onPress }: ChoiceCardProps) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
@@ -24,7 +25,7 @@ export function ChoiceCard({ title, subtitle, selected, onPress }: ChoiceCardPro
       <Text size={12} color={selected ? colors.actionSoftText : colors.muted}>
         {subtitle}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

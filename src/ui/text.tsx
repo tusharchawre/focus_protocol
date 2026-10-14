@@ -9,6 +9,8 @@ export type TextProps = RNTextProps & {
   weight?: TextWeight;
   serif?: boolean;
   color?: string;
+  /** Equal-width digits, so a changing number doesn't jiggle (sans only). */
+  tabular?: boolean;
 };
 
 const sansByWeight: Record<TextWeight, string> = {
@@ -22,18 +24,32 @@ export function fontFamily(weight: TextWeight = 400, serif = false) {
   return serif ? fonts.serif : sansByWeight[weight];
 }
 
+/**
+ * Large serif display text (titles, big numbers, the timer) is already huge and sits in fixed
+ * layouts, so it doesn't follow the system font size; everything else scales, capped at 1.5×.
+ */
+const DISPLAY_SIZE = 28;
+const MAX_SCALE = 1.5;
+
 export function Text({
   size = 15,
   weight = 400,
   serif = false,
   color = colors.text,
+  tabular = false,
   style,
   ...props
 }: TextProps) {
   return (
     <RNText
+      allowFontScaling={!(serif && size >= DISPLAY_SIZE)}
+      maxFontSizeMultiplier={MAX_SCALE}
       {...props}
-      style={[{ fontFamily: fontFamily(weight, serif), fontSize: size, color }, style]}
+      style={[
+        { fontFamily: fontFamily(weight, serif), fontSize: size, color },
+        tabular && { fontVariant: ['tabular-nums'] },
+        style,
+      ]}
     />
   );
 }

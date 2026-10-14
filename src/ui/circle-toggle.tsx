@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { PressableScale } from './pressable-scale';
 import { Text } from './text';
 import { colors, radius } from './tokens';
 
@@ -13,7 +14,7 @@ type CircleToggleProps = {
 /** Round 40px toggle, e.g. the M T W T F S S day picker. Lay out with flex: 1. */
 export function CircleToggle({ label, selected, onPress, accessibilityLabel }: CircleToggleProps) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       hitSlop={4}
       accessibilityRole="checkbox"
@@ -23,7 +24,7 @@ export function CircleToggle({ label, selected, onPress, accessibilityLabel }: C
       <Text size={14} weight={selected ? 600 : 400} color={selected ? colors.onLight : colors.text}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

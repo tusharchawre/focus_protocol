@@ -10,6 +10,14 @@ export function PlusIcon({ size = 18, color, strokeWidth = 2.5 }: IconProps) {
   );
 }
 
+export function MinusIcon({ size = 18, color, strokeWidth = 2.5 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M5 12h14" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 export function CheckIcon({ size = 16, color, strokeWidth = 2.6 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
