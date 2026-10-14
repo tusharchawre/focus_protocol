@@ -1,15 +1,8 @@
-import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getDayValue } from '@/db/repos/day';
@@ -20,6 +13,8 @@ import { useDbQuery } from '@/db/use-db-query';
 import { targetOf } from '@/habits/progress';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
+import { useSingleFlight } from '@/hooks/use-single-flight';
+import { goBack } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { addDays, formatTimeOfDay, minuteOfDay, parseTimeOfDay, timestampAt } from '@/time';
@@ -31,10 +26,12 @@ import {
   Chip,
   CircleToggle,
   colors,
+  screenTop,
   Label,
   radius,
   Text,
   TextField,
+  PressableScale,
 } from '@/ui';
 
 type Part = 'activity' | 'tag' | 'minutes' | 'day' | 'time';
@@ -73,7 +70,7 @@ export default function LogSessionScreen() {
   const [yesterday, setYesterday] = useState(false);
   const [time, setTime] = useState(() => defaultStartTime(settings.timeZone, 45));
   const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
+  const { run, busy: saving } = useSingleFlight();
 
   const day = yesterday ? addDays(today, -1) : today;
   const dayValue = useDbQuery(`day-value:${habit?.id}:${day}`, (db) =>
@@ -83,21 +80,23 @@ export default function LogSessionScreen() {
   const inFuture = start + minutes * 60_000 > now;
   const tag = tags?.find((t) => t.id === tagId);
 
-  const save = async () => {
-    if (!habit || saving || inFuture) return;
-    setSaving(true);
-    try {
-      await logPastSession(db, { habitId: habit.id, tagId, note, minutes, day, start });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.back();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const save = () =>
+    run(async () => {
+      if (!habit || inFuture) return;
+      await logPastSession(db, {
+        habitId: habit.id,
+        tagId,
+        note,
+        minutes,
+        day,
+        start,
+      });
+      goBack();
+    });
 
   if (habits !== undefined && !habit) {
     return (
-      <View style={[styles.root, styles.content]}>
+      <View style={[styles.root, styles.content, { paddingTop: screenTop(insets.top, 18) }]}>
         <Header />
         <Text size={15} color={colors.muted}>
           Add a timed habit first (Habits → +, type Timed).
@@ -108,7 +107,7 @@ export default function LogSessionScreen() {
   if (!habit) return <View style={styles.root} />;
 
   const token = (key: Part, label: string) => (
-    <Pressable
+    <PressableScale
       key={key}
       onPress={() => setPart(key)}
       accessibilityRole="button"
@@ -118,7 +117,7 @@ export default function LogSessionScreen() {
       <Text serif size={30} color={part === key ? colors.actionSoftText : colors.text}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
   const word = (text: string) => (
     <Text key={text} serif size={30}>
@@ -127,169 +126,175 @@ export default function LogSessionScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
+    <KeyboardAwareScrollView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: 26 + insets.bottom }]}>
-        <Header />
+      // Scrolls the focused input above the keyboard on iOS and Android (edge-to-edge).
+      bottomOffset={24}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: screenTop(insets.top, 18),
+          paddingBottom: 26 + insets.bottom,
+        },
+      ]}>
+      <Header />
 
-        <View>
-          <View style={styles.sentence}>
-            {word('I did')}
-            {token('activity', habit.name)}
-            {tags && tags.length > 0 ? token('tag', tag ? lowerFirst(tag.name) : 'any tag') : null}
-            {word('for')}
-            {token('minutes', `${minutes} min`)}
-            {token('day', yesterday ? 'yesterday' : 'today')}
-            {word('around')}
-            {token('time', formatTimeOfDay(time))}
-          </View>
-          <Text size={12} color={colors.muted} style={styles.hint}>
-            Tap any part to change it.
-          </Text>
+      <View>
+        <View style={styles.sentence}>
+          {word('I did')}
+          {token('activity', habit.name)}
+          {tags && tags.length > 0 ? token('tag', tag ? lowerFirst(tag.name) : 'any tag') : null}
+          {word('for')}
+          {token('minutes', `${minutes} min`)}
+          {token('day', yesterday ? 'yesterday' : 'today')}
+          {word('around')}
+          {token('time', formatTimeOfDay(time))}
         </View>
+        <Text size={12} color={colors.muted} style={styles.hint}>
+          Tap any part to change it.
+        </Text>
+      </View>
 
-        <Card style={styles.editor}>
-          {part === 'minutes' ? (
-            <>
-              <Label>Minutes</Label>
-              <Stepper
-                onMinus={() => setMinutes((m) => Math.max(STEP_MINUTES, m - STEP_MINUTES))}
-                onPlus={() => setMinutes((m) => m + STEP_MINUTES)}
-                minusLabel={`−${STEP_MINUTES}`}
-                plusLabel={`+${STEP_MINUTES}`}>
-                <BigNumber value={minutes} unit=" min" size={72} unitSize={22} />
-              </Stepper>
-              <View style={styles.choices}>
-                {MINUTE_CHOICES.map((m) => (
-                  <CircleToggle
-                    key={m}
-                    label={String(m)}
-                    accessibilityLabel={`${m} minutes`}
-                    selected={minutes === m}
-                    onPress={() => setMinutes(m)}
-                  />
-                ))}
-              </View>
-            </>
-          ) : part === 'activity' ? (
-            <>
-              <Label>Activity</Label>
-              <View style={styles.wrap}>
-                {habits?.map((h) => (
-                  <Chip
-                    key={h.id}
-                    label={h.name}
-                    size="xl"
-                    variant={h.id === habit.id ? 'selected' : 'default'}
-                    onPress={() => {
-                      setPicked(h.id);
-                      setTagId(null);
-                    }}
-                  />
-                ))}
-              </View>
-            </>
-          ) : part === 'tag' ? (
-            <>
-              <Label>Tag</Label>
-              <View style={styles.wrap}>
+      <Card style={styles.editor}>
+        {part === 'minutes' ? (
+          <>
+            <Label>Minutes</Label>
+            <Stepper
+              onMinus={() => setMinutes((m) => Math.max(STEP_MINUTES, m - STEP_MINUTES))}
+              onPlus={() => setMinutes((m) => m + STEP_MINUTES)}
+              minusLabel={`−${STEP_MINUTES}`}
+              plusLabel={`+${STEP_MINUTES}`}>
+              <BigNumber value={minutes} unit=" min" size={72} unitSize={22} />
+            </Stepper>
+            <View style={styles.choices}>
+              {MINUTE_CHOICES.map((m) => (
+                <CircleToggle
+                  key={m}
+                  label={String(m)}
+                  accessibilityLabel={`${m} minutes`}
+                  selected={minutes === m}
+                  onPress={() => setMinutes(m)}
+                />
+              ))}
+            </View>
+          </>
+        ) : part === 'activity' ? (
+          <>
+            <Label>Activity</Label>
+            <View style={styles.wrap}>
+              {habits?.map((h) => (
                 <Chip
-                  label="Any tag"
+                  key={h.id}
+                  label={h.name}
                   size="xl"
-                  variant={tagId === null ? 'selected' : 'default'}
-                  onPress={() => setTagId(null)}
+                  variant={h.id === habit.id ? 'selected' : 'default'}
+                  onPress={() => {
+                    setPicked(h.id);
+                    setTagId(null);
+                  }}
                 />
-                {tags?.map((t) => (
-                  <Chip
-                    key={t.id}
-                    label={t.name}
-                    size="xl"
-                    variant={t.id === tagId ? 'selected' : 'default'}
-                    onPress={() => setTagId(t.id)}
-                  />
-                ))}
-              </View>
-            </>
-          ) : part === 'day' ? (
-            <>
-              <Label>Day</Label>
-              <View style={styles.choices}>
+              ))}
+            </View>
+          </>
+        ) : part === 'tag' ? (
+          <>
+            <Label>Tag</Label>
+            <View style={styles.wrap}>
+              <Chip
+                label="Any tag"
+                size="xl"
+                variant={tagId === null ? 'selected' : 'default'}
+                onPress={() => setTagId(null)}
+              />
+              {tags?.map((t) => (
+                <Chip
+                  key={t.id}
+                  label={t.name}
+                  size="xl"
+                  variant={t.id === tagId ? 'selected' : 'default'}
+                  onPress={() => setTagId(t.id)}
+                />
+              ))}
+            </View>
+          </>
+        ) : part === 'day' ? (
+          <>
+            <Label>Day</Label>
+            <View style={styles.choices}>
+              <CircleToggle
+                label="Today"
+                selected={!yesterday}
+                onPress={() => setYesterday(false)}
+              />
+              <CircleToggle
+                label="Yesterday"
+                selected={yesterday}
+                onPress={() => setYesterday(true)}
+              />
+            </View>
+          </>
+        ) : (
+          <>
+            <Label>Around</Label>
+            <Stepper
+              onMinus={() => setTime((t) => shiftTime(t, -STEP_TIME))}
+              onPlus={() => setTime((t) => shiftTime(t, STEP_TIME))}
+              minusLabel={`−${STEP_TIME}m`}
+              plusLabel={`+${STEP_TIME}m`}>
+              <BigNumber value={formatTimeOfDay(time)} size={56} />
+            </Stepper>
+            <View style={styles.choices}>
+              {TIME_CHOICES.map((t) => (
                 <CircleToggle
-                  label="Today"
-                  selected={!yesterday}
-                  onPress={() => setYesterday(false)}
+                  key={t}
+                  label={formatTimeOfDay(t)}
+                  selected={time === t}
+                  onPress={() => setTime(t)}
                 />
-                <CircleToggle
-                  label="Yesterday"
-                  selected={yesterday}
-                  onPress={() => setYesterday(true)}
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <Label>Around</Label>
-              <Stepper
-                onMinus={() => setTime((t) => shiftTime(t, -STEP_TIME))}
-                onPlus={() => setTime((t) => shiftTime(t, STEP_TIME))}
-                minusLabel={`−${STEP_TIME}m`}
-                plusLabel={`+${STEP_TIME}m`}>
-                <BigNumber value={formatTimeOfDay(time)} size={56} />
-              </Stepper>
-              <View style={styles.choices}>
-                {TIME_CHOICES.map((t) => (
-                  <CircleToggle
-                    key={t}
-                    label={formatTimeOfDay(t)}
-                    selected={time === t}
-                    onPress={() => setTime(t)}
-                  />
-                ))}
-              </View>
-            </>
-          )}
-        </Card>
+              ))}
+            </View>
+          </>
+        )}
+      </Card>
 
-        <TextField
-          label="What did you work on? · optional"
-          value={note}
-          onChangeText={setNote}
-          placeholder="One line"
-          returnKeyType="done"
-        />
+      <TextField
+        label="What did you work on? · optional"
+        value={note}
+        onChangeText={setNote}
+        placeholder="One line"
+        returnKeyType="done"
+      />
 
-        <QuotaPreview
-          name={habit.name}
-          dayWord={yesterday ? "yesterday's" : "today's"}
-          before={dayValue ?? 0}
-          minutes={minutes}
-          target={targetOf(habit)}
-          inFuture={inFuture}
-        />
+      <QuotaPreview
+        name={habit.name}
+        dayWord={yesterday ? "yesterday's" : "today's"}
+        before={dayValue ?? 0}
+        minutes={minutes}
+        target={targetOf(habit)}
+        inFuture={inFuture}
+      />
 
-        <Button
-          label={`Log ${minutes} min`}
-          size="xl"
-          disabled={saving || inFuture}
-          onPress={save}
-          style={styles.submit}
-        />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <Button
+        label={`Log ${minutes} min`}
+        size="xl"
+        disabled={saving || inFuture}
+        onPress={save}
+        style={styles.submit}
+      />
+    </KeyboardAwareScrollView>
   );
 }
 
 function Header() {
   return (
     <View style={styles.header}>
-      <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.cancel}>
+      <PressableScale onPress={() => goBack()} accessibilityRole="button" style={styles.cancel}>
         <Text size={16} color={colors.action}>
           Cancel
         </Text>
-      </Pressable>
+      </PressableScale>
       <Text size={16} weight={600}>
         Forgot the timer?
       </Text>
@@ -322,13 +327,13 @@ function Stepper({
 
 function StepButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.step, pressed && styles.pressed]}>
+      style={[styles.step]}>
       <Text size={15}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -399,7 +404,6 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    paddingTop: 18,
     paddingHorizontal: 18,
     gap: 18,
   },
@@ -454,9 +458,6 @@ const styles = StyleSheet.create({
     borderColor: colors.chipBorder,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
   },
   choices: {
     flexDirection: 'row',

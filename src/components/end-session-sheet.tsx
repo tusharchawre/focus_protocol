@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { ReduceMotion, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 
 import type { GoalResult } from '@/db/repos/sessions';
 import {
@@ -13,6 +14,7 @@ import {
   Label,
   radius,
   Text,
+  PressableScale,
 } from '@/ui';
 
 const ENERGY = [
@@ -23,6 +25,35 @@ const ENERGY = [
   { value: 5, label: 'Charged', height: 92 },
 ];
 
+/** The quota badge pops in when this session hits the quota (small, so a little spring is fine). */
+/** The minutes tally up from 0 when the sheet opens, easing out over this long. */
+const COUNT_UP_MS = 500;
+
+/** `target`, counted up from 0 on mount. Reduce Motion shows it at once. */
+function useCountUp(target: number) {
+  const reduceMotion = useReducedMotion();
+  const [shown, setShown] = useState(reduceMotion ? target : 0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min((now - start) / COUNT_UP_MS, 1);
+      setShown(Math.round(target * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, reduceMotion]);
+  return reduceMotion ? target : shown;
+}
+
+const badgePop = ZoomIn.springify()
+  .damping(14)
+  .stiffness(260)
+  .delay(180)
+  .reduceMotion(ReduceMotion.System);
+
 const GOAL_RESULTS: { value: GoalResult; label: string }[] = [
   { value: 'done', label: 'Done' },
   { value: 'partly', label: 'Partly' },
@@ -30,6 +61,9 @@ const GOAL_RESULTS: { value: GoalResult; label: string }[] = [
 ];
 
 type EndSessionSheetProps = {
+  visible: boolean;
+  /** After the close animation; run the save/discard and navigate here. */
+  onClosed: () => void;
   minutes: number;
   /** "Music · Write raps" */
   title: string;
@@ -44,6 +78,8 @@ type EndSessionSheetProps = {
 
 /** End + rate (design/screens/14-end-session.html), over the dimmed timer. */
 export function EndSessionSheet({
+  visible,
+  onClosed,
   minutes,
   title,
   goal,
@@ -57,6 +93,7 @@ export function EndSessionSheet({
   const [goalResult, setGoalResult] = useState<GoalResult | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const shownMinutes = useCountUp(minutes);
   const quotaHit = loggedToday + minutes >= quota;
   const toGo = Math.max(0, quota - loggedToday - minutes);
 
@@ -67,18 +104,20 @@ export function EndSessionSheet({
     ]);
 
   return (
-    <BottomSheet visible onClose={onKeepGoing} gap={18}>
+    <BottomSheet visible={visible} onClose={onKeepGoing} onClosed={onClosed} gap={18}>
       <View style={styles.summary}>
         <View style={styles.flex}>
           <Label>Session done</Label>
           <View style={styles.minutes}>
-            <BigNumber value={minutes} unit=" min" size={48} unitSize={22} />
+            <BigNumber value={shownMinutes} unit=" min" size={48} unitSize={22} />
           </View>
           <Text size={14} color={colors.muted} style={styles.title}>
             {title}
           </Text>
         </View>
-        <View style={[styles.badge, quotaHit ? styles.badgeHit : styles.badgeOpen]}>
+        <Animated.View
+          entering={quotaHit ? badgePop : undefined}
+          style={[styles.badge, quotaHit ? styles.badgeHit : styles.badgeOpen]}>
           {quotaHit ? <CheckIcon size={14} color={colors.goodSoftText} strokeWidth={2.8} /> : null}
           <Text
             size={13}
@@ -86,7 +125,7 @@ export function EndSessionSheet({
             color={quotaHit ? colors.goodSoftText : colors.muted}>
             {quotaHit ? `${quota}m quota hit` : `${toGo}m to quota`}
           </Text>
-        </View>
+        </Animated.View>
       </View>
 
       <View style={styles.section}>
@@ -109,7 +148,7 @@ export function EndSessionSheet({
             const filled = energy !== null && level.value <= energy;
             const selected = level.value === energy;
             return (
-              <Pressable
+              <PressableScale
                 key={level.value}
                 onPress={() => setEnergy(selected ? null : level.value)}
                 accessibilityRole="radio"
@@ -127,7 +166,7 @@ export function EndSessionSheet({
                   color={filled ? colors.onLight : colors.muted}>
                   {level.value}
                 </Text>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>

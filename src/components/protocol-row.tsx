@@ -1,16 +1,26 @@
-import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { AvoidOutcome } from '@/db/repos/logs';
 import type { HabitDayState } from '@/habits/model';
-import { CheckIcon, ChevronRightIcon, colors, radius, Text } from '@/ui';
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  colors,
+  motion,
+  radius,
+  Text,
+  PressableScale,
+  haptic,
+} from '@/ui';
+
+/** Plain config object: worklets can only capture serializable values, not the motion module. */
+const SNAP_BACK = motion.springs.settle;
 
 /** Share of the row width a swipe must pass to commit. */
 const COMMIT_AT = 0.4;
-const SNAP_BACK_MS = 180;
 
 type ProtocolRowProps = {
   habit: HabitDayState;
@@ -18,6 +28,8 @@ type ProtocolRowProps = {
   last: boolean;
   onMark: (outcome: AvoidOutcome | null) => void;
   onRepair: () => void;
+  /** Unmarked and its check time is still ahead today: "tonight" or "at 1 PM". */
+  pendingLabel?: string | null;
 };
 
 const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
@@ -27,21 +39,17 @@ const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
  * One protocol (design/screens/11-protocols.html, README-protocols.md): swipe right = kept,
  * left = missed, tap cycles kept → missed → clear. A miss adds a quiet Repair line.
  */
-export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps) {
+export function ProtocolRow({ habit, last, onMark, onRepair, pendingLabel }: ProtocolRowProps) {
   const outcome = outcomeOf(habit);
   const width = useSharedValue(0);
   const tx = useSharedValue(0);
 
   const commit = (next: AvoidOutcome) => {
-    Haptics.notificationAsync(
-      next === 'kept'
-        ? Haptics.NotificationFeedbackType.Success
-        : Haptics.NotificationFeedbackType.Warning,
-    );
+    if (next === 'kept') haptic.success();
+    else haptic.warning();
     onMark(next);
   };
   const cycle = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onMark(outcome === null ? 'kept' : outcome === 'kept' ? 'missed' : null);
   };
 
@@ -50,26 +58,33 @@ export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps)
     .activeOffsetX([-16, 16])
     .failOffsetY([-12, 12])
     .onUpdate((e) => {
-      tx.value = e.translationX;
+      tx.set(e.translationX);
     })
     .onEnd(() => {
-      if (width.value > 0 && Math.abs(tx.value) > width.value * COMMIT_AT) {
-        scheduleOnRN(commit, tx.value > 0 ? 'kept' : 'missed');
+      const w = width.get();
+      if (w > 0 && Math.abs(tx.get()) > w * COMMIT_AT) {
+        scheduleOnRN(commit, tx.get() > 0 ? 'kept' : 'missed');
       }
-      tx.value = withTiming(0, { duration: SNAP_BACK_MS });
+      tx.set(withSpring(0, SNAP_BACK));
     });
   const tap = Gesture.Tap().onEnd((_e, success) => {
     if (success) scheduleOnRN(cycle);
   });
 
-  const frontStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
-  const keptStyle = useAnimatedStyle(() => ({ opacity: tx.value > 0 ? 1 : 0 }));
-  const missedStyle = useAnimatedStyle(() => ({ opacity: tx.value < 0 ? 1 : 0 }));
+  // Full-strength colour and label as soon as the row moves; the row sliding over it is what
+  // makes the revealed strip grow with distance.
+  const frontStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.get() }],
+  }));
+  const keptStyle = useAnimatedStyle(() => ({ opacity: tx.get() > 0 ? 1 : 0 }));
+  const missedStyle = useAnimatedStyle(() => ({
+    opacity: tx.get() < 0 ? 1 : 0,
+  }));
   const keptReleaseStyle = useAnimatedStyle(() => ({
-    opacity: width.value > 0 && tx.value > width.value * COMMIT_AT ? 1 : 0,
+    opacity: width.get() > 0 && tx.get() > width.get() * COMMIT_AT ? 1 : 0,
   }));
   const missedReleaseStyle = useAnimatedStyle(() => ({
-    opacity: width.value > 0 && -tx.value > width.value * COMMIT_AT ? 1 : 0,
+    opacity: width.get() > 0 && -tx.get() > width.get() * COMMIT_AT ? 1 : 0,
   }));
 
   const days = habit.recent.filter((d) => d.day >= habit.createdDay);
@@ -79,7 +94,7 @@ export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps)
     <View style={!last && styles.divider}>
       <View
         onLayout={(e) => {
-          width.value = e.nativeEvent.layout.width;
+          width.set(e.nativeEvent.layout.width);
         }}>
         {/* Revealed under the row while dragging. */}
         <Animated.View style={[styles.under, styles.underKept, keptStyle]}>
@@ -122,11 +137,17 @@ export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps)
               onMark(name === 'clear' ? null : (name as AvoidOutcome));
             }}>
             <View style={styles.info}>
-              <Text size={15}>{habit.name}</Text>
+              <Text size={15} numberOfLines={2}>
+                {habit.name}
+              </Text>
               <View style={styles.history}>
                 <HistoryDots habit={habit} />
                 <Text size={12} color={colors.muted} style={styles.historyNote}>
-                  {outcome === 'missed' ? "that's okay" : `${kept} of ${days.length}`}
+                  {outcome === 'missed'
+                    ? "that's okay"
+                    : !outcome && pendingLabel
+                      ? pendingLabel
+                      : `${kept} of ${days.length}`}
                 </Text>
               </View>
             </View>
@@ -136,11 +157,11 @@ export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps)
       </View>
 
       {outcome === 'missed' ? (
-        <Pressable
+        <PressableScale
           onPress={onRepair}
           accessibilityRole="link"
           accessibilityLabel="Repair: one small fix so it doesn't repeat"
-          style={({ pressed }) => [styles.repair, pressed && styles.pressed]}>
+          style={[styles.repair]}>
           <View style={styles.repairBar} />
           <Text size={13} color={colors.muted} style={styles.flex}>
             One small fix so it doesn&apos;t repeat
@@ -149,7 +170,7 @@ export function ProtocolRow({ habit, last, onMark, onRepair }: ProtocolRowProps)
             Repair
           </Text>
           <ChevronRightIcon size={14} color={colors.action} strokeWidth={2.4} />
-        </Pressable>
+        </PressableScale>
       ) : null}
     </View>
   );
@@ -313,8 +334,5 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

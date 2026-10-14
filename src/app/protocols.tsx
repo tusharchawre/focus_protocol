@@ -1,7 +1,7 @@
-import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ProtocolRow } from '@/components/protocol-row';
 import { getHabitsForDay } from '@/db/repos/day';
@@ -9,9 +9,12 @@ import { type AvoidOutcome, setAvoidOutcome } from '@/db/repos/logs';
 import { useDbQuery } from '@/db/use-db-query';
 import type { HabitDayState } from '@/habits/model';
 import { useToday } from '@/hooks/use-today';
+import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
-import { formatDayLabel } from '@/time';
-import { colors, radius, Screen, Text, UndoToast } from '@/ui';
+import { useNow } from '@/hooks/use-now';
+import { dayConfig, type Settings } from '@/settings/model';
+import { type Day, formatDayLabel, formatTimeOfDay, isLaterToday, parseTimeOfDay } from '@/time';
+import { colors, motion, radius, Screen, Text, UndoToast } from '@/ui';
 
 const TOAST_MS = 4000;
 
@@ -20,6 +23,8 @@ type LastMark = {
   name: string;
   outcome: AvoidOutcome | null;
   previous: AvoidOutcome | null;
+  /** The day it was marked on; Undo goes there even if 4 AM has passed since. */
+  day: Day;
 };
 
 /** Habits → Protocols (design/screens/11-protocols.html): swipe to mark, tap to cycle. */
@@ -27,6 +32,7 @@ export default function ProtocolsScreen() {
   const db = useSQLiteContext();
   const today = useToday();
   const settings = useSettings();
+  const now = useNow();
   const habits = useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings));
   const protocols = (habits ?? []).filter((h) => h.type === 'avoid');
   const marked = protocols.filter((h) => h.done || h.missed).length;
@@ -42,12 +48,12 @@ export default function ProtocolsScreen() {
     const previous = habit.done ? 'kept' : habit.missed ? 'missed' : null;
     if (outcome === previous) return;
     setAvoidOutcome(db, habit.id, today, outcome);
-    setLastMark({ habitId: habit.id, name: habit.name, outcome, previous });
+    setLastMark({ habitId: habit.id, name: habit.name, outcome, previous, day: today });
   };
 
   return (
     <View style={styles.root}>
-      <Screen contentStyle={styles.content}>
+      <Screen underHeader contentStyle={styles.content}>
         <View style={styles.header}>
           <View>
             <Text size={13} color={colors.muted}>
@@ -73,46 +79,64 @@ export default function ProtocolsScreen() {
         {protocols.length > 0 ? (
           <View style={styles.card}>
             {protocols.map((habit, i) => (
-              <ProtocolRow
-                key={habit.id}
-                habit={habit}
-                last={i === protocols.length - 1}
-                onMark={(outcome) => mark(habit, outcome)}
-                onRepair={() =>
-                  router.push({ pathname: '/recovery', params: { habitId: habit.id } })
-                }
-              />
+              <Animated.View key={habit.id} entering={motion.enterItem(i)} layout={motion.layout}>
+                <ProtocolRow
+                  habit={habit}
+                  last={i === protocols.length - 1}
+                  pendingLabel={pendingLabel(habit, now, settings)}
+                  onMark={(outcome) => mark(habit, outcome)}
+                  onRepair={() =>
+                    push({
+                      pathname: '/recovery',
+                      params: { habitId: habit.id },
+                    })
+                  }
+                />
+              </Animated.View>
             ))}
           </View>
         ) : null}
       </Screen>
 
       {lastMark ? (
-        <UndoToast
-          message={
-            <>
-              {lastMark.outcome ? 'Marked ' : 'Cleared'}
-              {lastMark.outcome ? (
-                <Text
-                  size={14}
-                  weight={600}
-                  color={
-                    lastMark.outcome === 'kept' ? colors.goodSoftText : colors.offTaskSoftText
-                  }>
-                  {lastMark.outcome}
-                </Text>
-              ) : null}
-              {` · ${lastMark.name}`}
-            </>
-          }
-          onUndo={() => {
-            setAvoidOutcome(db, lastMark.habitId, today, lastMark.previous);
-            setLastMark(null);
-          }}
-        />
+        <Animated.View entering={motion.toastIn} exiting={motion.toastOut}>
+          <UndoToast
+            key={`${lastMark.habitId}:${lastMark.outcome}`}
+            durationMs={TOAST_MS}
+            onDismiss={() => setLastMark(null)}
+            message={
+              <>
+                {lastMark.outcome ? 'Marked ' : 'Cleared'}
+                {lastMark.outcome ? (
+                  <Text
+                    size={14}
+                    weight={600}
+                    color={
+                      lastMark.outcome === 'kept' ? colors.goodSoftText : colors.offTaskSoftText
+                    }>
+                    {lastMark.outcome}
+                  </Text>
+                ) : null}
+                {` · ${lastMark.name}`}
+              </>
+            }
+            onUndo={() => {
+              setAvoidOutcome(db, lastMark.habitId, lastMark.day, lastMark.previous);
+              setLastMark(null);
+            }}
+          />
+        </Animated.View>
       ) : null}
     </View>
   );
+}
+
+/** "tonight" (evening or after midnight) or "at 1 PM", while the check time is still ahead. */
+function pendingLabel(habit: HabitDayState, now: number, settings: Settings) {
+  if (!habit.checkAt || !isLaterToday(habit.checkAt, now, dayConfig(settings))) return null;
+  const minute = parseTimeOfDay(habit.checkAt);
+  const evening = minute >= 17 * 60 || minute < settings.dayBoundaryHour * 60;
+  return evening ? 'tonight' : `at ${formatTimeOfDay(habit.checkAt)}`;
 }
 
 const styles = StyleSheet.create({

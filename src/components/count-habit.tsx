@@ -1,72 +1,83 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import type { HabitDayState } from '@/habits/model';
-import { BigNumber, BottomSheet, Button, Chip, colors, Keypad, radius, Text } from '@/ui';
+import {
+  BigNumber,
+  BottomSheet,
+  Button,
+  Chip,
+  colors,
+  Keypad,
+  radius,
+  Rolling,
+  Text,
+  PressableScale,
+} from '@/ui';
 
 const MAX_DIGITS = 4;
 
+/** Rows sit 12pt apart; this grows each row's touch area to fill the gap (≥ 44pt total). */
+export const ROW_HIT_SLOP = { top: 6, bottom: 6 };
+
 /**
  * Count habit row, plain like the other Growth rows (design/screens/13-collapsed-cards.html):
- * tap adds 1, hold opens the keypad sheet (12-count-habit.html). Past the target it keeps
- * counting.
+ * tap adds 1 (the number rolls up), hold asks the screen to open the keypad sheet.
  */
 export function CountRow({
   habit,
   onAdd,
+  onHold,
   label = habit.name,
 }: {
   habit: HabitDayState;
-  /** Positive to add, negative to correct (from "Set total"). */
   onAdd: (amount: number) => void;
+  /** Open the keypad sheet. It lives on the screen, so a row moving can't unmount it open. */
+  onHold: () => void;
   label?: string;
 }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
-
   return (
-    <>
-      <Pressable
-        onPress={() => onAdd(1)}
-        onLongPress={() => setSheetOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${habit.value} of ${habit.target}`}
-        accessibilityHint="Tap to add one. Hold to type a number."
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <Text size={15} style={styles.name}>
-          {label}
-        </Text>
+    <PressableScale
+      onPress={() => onAdd(1)}
+      onLongPress={onHold}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${habit.value} of ${habit.target}`}
+      accessibilityHint="Tap to add one. Hold to type a number."
+      hitSlop={ROW_HIT_SLOP}
+      style={styles.row}>
+      <Text size={15} numberOfLines={2} style={styles.name}>
+        {label}
+      </Text>
+      <View style={styles.count}>
+        <Rolling value={habit.value}>
+          <Text size={13} tabular color={habit.done ? colors.good : colors.muted}>
+            {habit.value}
+          </Text>
+        </Rolling>
         <Text size={13} color={habit.done ? colors.good : colors.muted}>
-          {habit.value}/{habit.target}
+          /{habit.target}
         </Text>
-      </Pressable>
-      {sheetOpen ? (
-        <CountSheet
-          habit={habit}
-          label={habit.name}
-          onClose={() => setSheetOpen(false)}
-          onSubmit={(amount) => {
-            setSheetOpen(false);
-            if (amount !== 0) onAdd(amount);
-          }}
-        />
-      ) : null}
-    </>
+      </View>
+    </PressableScale>
   );
 }
 
 type Mode = 'add' | 'set';
 
-function CountSheet({
+/** Keypad sheet for a count habit (design/screens/12-count-habit.html). */
+export function CountSheet({
   habit,
-  label,
+  visible,
   onClose,
   onSubmit,
 }: {
   habit: HabitDayState;
-  label: string;
+  visible: boolean;
   onClose: () => void;
-  onSubmit: (amount: number) => void;
+  /** Add `n` to today, or set today's total to `n`. Called once per opening. */
+  onSubmit: (mode: Mode, n: number) => void;
 }) {
+  const label = habit.name;
   const [mode, setMode] = useState<Mode>('add');
   const [entry, setEntry] = useState('');
   const n = entry === '' ? 0 : Number.parseInt(entry, 10);
@@ -74,16 +85,23 @@ function CountSheet({
   const toTarget = mode === 'add' ? Math.max(0, habit.target - habit.value) : habit.target;
   const bump = (by: number) => setEntry(String(Math.min(n + by, 10 ** MAX_DIGITS - 1)));
   const canSubmit = entry !== '' && (mode === 'set' || n > 0);
+  // The sheet stays tappable while it animates closed; a second tap mustn't log again.
+  const submitted = useRef(false);
+  const submit = () => {
+    if (submitted.current) return;
+    submitted.current = true;
+    onSubmit(mode, n);
+  };
 
   return (
-    <BottomSheet visible onClose={onClose}>
+    <BottomSheet visible={visible} onClose={onClose}>
       <View style={styles.sheetHeader}>
         <Text size={17} weight={600} style={styles.name}>
           {label}
         </Text>
         <View style={styles.modes} accessibilityRole="tablist">
           {(['add', 'set'] as const).map((m) => (
-            <Pressable
+            <PressableScale
               key={m}
               onPress={() => setMode(m)}
               accessibilityRole="tab"
@@ -95,7 +113,7 @@ function CountSheet({
                 color={mode === m ? colors.onLight : colors.muted}>
                 {m === 'add' ? 'Add' : 'Set total'}
               </Text>
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       </View>
@@ -143,11 +161,11 @@ function CountSheet({
       />
 
       <Button
-        label={mode === 'add' ? `Add ${n}` : `Set total to ${n}`}
+        label={`${mode === 'add' ? 'Add' : 'Set total to'} ${n}${habit.unit ? ` ${habit.unit}` : ''}`}
         size="xl"
         disabled={!canSubmit}
         style={styles.submit}
-        onPress={() => onSubmit(mode === 'add' ? n : n - habit.value)}
+        onPress={submit}
       />
     </BottomSheet>
   );
@@ -163,8 +181,9 @@ const styles = StyleSheet.create({
   name: {
     flex: 1,
   },
-  pressed: {
-    opacity: 0.6,
+  count: {
+    flexDirection: 'row',
+    overflow: 'hidden',
   },
   sheetHeader: {
     flexDirection: 'row',

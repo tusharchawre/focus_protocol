@@ -1,9 +1,11 @@
-import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
+import { CountSheet } from '@/components/count-habit';
+import { EmptyHabits } from '@/components/empty-habits';
+import { push } from '@/navigation';
 import {
   CheckRow,
   GrowthRow,
@@ -11,34 +13,35 @@ import {
   isFinished,
   summarize,
 } from '@/components/habit-rows';
-import { MiniBars, SummaryCard, type SummaryCardProps } from '@/components/summary-card';
+import { ExpandableCard } from '@/components/expandable-card';
+import { MiniBars, SummaryCard } from '@/components/summary-card';
 import { getHabitsForDay } from '@/db/repos/day';
-import { logHabit, toggleCheckHabit } from '@/db/repos/logs';
+import { logHabit, setDayTotal, toggleCheckHabit } from '@/db/repos/logs';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
-import type { HabitDayState, Routine } from '@/habits/model';
+import type { HabitDayState } from '@/habits/model';
 import { isRoutineLater, routineStartTime } from '@/habits/routine-window';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
 import { formatTimeOfDay, minuteOfDay } from '@/time';
 import {
-  Card,
-  CardHeader,
   CheckIcon,
   colors,
   IconButton,
   Label,
+  motion,
   PlusIcon,
   Screen,
   Text,
+  PressableScale,
+  haptic,
 } from '@/ui';
 
-const routineWhen: Record<Routine['trigger'], string> = {
-  wake_up: 'after waking · ',
-  night: 'before bed · ',
-  custom: '',
-};
+/** How long a just-finished card stays put, showing its green disc, before moving to DONE. */
+const HOLD_MS = 700;
+
+type Group = 'progress' | 'done' | 'later';
 
 /**
  * Habits, grouped by state (design/screens/13-collapsed-cards.html): NEEDS YOU, IN PROGRESS,
@@ -60,29 +63,51 @@ export default function HabitsScreen() {
       else next.add(key);
       return next;
     });
-  /** Every card toggles between its full list and a one-row summary. */
-  const collapsible = (
-    key: string,
-    defaultOpen: boolean,
-    card: (onHeaderPress: () => void) => ReactNode,
-    summary: Omit<SummaryCardProps, 'onPress'>,
-  ) =>
-    defaultOpen !== flipped.has(key) ? (
-      card(() => flip(key))
-    ) : (
-      <SummaryCard key={key} {...summary} onPress={() => flip(key)} />
-    );
+  /** Open state of a card: its group's default, unless the user flipped it while in that group. */
+  const isOpen = (flipKey: string, defaultOpen: boolean) => defaultOpen !== flipped.has(flipKey);
+
+  // Hold the win: a card that just finished keeps its old group for HOLD_MS, so its disc
+  // turns green in place before the card collapses and moves down to DONE.
+  const [seen, setSeen] = useState<Record<string, Group>>({});
+  const [held, setHeld] = useState<Record<string, Group>>({});
+  const groupsNow: Record<string, Group> = {};
+  const justFinished: Record<string, Group> = {};
+  const place = (key: string, group: Group): Group => {
+    groupsNow[key] = group;
+    const before = seen[key];
+    if (group === 'done' && before && before !== 'done' && !held[key]) justFinished[key] = before;
+    return group === 'done' ? (held[key] ?? justFinished[key] ?? group) : group;
+  };
+  useEffect(() => {
+    if (Object.keys(held).length === 0) return;
+    haptic.success();
+    const timer = setTimeout(() => setHeld({}), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
+
+  // The count keypad sheet lives on the screen so a row moving groups can't unmount it open.
+  const [countSheet, setCountSheet] = useState<{
+    habitId: number;
+    open: boolean;
+    key: number;
+  }>();
 
   const actions: HabitActions = {
     toggle: (habit) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       toggleCheckHabit(db, habit.id, today, habit.done);
     },
     add: (habit, amount) => {
       const closesIt = !habit.done && habit.value + amount >= habit.target;
-      if (closesIt) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (closesIt) haptic.success();
       logHabit(db, habit.id, today, { value: amount });
+    },
+    openCount: (habit) => {
+      haptic.commit();
+      setCountSheet((prev) => ({
+        habitId: habit.id,
+        open: true,
+        key: (prev?.key ?? 0) + 1,
+      }));
     },
   };
 
@@ -92,10 +117,10 @@ export default function HabitsScreen() {
   const maintenance = loose.filter((h) => h.category === 'maintenance' && h.type !== 'avoid');
   const protocols = all.filter((h) => h.type === 'avoid');
 
-  const needsYou: ReactNode[] = [];
-  const inProgress: ReactNode[] = [];
-  const done: ReactNode[] = [];
-  const later: ReactNode[] = [];
+  const needsYou: Item[] = [];
+  const inProgress: Item[] = [];
+  const done: Item[] = [];
+  const later: Item[] = [];
 
   // Protocols: anything missed or unmarked needs you; all kept is done.
   if (protocols.length > 0) {
@@ -104,7 +129,6 @@ export default function HabitsScreen() {
     const toMark = protocols.length - missed - kept;
     const card = (
       <SummaryCard
-        key="protocols"
         disc={missed > 0 ? 'missed' : toMark > 0 ? 'unmarked' : 'kept'}
         title="Protocols"
         subtitle={[
@@ -117,10 +141,13 @@ export default function HabitsScreen() {
         meta={missed > 0 ? 'Repair' : toMark > 0 ? 'Mark' : undefined}
         metaColor={colors.offTask}
         metaBold
-        onPress={() => router.push('/protocols')}
+        onPress={() => push('/protocols')}
       />
     );
-    (missed + toMark > 0 ? needsYou : done).push(card);
+    (missed + toMark > 0 ? needsYou : done).push({
+      key: 'protocols',
+      node: card,
+    });
   }
 
   // Routines: done → DONE, window not started → LATER, otherwise IN PROGRESS (open).
@@ -131,45 +158,39 @@ export default function HabitsScreen() {
     const doneCount = items.filter((h) => h.done).length;
     const allDone = doneCount === items.length;
     const isLater = !allDone && isRoutineLater(routine.trigger, now, settings);
+    const group = place(key, allDone ? 'done' : isLater ? 'later' : 'progress');
+    // A flip only applies within the group it was made in.
+    const flipKey = `${key}:${group}`;
+    const open = isOpen(flipKey, group === 'progress');
     const start = routineStartTime(routine.trigger, settings);
     const lastTs = Math.max(...items.map((h) => h.lastLogTs ?? 0));
-    const card = collapsible(
-      key,
-      !allDone && !isLater,
-      (onHeaderPress) => (
-        <ListCard
-          key={key}
-          title={routine.name}
-          detail={`${routineWhen[routine.trigger]}${doneCount}/${items.length}`}
-          onHeaderPress={onHeaderPress}>
-          {items.map((habit) => (
-            <CheckRow key={habit.id} habit={habit} actions={actions} />
-          ))}
-        </ListCard>
-      ),
-      allDone
-        ? {
-            disc: 'kept',
-            title: routine.name,
-            subtitle: <MiniBars done={doneCount} total={items.length} />,
-            meta: lastTs > 0 ? clock(lastTs, settings.timeZone) : undefined,
-          }
-        : isLater
-          ? {
-              disc: 'later',
-              later: true,
-              chevron: false,
-              title: routine.name,
-              subtitle: summarize(items.map((h) => h.name)),
-              meta: start ? `from ${formatTimeOfDay(start)}` : undefined,
-            }
-          : {
-              disc: 'unmarked',
-              title: routine.name,
-              subtitle: <MiniBars done={doneCount} total={items.length} />,
-            },
+    const card = (
+      <ExpandableCard
+        open={open}
+        onToggle={() => flip(flipKey)}
+        disc={allDone ? 'kept' : isLater ? 'later' : 'unmarked'}
+        later={isLater}
+        title={routine.name}
+        subtitle={
+          isLater && !open ? (
+            summarize(items.map((h) => h.name))
+          ) : (
+            <MiniBars done={doneCount} total={items.length} />
+          )
+        }
+        meta={
+          allDone && lastTs > 0
+            ? clock(lastTs, settings.timeZone)
+            : isLater && start
+              ? `from ${formatTimeOfDay(start)}`
+              : undefined
+        }>
+        {items.map((habit) => (
+          <CheckRow key={habit.id} habit={habit} actions={actions} />
+        ))}
+      </ExpandableCard>
     );
-    (allDone ? done : isLater ? later : inProgress).push(card);
+    ({ done, later, progress: inProgress })[group].push({ key, node: card });
   }
 
   // Growth and Maintenance: open while anything is unfinished, collapsed once all are done.
@@ -181,125 +202,140 @@ export default function HabitsScreen() {
     const key = `list:${title}`;
     const finished = list.filter(isFinished);
     const allDone = finished.length === list.length;
+    const group = place(key, allDone ? 'done' : 'progress');
+    const flipKey = `${key}:${group}`;
+    const open = isOpen(flipKey, group !== 'done');
     const showDone = flipped.has(`show:${key}`);
     const rows = (items: HabitDayState[]) =>
       items.map((habit) => <Row key={habit.id} habit={habit} actions={actions} />);
-    const card = collapsible(
-      key,
-      !allDone,
-      (onHeaderPress) => (
-        <ListCard
-          key={key}
-          title={title}
-          detail={`${finished.length} of ${list.length} today`}
-          onHeaderPress={onHeaderPress}>
-          {allDone ? rows(list) : rows(list.filter((h) => !isFinished(h)))}
-          {!allDone && showDone ? rows(finished) : null}
-          {!allDone && finished.length > 0 ? (
-            <Pressable
-              onPress={() => flip(`show:${key}`)}
-              accessibilityRole="button"
-              style={styles.doneFooter}>
-              <View style={styles.doneNames}>
-                <CheckIcon size={14} color={colors.good} />
-                <Text size={13} color={colors.muted} numberOfLines={1} style={styles.flex}>
-                  {finished.map((h) => h.name).join(', ')} done
-                </Text>
-              </View>
-              <Text size={13} color={colors.muted}>
-                {showDone ? 'Hide' : 'Show'}
+    const card = (
+      <ExpandableCard
+        open={open}
+        onToggle={() => flip(flipKey)}
+        disc={allDone ? 'kept' : 'unmarked'}
+        title={title}
+        subtitle={
+          open
+            ? title === 'Growth'
+              ? 'counts toward your score'
+              : 'streak only'
+            : summarize((allDone ? list : list.filter((h) => !isFinished(h))).map((h) => h.name))
+        }
+        meta={`${finished.length} of ${list.length}`}>
+        {allDone ? rows(list) : rows(list.filter((h) => !isFinished(h)))}
+        {!allDone && showDone ? rows(finished) : null}
+        {!allDone && finished.length > 0 ? (
+          <PressableScale
+            onPress={() => flip(`show:${key}`)}
+            accessibilityRole="button"
+            style={styles.doneFooter}>
+            <View style={styles.doneNames}>
+              <CheckIcon size={14} color={colors.good} />
+              <Text size={13} color={colors.muted} numberOfLines={1} style={styles.flex}>
+                {finished.map((h) => h.name).join(', ')} done
               </Text>
-            </Pressable>
-          ) : null}
-        </ListCard>
-      ),
-      {
-        disc: allDone ? 'kept' : 'unmarked',
-        title,
-        subtitle: summarize(
-          (allDone ? list : list.filter((h) => !isFinished(h))).map((h) => h.name),
-        ),
-        meta: `${finished.length} of ${list.length}`,
-      },
+            </View>
+            <Text size={13} color={colors.muted}>
+              {showDone ? 'Hide' : 'Show'}
+            </Text>
+          </PressableScale>
+        ) : null}
+      </ExpandableCard>
     );
-    (allDone ? done : inProgress).push(card);
+    (group === 'done' ? done : inProgress).push({ key, node: card });
   }
 
-  return (
-    <Screen contentStyle={styles.content}>
-      <View style={styles.header}>
-        <Text serif size={34}>
-          Habits
-        </Text>
-        <IconButton accessibilityLabel="Add habit" onPress={() => router.push('/add-habit')}>
-          <PlusIcon color={colors.onLight} />
-        </IconButton>
-      </View>
+  // Remember this render's groups; start holding anything that just finished.
+  if (Object.keys(justFinished).length > 0) setHeld({ ...held, ...justFinished });
+  if (JSON.stringify(groupsNow) !== JSON.stringify(seen)) setSeen(groupsNow);
 
-      {habits !== undefined && all.length === 0 ? (
-        <Card>
-          <CardHeader title="No habits yet" />
-          <Text size={15} color={colors.muted}>
-            Tap + to add your first one.
-          </Text>
-        </Card>
-      ) : null}
-
-      <Group label="Needs you" color={colors.offTask} bold items={needsYou} />
-      <Group label="In progress" items={inProgress} />
-      <Group label="Done" color={colors.good} bold items={done} />
-      <Group label="Later" items={later} />
-    </Screen>
+  const groups: [string, Item[], string, boolean][] = [
+    ['Needs you', needsYou, colors.offTask, true],
+    ['In progress', inProgress, colors.muted, false],
+    ['Done', done, colors.good, true],
+    ['Later', later, colors.muted, false],
+  ];
+  const items: Item[] = groups.flatMap(([label, list, color, bold]) =>
+    list.length === 0
+      ? []
+      : [
+          {
+            key: `label:${label}`,
+            node: (
+              <Label color={color} weight={bold ? 600 : 400} style={styles.groupLabel}>
+                {label}
+              </Label>
+            ),
+          },
+          ...list,
+        ],
   );
-}
+  const countHabit = all.find((h) => h.id === countSheet?.habitId);
 
-function Group({
-  label,
-  items,
-  color = colors.muted,
-  bold = false,
-}: {
-  label: string;
-  items: ReactNode[];
-  color?: string;
-  bold?: boolean;
-}) {
-  if (items.length === 0) return null;
   return (
     <>
-      <Label color={color} weight={bold ? 600 : 400} style={styles.groupLabel}>
-        {label}
-      </Label>
-      {items}
+      <Screen contentStyle={styles.content}>
+        <View style={styles.header}>
+          <Text serif size={34}>
+            Habits
+          </Text>
+          <View style={styles.headerActions}>
+            {all.length > 0 ? (
+              <PressableScale
+                onPress={() => push('/manage-habits')}
+                accessibilityRole="button"
+                accessibilityLabel="Edit habits"
+                style={styles.edit}>
+                <Text size={15} color={colors.action}>
+                  Edit
+                </Text>
+              </PressableScale>
+            ) : null}
+            <IconButton accessibilityLabel="Add habit" onPress={() => push('/add-habit')}>
+              <PlusIcon color={colors.onLight} />
+            </IconButton>
+          </View>
+        </View>
+
+        {habits !== undefined && all.length === 0 ? (
+          <Animated.View entering={motion.enterItem(0)}>
+            <EmptyHabits />
+          </Animated.View>
+        ) : null}
+
+        {items.map((item, i) => (
+          // Mounting staggers in once; later changes only animate layout (collapse, reorder).
+          <Animated.View
+            key={item.key}
+            layout={motion.layout}
+            entering={motion.enterItem(Math.min(i, 8))}
+            exiting={motion.fadeOut}>
+            <LayoutAnimationConfig skipEntering>{item.node}</LayoutAnimationConfig>
+          </Animated.View>
+        ))}
+      </Screen>
+
+      {countHabit && countSheet ? (
+        <CountSheet
+          key={countSheet.key}
+          habit={countHabit}
+          visible={countSheet.open}
+          onClose={() => setCountSheet({ ...countSheet, open: false })}
+          onSubmit={(mode, n) => {
+            setCountSheet({ ...countSheet, open: false });
+            if (mode === 'add') actions.add(countHabit, n);
+            else {
+              if (!countHabit.done && n >= countHabit.target) haptic.success();
+              setDayTotal(db, countHabit.id, today, n);
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
-/** An open card: header + rows. Tapping the header collapses it to a summary row. */
-function ListCard({
-  title,
-  detail,
-  onHeaderPress,
-  children,
-}: {
-  title: string;
-  detail: string;
-  onHeaderPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Card style={styles.listCard}>
-      <Pressable
-        onPress={onHeaderPress}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: true }}
-        accessibilityHint="Collapses the card">
-        <CardHeader title={title} detail={detail} />
-      </Pressable>
-      {children}
-    </Card>
-  );
-}
+type Item = { key: string; node: ReactNode };
 
 /** '11:24 AM' for a timestamp in the user's timezone. */
 function clock(ts: number, timeZone: string) {
@@ -319,13 +355,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 4,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  edit: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+  },
   groupLabel: {
     paddingTop: 6,
     paddingHorizontal: 4,
-  },
-  listCard: {
-    paddingVertical: 14,
-    gap: 12,
   },
   doneFooter: {
     flexDirection: 'row',

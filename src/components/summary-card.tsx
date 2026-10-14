@@ -1,7 +1,18 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { ChevronRightIcon, colors, type DiscKind, radius, StatusDisc, Text } from '@/ui';
+import {
+  ChevronRightIcon,
+  colors,
+  type DiscKind,
+  motion,
+  radius,
+  Rolling,
+  StatusDisc,
+  Text,
+  PressableScale,
+} from '@/ui';
 
 export type SummaryCardProps = {
   disc: DiscKind;
@@ -32,16 +43,16 @@ export function SummaryCard({
   accessibilityHint,
 }: SummaryCardProps) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded: false }}
       accessibilityHint={accessibilityHint ?? 'Opens the card'}
-      style={({ pressed }) => [styles.card, later && styles.later, pressed && styles.pressed]}>
+      style={[styles.card, later && styles.later]}>
       <StatusDisc kind={disc} size={36} />
       <View style={styles.text}>
-        <Text size={16} weight={600} color={later ? '#C7C7CC' : colors.text}>
+        <Text size={16} weight={600} numberOfLines={1} color={later ? '#C7C7CC' : colors.text}>
           {title}
         </Text>
         {typeof subtitle === 'string' ? (
@@ -53,12 +64,14 @@ export function SummaryCard({
         )}
       </View>
       {meta ? (
-        <Text size={13} weight={metaBold ? 600 : 400} color={metaColor}>
-          {meta}
-        </Text>
+        <Rolling value={meta}>
+          <Text size={13} weight={metaBold ? 600 : 400} color={metaColor} tabular>
+            {meta}
+          </Text>
+        </Rolling>
       ) : null}
       {chevron ? <ChevronRightIcon color={colors.muted} /> : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -67,11 +80,32 @@ export function MiniBars({ done, total }: { done: number; total: number }) {
   return (
     <View style={styles.bars}>
       {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={[styles.bar, i < done ? styles.barDone : styles.barOpen]} />
+        <Bar key={i} done={i < done} />
       ))}
-      <Text size={12} color={colors.muted} style={styles.barsCount}>
-        {done}/{total}
-      </Text>
+      <View style={styles.barsCount}>
+        <Rolling value={done} distance={6}>
+          <Text size={12} color={colors.muted} tabular>
+            {done}/{total}
+          </Text>
+        </Rolling>
+      </View>
+    </View>
+  );
+}
+
+/** Plain config object so the animated style doesn't capture the motion module. */
+const FILL = motion.timing(motion.durations.slow);
+
+/** One segment: the green fills in from the left when its habit is done. */
+function Bar({ done }: { done: boolean }) {
+  const fill = useSharedValue(done ? 1 : 0);
+  useEffect(() => {
+    fill.set(withTiming(done ? 1 : 0, FILL));
+  }, [done, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
+  return (
+    <View style={styles.bar}>
+      <Animated.View style={[styles.barFill, fillStyle]} />
     </View>
   );
 }
@@ -93,9 +127,6 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.chipBorder,
   },
-  pressed: {
-    opacity: 0.8,
-  },
   text: {
     flex: 1,
     minWidth: 0,
@@ -115,12 +146,12 @@ const styles = StyleSheet.create({
     width: 18,
     height: 4,
     borderRadius: 2,
-  },
-  barDone: {
-    backgroundColor: colors.good,
-  },
-  barOpen: {
+    overflow: 'hidden',
     backgroundColor: colors.chipBorder,
+  },
+  barFill: {
+    height: '100%',
+    backgroundColor: colors.good,
   },
   barsCount: {
     marginLeft: 6,

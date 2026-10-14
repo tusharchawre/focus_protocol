@@ -1,8 +1,18 @@
-import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getHabitsForDay } from '@/db/repos/day';
@@ -20,18 +30,42 @@ import {
   setSessionTag,
   startSession,
 } from '@/db/repos/sessions';
+import { ActivitySheet } from '@/components/activity-sheet';
 import { EndSessionSheet } from '@/components/end-session-sheet';
 import { createTag, listTags } from '@/db/repos/tags';
 import { useDbQuery } from '@/db/use-db-query';
 import type { Habit } from '@/habits/model';
 import { targetOf } from '@/habits/progress';
+import { useSessionClock } from '@/hooks/use-session-clock';
 import { useToday } from '@/hooks/use-today';
+import { goBack, push } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { dayOf } from '@/time';
-import { BigNumber, Button, Card, Chip, colors, fonts, Label, ProgressBar, Text } from '@/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  ChevronRightIcon,
+  colors,
+  fonts,
+  motion,
+  Label,
+  ProgressBar,
+  screenTop,
+  TabularNumber,
+  Text,
+  PressableScale,
+  Rolling,
+  haptic,
+} from '@/ui';
 
-const TICK_MS = 1000;
+// Paused clock: dims, then breathes slowly between these. Reduce Motion gets a still dim.
+const PAUSED_DIM = 0.45;
+const BREATHE_LOW = 0.35;
+const BREATHE_HIGH = 0.6;
+const BREATHE = { duration: 1400, easing: Easing.inOut(Easing.sin) };
+const RESUME = motion.timing(motion.durations.base);
 
 /**
  * Live session (design/png/04-live-session.png). Opening it resumes the running session or
@@ -67,12 +101,16 @@ export default function SessionScreen() {
     startSession(db, habitId);
   }, [db, session, habits, requestedId]);
 
+  // End + rate: the sheet closes first, then the save/discard runs (see onClosed), so the
+  // session ending can't unmount the sheet while it's still on screen.
   const [rating, setRating] = useState<{ endAt: number } | null>(null);
-  const now = useTicker(session ? session.pausedAt === null && !rating : false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const afterClose = useRef<(() => Promise<void>) | null>(null);
 
   if (habits !== undefined && activities.length === 0) {
     return (
-      <View style={[styles.root, styles.content, { paddingTop: insets.top + 22 }]}>
+      <View style={[styles.root, styles.content, { paddingTop: screenTop(insets.top, 22) }]}>
         <BackLink />
         <Text size={15} color={colors.muted}>
           Add a timed habit first (Habits → +, type Timed).
@@ -82,20 +120,23 @@ export default function SessionScreen() {
   }
   if (!session || !activity) return <View style={styles.root} />;
 
-  const elapsedMs = activeMs(session, rating?.endAt ?? now);
   const target = targetOf(activity);
   const loggedToday = todayStates?.find((h) => h.id === activity.id)?.value ?? 0;
-  const remaining = Math.max(0, target - loggedToday - Math.floor(elapsedMs / 60_000));
-  const progress = (loggedToday + elapsedMs / 60_000) / target;
   const paused = session.pausedAt !== null;
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={24}
       style={styles.root}
       keyboardShouldPersistTaps="handled"
+      // Android draws edge to edge; screenTop() adds the status bar inset there.
+      contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[
         styles.content,
-        { paddingTop: insets.top + 22, paddingBottom: 28 + insets.bottom },
+        {
+          paddingTop: screenTop(insets.top, 22),
+          paddingBottom: 28 + insets.bottom,
+        },
       ]}>
       <View style={styles.header}>
         <BackLink />
@@ -104,50 +145,85 @@ export default function SessionScreen() {
         ) : null}
       </View>
 
-      <View style={styles.activities}>
-        {activities.map((h) => (
-          <Chip
-            key={h.id}
-            label={h.name}
-            size="lg"
-            variant={h.id === activity.id ? 'selected' : 'default'}
-            onPress={() => h.id !== activity.id && setSessionActivity(db, session.id, h.id)}
-          />
-        ))}
-      </View>
+      {/* The activity as a title; switching is one tap away instead of a row of pills. */}
+      <PressableScale
+        onPress={() => setPicking(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${activity.name}. Switch activity`}
+        style={styles.activity}>
+        <Text serif size={40} style={styles.activityName}>
+          {activity.name}
+        </Text>
+        {activities.length > 1 ? (
+          <View style={styles.switch}>
+            <View style={styles.switchChevron}>
+              <ChevronRightIcon size={16} color={colors.muted} />
+            </View>
+          </View>
+        ) : null}
+      </PressableScale>
 
       <TagCard session={session} activity={activity} />
 
-      <View style={styles.timer}>
-        <BigNumber value={formatElapsed(elapsedMs)} size={100} letterSpacing={-2} />
-        <Text size={13} color={paused ? colors.offTask : colors.muted} style={styles.quota}>
-          {paused ? 'paused · ' : ''}quota {target}m ·{' '}
-          {remaining > 0 ? `${remaining}m to go` : 'quota met'}
-        </Text>
-        <View style={styles.progress}>
-          <ProgressBar progress={progress} />
-        </View>
-      </View>
+      <Timer
+        session={session}
+        frozenAt={rating?.endAt ?? null}
+        target={target}
+        loggedToday={loggedToday}
+        paused={paused}
+      />
+      {/* Keep the screen on while the clock runs; a paused session can let the phone sleep. */}
+      {!paused && !rating ? <StayAwake /> : null}
+
+      <ActivitySheet
+        visible={picking}
+        activities={activities}
+        currentId={activity.id}
+        today={todayStates}
+        onClose={() => setPicking(false)}
+        onPick={(id) => {
+          setPicking(false);
+          if (id !== activity.id) setSessionActivity(db, session.id, id);
+        }}
+      />
 
       {rating ? (
         <EndSessionSheet
-          minutes={Math.round(elapsedMs / 60_000)}
+          visible={sheetOpen}
+          minutes={Math.round(activeMs(session, rating.endAt) / 60_000)}
           title={[activity.name, tags?.find((t) => t.id === session.tagId)?.name]
             .filter(Boolean)
             .join(' · ')}
           goal={session.goal}
           quota={target}
           loggedToday={loggedToday}
-          onKeepGoing={() => setRating(null)}
-          onDiscard={async () => {
-            await discardSession(db, session.id);
-            router.back();
+          onKeepGoing={() => setSheetOpen(false)}
+          onDiscard={() => {
+            afterClose.current = async () => {
+              await discardSession(db, session.id);
+              goBack();
+            };
+            setSheetOpen(false);
           }}
-          onSave={async ({ energy, goalResult, note }) => {
+          onSave={({ energy, goalResult, note }) => {
             const day = dayOf(session.start, dayConfig(settings));
-            await endSession(db, session, day, { energy, goalResult, note, now: rating.endAt });
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.back();
+            afterClose.current = async () => {
+              await endSession(db, session, day, {
+                energy,
+                goalResult,
+                note,
+                now: rating.endAt,
+              });
+              haptic.success();
+              goBack();
+            };
+            setSheetOpen(false);
+          }}
+          onClosed={() => {
+            const action = afterClose.current;
+            afterClose.current = null;
+            if (action) action();
+            else setRating(null);
           }}
         />
       ) : null}
@@ -167,7 +243,6 @@ export default function SessionScreen() {
           size="lg"
           style={styles.flex}
           onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             (paused ? resumeSession : pauseSession)(db, session.id);
           }}
         />
@@ -175,12 +250,20 @@ export default function SessionScreen() {
           label="End + rate"
           size="lg"
           style={styles.flex}
-          onPress={() => setRating({ endAt: Date.now() })}
+          onPress={() => {
+            setRating({ endAt: Date.now() });
+            setSheetOpen(true);
+          }}
         />
       </View>
 
-      <Pressable
-        onPress={() => router.push({ pathname: '/log-session', params: { habitId: activity.id } })}
+      <PressableScale
+        onPress={() =>
+          push({
+            pathname: '/log-session',
+            params: { habitId: activity.id },
+          })
+        }
         accessibilityRole="link"
         style={styles.pastLink}>
         <Text size={13} color={colors.muted}>
@@ -189,18 +272,89 @@ export default function SessionScreen() {
             Log a past session
           </Text>
         </Text>
-      </Pressable>
-    </ScrollView>
+      </PressableScale>
+    </KeyboardAwareScrollView>
   );
+}
+
+/** The big clock, the quota line and the bar. Paused, the digits dim and breathe. */
+function Timer({
+  session,
+  frozenAt,
+  target,
+  loggedToday,
+  paused,
+}: {
+  session: Session;
+  /** The end sheet is open: stop the clock here. */
+  frozenAt: number | null;
+  target: number;
+  loggedToday: number;
+  paused: boolean;
+}) {
+  // The clock lives here, so only the timer re-renders every second, not the whole screen.
+  const elapsedMs = useSessionClock(session, frozenAt) * 1000;
+  const minutes = loggedToday + elapsedMs / 60_000;
+  const remaining = Math.max(0, target - loggedToday - Math.floor(elapsedMs / 60_000));
+  const met = minutes >= target;
+  const reduceMotion = useReducedMotion();
+
+  // Crossing the quota mid-session is worth a buzz (not opening an already-met session).
+  const wasMet = useRef(met);
+  useEffect(() => {
+    if (met && !wasMet.current) haptic.success();
+    wasMet.current = met;
+  }, [met]);
+
+  const dim = useSharedValue(1);
+  useEffect(() => {
+    if (!paused) dim.set(withTiming(1, RESUME));
+    else if (reduceMotion) dim.set(PAUSED_DIM);
+    else
+      dim.set(
+        withSequence(
+          withTiming(BREATHE_LOW, RESUME),
+          withRepeat(withTiming(BREATHE_HIGH, BREATHE), -1, true),
+        ),
+      );
+  }, [paused, reduceMotion, dim]);
+  const digitsStyle = useAnimatedStyle(() => ({ opacity: dim.get() }));
+
+  const quotaLine = `${paused ? 'paused · ' : ''}quota ${target}m · ${remaining > 0 ? `${remaining}m to go` : 'quota met'}`;
+  return (
+    <View style={styles.timer}>
+      <Animated.View style={digitsStyle}>
+        <TabularNumber value={formatElapsed(elapsedMs)} size={100} roll={!paused} />
+      </Animated.View>
+      <View style={styles.quota}>
+        <Rolling value={quotaLine} distance={6}>
+          <Text
+            size={13}
+            tabular
+            color={paused ? colors.offTask : met ? colors.good : colors.muted}>
+            {quotaLine}
+          </Text>
+        </Rolling>
+      </View>
+      <View style={styles.progress}>
+        <ProgressBar progress={minutes / target} pulse={met} />
+      </View>
+    </View>
+  );
+}
+
+function StayAwake() {
+  useKeepAwake();
+  return null;
 }
 
 function BackLink() {
   return (
-    <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.back}>
+    <PressableScale onPress={() => goBack()} accessibilityRole="button" style={styles.back}>
       <Text size={16} color={colors.action}>
         Back
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -212,7 +366,15 @@ function TagCard({ session, activity }: { session: Session; activity: Habit }) {
   const [newTag, setNewTag] = useState('');
   const [goal, setGoal] = useState(session.goal ?? '');
 
+  // Return and losing focus both end editing; save the tag once per edit, not once per event.
+  const saved = useRef(false);
+  const startAdding = () => {
+    saved.current = false;
+    setAdding(true);
+  };
   const addTag = async () => {
+    if (saved.current) return;
+    saved.current = true;
     const name = newTag.trim();
     setAdding(false);
     setNewTag('');
@@ -238,8 +400,9 @@ function TagCard({ session, activity }: { session: Session; activity: Habit }) {
           <TextInput
             value={newTag}
             onChangeText={setNewTag}
-            onSubmitEditing={addTag}
-            onBlur={addTag}
+            onEndEditing={addTag}
+            submitBehavior="blurAndSubmit"
+            returnKeyType="done"
             autoFocus
             placeholder="New tag"
             placeholderTextColor={colors.muted}
@@ -249,7 +412,7 @@ function TagCard({ session, activity }: { session: Session; activity: Habit }) {
             style={styles.tagInput}
           />
         ) : (
-          <Chip label="Add tag" size="lg" variant="dashed" onPress={() => setAdding(true)} />
+          <Chip label="Add tag" size="lg" variant="dashed" onPress={startAdding} />
         )}
       </View>
       <View style={styles.goalRow}>
@@ -284,20 +447,6 @@ function StatusRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/**
- * Current time, re-rendering every second while `running`. A paused timer doesn't need it:
- * activeMs() subtracts the running pause, so the shown time stays put.
- */
-function useTicker(running: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const interval = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(interval);
-  }, [running]);
-  return now;
-}
-
 /** 32:14, or 1:02:05 past an hour. */
 function formatElapsed(ms: number) {
   const total = Math.floor(ms / 1000);
@@ -328,11 +477,22 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  activities: {
+  activity: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'baseline',
+    gap: 10,
     paddingHorizontal: 4,
+  },
+  activityName: {
+    flexShrink: 1,
+  },
+  switch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  switchChevron: {
+    transform: [{ rotate: '90deg' }],
   },
   tagCard: {
     paddingVertical: 14,

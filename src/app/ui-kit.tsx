@@ -57,7 +57,7 @@ function UiKit() {
     ]);
 
   return (
-    <Screen>
+    <Screen underHeader>
       <Section title="Dev data">
         <Text size={13} color={colors.muted}>
           Seeding wipes the database first, then adds demo habits with two weeks of history.

@@ -4,6 +4,7 @@ import { PlaceholderScreen } from '@/ui';
 export default function RecoveryScreen() {
   return (
     <PlaceholderScreen
+      underHeader
       title="Mess-up recovery"
       message="Coming in v2: accept the damage, repair what caused it, and pick one fix."
     />

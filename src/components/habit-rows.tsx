@@ -1,18 +1,20 @@
 // Habit rows for the Habits screen: check, timed and count rows.
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import type { HabitDayState } from '@/habits/model';
-import { Checkbox, colors, Text } from '@/ui';
+import { push } from '@/navigation';
+import { Checkbox, colors, Text, PressableScale } from '@/ui';
 
-import { CountRow } from './count-habit';
+import { CountRow, ROW_HIT_SLOP } from './count-habit';
 
 export type HabitActions = {
   /** Check habits: log or undo today. */
   toggle: (habit: HabitDayState) => void;
   /** Count habits: add to today's total (negative corrects it). */
   add: (habit: HabitDayState, amount: number) => void;
+  /** Count habits: open the keypad sheet. */
+  openCount: (habit: HabitDayState) => void;
 };
 
 type RowProps = { habit: HabitDayState; actions: HabitActions };
@@ -20,7 +22,13 @@ type RowProps = { habit: HabitDayState; actions: HabitActions };
 /** A row inside a routine or the Maintenance card. */
 export function CheckRow({ habit, actions }: RowProps) {
   if (habit.type === 'count') {
-    return <CountRow habit={habit} onAdd={(amount) => actions.add(habit, amount)} />;
+    return (
+      <CountRow
+        habit={habit}
+        onAdd={(amount) => actions.add(habit, amount)}
+        onHold={() => actions.openCount(habit)}
+      />
+    );
   }
   if (habit.type === 'timed') {
     return (
@@ -32,16 +40,17 @@ export function CheckRow({ habit, actions }: RowProps) {
     );
   }
   return (
-    <Pressable
+    <PressableScale
       onPress={() => actions.toggle(habit)}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: habit.done }}
+      hitSlop={ROW_HIT_SLOP}
       style={styles.row}>
-      <Text size={15} style={styles.name}>
+      <Text size={15} numberOfLines={2} style={styles.name}>
         {habit.name}
       </Text>
       <Checkbox checked={habit.done} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -59,7 +68,14 @@ export function GrowthRow({ habit, actions }: RowProps) {
     </Text>
   );
   if (habit.type === 'count') {
-    return <CountRow habit={habit} label={label} onAdd={(amount) => actions.add(habit, amount)} />;
+    return (
+      <CountRow
+        habit={habit}
+        label={label}
+        onAdd={(amount) => actions.add(habit, amount)}
+        onHold={() => actions.openCount(habit)}
+      />
+    );
   }
   if (habit.type === 'timed') {
     return (
@@ -69,17 +85,18 @@ export function GrowthRow({ habit, actions }: RowProps) {
     );
   }
   return (
-    <Pressable
+    <PressableScale
       onPress={() => actions.toggle(habit)}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: habit.done }}
       accessibilityHint="Logs or unlogs today"
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <Text size={15} style={styles.name}>
+      hitSlop={ROW_HIT_SLOP}
+      style={styles.row}>
+      <Text size={15} numberOfLines={2} style={styles.name}>
         {label}
       </Text>
       {status}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -94,17 +111,18 @@ function TimedRow({
   children: ReactNode;
 }) {
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/session', params: { habitId: habit.id } })}
-      onLongPress={() => router.push({ pathname: '/log-session', params: { habitId: habit.id } })}
+    <PressableScale
+      onPress={() => push({ pathname: '/session', params: { habitId: habit.id } })}
+      onLongPress={() => push({ pathname: '/log-session', params: { habitId: habit.id } })}
       accessibilityRole="button"
       accessibilityHint="Starts a session. Hold to log a past session."
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <Text size={15} style={styles.name}>
+      hitSlop={ROW_HIT_SLOP}
+      style={styles.row}>
+      <Text size={15} numberOfLines={2} style={styles.name}>
         {label}
       </Text>
       {children}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -145,8 +163,5 @@ const styles = StyleSheet.create({
   },
   name: {
     flex: 1,
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

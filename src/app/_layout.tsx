@@ -10,17 +10,27 @@ import {
 } from '@expo-google-fonts/instrument-serif';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import * as NavigationBar from 'expo-navigation-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DATABASE_NAME, migrate } from '@/db/migrate';
+import { useDailyBackup } from '@/db/use-daily-backup';
 import { SettingsProvider } from '@/settings/provider';
 import { colors } from '@/ui';
 
 SplashScreen.preventAutoHideAsync();
+
+// Black behind everything (transitions, keyboard, the transparent Android nav bar), light
+// system buttons on Android.
+SystemUI.setBackgroundColorAsync(colors.background);
+if (Platform.OS === 'android') NavigationBar.setStyle('light');
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -28,7 +38,11 @@ export const unstable_settings = {
 
 const theme = {
   ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: colors.background, card: colors.background },
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.background,
+    card: colors.background,
+  },
 };
 
 export default function RootLayout() {
@@ -52,32 +66,55 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={theme}>
-        <StatusBar style="light" />
-        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
-          <SettingsProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                headerBackTitle: 'Back',
-                headerStyle: { backgroundColor: colors.background },
-                headerShadowVisible: false,
-                headerTintColor: colors.text,
-              }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="add-habit" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="session" />
-              <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
-              <Stack.Screen
-                name="protocols"
-                options={{ headerShown: true, title: '', headerTransparent: false }}
-              />
-              <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
-              <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
-            </Stack>
-          </SettingsProvider>
-        </SQLiteProvider>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider value={theme}>
+          <StatusBar style="light" />
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
+            <SettingsProvider>
+              <DailyBackup />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  // Pushed screens slide in from the right on both platforms; iOS can swipe
+                  // back from anywhere on the screen.
+                  animation: 'slide_from_right',
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: true,
+                  contentStyle: { backgroundColor: colors.background },
+                  headerBackTitle: 'Back',
+                  headerStyle: { backgroundColor: colors.background },
+                  headerShadowVisible: false,
+                  headerTintColor: colors.text,
+                }}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="add-habit" />
+                <Stack.Screen name="session" />
+                <Stack.Screen name="log-session" />
+                <Stack.Screen
+                  name="protocols"
+                  options={{
+                    headerShown: true,
+                    title: '',
+                    headerTransparent: false,
+                    // Rows swipe right to mark kept; going back is an edge swipe only here.
+                    fullScreenGestureEnabled: false,
+                  }}
+                />
+                <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
+                <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
+                <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
+                <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
+              </Stack>
+            </SettingsProvider>
+          </SQLiteProvider>
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** Runs inside the DB + settings providers. */
+function DailyBackup() {
+  useDailyBackup();
+  return null;
 }
