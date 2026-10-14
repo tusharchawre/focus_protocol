@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Permissions and package visibility are added to the app manifest by app.plugin.js. -->
+</manifest>

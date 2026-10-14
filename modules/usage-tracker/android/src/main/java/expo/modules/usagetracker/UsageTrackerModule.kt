@@ -1,0 +1,207 @@
+package expo.modules.usagetracker
+
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
+import android.util.Base64
+import android.util.Log
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
+import java.net.NetworkInterface
+
+private const val TAG = "UsageTracker"
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val ICON_PX = 96
+
+// UsageEvents.Event types, as numbers so older API levels compile and run.
+private const val ACTIVITY_RESUMED = 1
+private const val ACTIVITY_PAUSED = 2
+private const val SCREEN_INTERACTIVE = 15
+private const val SCREEN_NON_INTERACTIVE = 16
+private const val KEYGUARD_HIDDEN = 18
+private const val DEVICE_SHUTDOWN = 26
+private const val DEVICE_STARTUP = 27
+
+/** Interface name prefixes used for Wi-Fi hotspot, USB and Bluetooth tethering. */
+private val TETHER_INTERFACES = listOf("ap", "swlan", "softap", "rndis", "bt-pan", "ncm")
+
+/**
+ * Reads Android usage events for Focus Protocol. Everything stays on the phone: events go
+ * straight to the app's SQLite database through the JS sync.
+ */
+class UsageTrackerModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("UsageTracker")
+
+    Function("hasUsageAccess") { hasUsageAccess() }
+
+    Function("openUsageAccessSettings") {
+      // Straight to this app's switch where the phone supports it, else the list.
+      val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        .setData(Uri.parse("package:${context.packageName}"))
+      try {
+        startActivity(direct)
+      } catch (e: ActivityNotFoundException) {
+        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+      }
+    }
+
+    // Async functions run off the main thread. Big ranges are read a day at a time.
+    AsyncFunction("queryEvents") { fromMs: Double, toMs: Double ->
+      queryEvents(fromMs.toLong(), toMs.toLong())
+    }
+
+    AsyncFunction("getApps") { packages: List<String> ->
+      packages.mapNotNull { appInfo(it) }
+    }
+
+    Function("getUtilityState") {
+      mapOf("hotspot" to isTethering(), "call" to isInCall())
+    }
+  }
+
+  private fun startActivity(intent: Intent) {
+    val activity = appContext.currentActivity
+    if (activity != null) {
+      activity.startActivity(intent)
+    } else {
+      context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+
+  private fun hasUsageAccess(): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      appOps.unsafeCheckOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      appOps.checkOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+      )
+    }
+    return if (mode == AppOpsManager.MODE_DEFAULT) {
+      context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+        PackageManager.PERMISSION_GRANTED
+    } else {
+      mode == AppOpsManager.MODE_ALLOWED
+    }
+  }
+
+  private fun kindOf(type: Int): String? = when (type) {
+    ACTIVITY_RESUMED -> "app_fg"
+    ACTIVITY_PAUSED -> "app_bg"
+    SCREEN_INTERACTIVE -> "screen_on"
+    SCREEN_NON_INTERACTIVE -> "screen_off"
+    KEYGUARD_HIDDEN -> "unlock"
+    DEVICE_SHUTDOWN -> "shutdown"
+    DEVICE_STARTUP -> "startup"
+    else -> null
+  }
+
+  private fun queryEvents(from: Long, to: Long): List<Map<String, Any?>> {
+    val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val result = ArrayList<Map<String, Any?>>()
+    val event = UsageEvents.Event()
+    var start = from
+    while (start < to) {
+      val end = minOf(start + DAY_MS, to)
+      val events = manager.queryEvents(start, end)
+      while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val kind = kindOf(event.eventType) ?: continue
+        val isApp = kind == "app_fg" || kind == "app_bg"
+        result.add(
+          mapOf(
+            "kind" to kind,
+            "ts" to event.timeStamp.toDouble(),
+            "package" to if (isApp) event.packageName else null,
+          )
+        )
+      }
+      start = end
+    }
+    Log.d(TAG, "queryEvents ${result.size} events between $from and $to")
+    return result
+  }
+
+  /** Label and a small PNG icon, only for apps with a launcher entry. */
+  private fun appInfo(packageName: String): Map<String, Any?>? {
+    val pm = context.packageManager
+    return try {
+      if (pm.getLaunchIntentForPackage(packageName) == null) return null
+      val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+      } else {
+        @Suppress("DEPRECATION")
+        pm.getApplicationInfo(packageName, 0)
+      }
+      mapOf(
+        "packageName" to packageName,
+        "label" to pm.getApplicationLabel(info).toString(),
+        "icon" to iconPng(packageName),
+      )
+    } catch (e: PackageManager.NameNotFoundException) {
+      null
+    }
+  }
+
+  private fun iconPng(packageName: String): String? = try {
+    val drawable = context.packageManager.getApplicationIcon(packageName)
+    val bitmap = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, ICON_PX, ICON_PX)
+    drawable.draw(Canvas(bitmap))
+    val out = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+    bitmap.recycle()
+    "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+  } catch (e: Exception) {
+    Log.w(TAG, "icon failed for $packageName", e)
+    null
+  }
+
+  /** Hotspot (or USB/Bluetooth tethering) on. No permission needed. */
+  private fun isTethering(): Boolean {
+    try {
+      val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+      val method = wifi?.javaClass?.getDeclaredMethod("isWifiApEnabled")
+      method?.isAccessible = true
+      if (method?.invoke(wifi) == true) return true
+    } catch (e: Throwable) {
+      // Hidden API not reachable on this phone; fall back to the network interfaces.
+    }
+    return try {
+      NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { ni ->
+        ni.isUp && TETHER_INTERFACES.any { ni.name.startsWith(it) } &&
+          ni.inetAddresses.toList().isNotEmpty()
+      }
+    } catch (e: Throwable) {
+      false
+    }
+  }
+
+  /** A phone or VoIP call in progress, from the audio mode. No permission needed. */
+  private fun isInCall(): Boolean {
+    val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    return audio.mode == AudioManager.MODE_IN_CALL ||
+      audio.mode == AudioManager.MODE_IN_COMMUNICATION
+  }
+}

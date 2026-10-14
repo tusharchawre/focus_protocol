@@ -18,7 +18,9 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.tushar.focusprotocol",
+      "backgroundColor": "#000000"
     },
     "web": {
       "output": "static",
@@ -42,7 +44,9 @@
           "enforceContrast": false,
           "style": "light"
         }
-      ]
+      ],
+      "expo-background-task",
+      "./modules/usage-tracker/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true,
