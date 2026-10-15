@@ -110,3 +110,44 @@ describe('quotas and streaks', () => {
     expect((await getHabitsForDay(db, '2026-10-16', settings))[0].streak).toBe(6);
   });
 });
+
+describe('Not Junk and phone-on checks', () => {
+  test('an override stands until undone; undoing twice changes nothing', async () => {
+    const { db } = await testDb();
+    const { markNotJunk, undoNotJunk, loadJunkOverrides } = await import('./junk');
+    const id = await markNotJunk(db, { day: DAY, app: 'com.instagram.android', sessionStart: 5 });
+    expect(await loadJunkOverrides(db, DAY, DAY)).toMatchObject([
+      { app: 'com.instagram.android', start: 5 },
+    ]);
+    await undoNotJunk(db, id);
+    await undoNotJunk(db, id);
+    expect(await loadJunkOverrides(db, DAY, DAY)).toEqual([]);
+  });
+
+  test('a check is saved with a skipped reason as null, and reads back for the journal', async () => {
+    const { db } = await testDb();
+    const { recordPhoneOnCheck, loadPhoneOnChecks } = await import('./junk');
+    await recordPhoneOnCheck(db, {
+      day: DAY,
+      ts: 10,
+      app: 'com.instagram.android',
+      reason: null,
+      action: 'continue',
+      focusBeforeMin: 20,
+      quotasDone: 2,
+    });
+    await recordPhoneOnCheck(db, {
+      day: DAY,
+      ts: 20,
+      app: 'com.instagram.android',
+      reason: 'groggy',
+      action: 'session',
+      focusBeforeMin: 20,
+      quotasDone: 2,
+    });
+    expect((await loadPhoneOnChecks(db, DAY, DAY)).map((c) => [c.reason, c.action])).toEqual([
+      [null, 'continue'],
+      ['groggy', 'session'],
+    ]);
+  });
+});
