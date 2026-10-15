@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -45,8 +45,10 @@ export default function DayReportScreen() {
   return (
     <ScrollView
       style={styles.root}
+      nestedScrollEnabled
       contentContainerStyle={[styles.content, { paddingBottom: 30 + insets.bottom }]}>
-      <View style={styles.grabber} />
+      {/* iOS draws its own grabber on the sheet. */}
+      {Platform.OS === 'android' ? <View style={styles.grabber} /> : null}
       {report.status === 'ready' ? (
         <Report report={report} />
       ) : (
@@ -693,7 +695,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   content: {
-    paddingTop: 10,
+    paddingTop: Platform.OS === 'ios' ? 24 : 10,
     paddingHorizontal: 18,
     gap: 26,
   },

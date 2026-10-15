@@ -96,11 +96,13 @@ export default function TodayScreen() {
         </View>
       </Animated.View>
       {report.status === 'ready' && report.retroAt ? (
-        <Animated.View entering={motion.enterItem(1)} exiting={motion.fadeOut}>
+        <Animated.View entering={motion.enterItem(1)}>
           <RetroFocusCard day={day} phoneOn={report.retroAt} />
         </Animated.View>
       ) : null}
-      <Animated.View entering={motion.enterItem(1)} layout={motion.layout}>
+      {/* No layout animation here: on Android it could leave the card shifted up over the
+          header when the card above it appeared and went during loading. */}
+      <Animated.View entering={motion.enterItem(1)}>
         <FirstJunkCard report={report} />
       </Animated.View>
       <Animated.View entering={motion.enterItem(2)}>

@@ -114,7 +114,14 @@ export default function RootLayout() {
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="day-report"
-                      options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                      options={{
+                        // A native bottom sheet on both platforms, nearly full height.
+                        presentation: 'formSheet',
+                        sheetAllowedDetents: [0.92],
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: 28,
+                        contentStyle: { backgroundColor: colors.card },
+                      }}
                     />
                     <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
