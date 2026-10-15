@@ -200,12 +200,17 @@ export async function logPastSession(
   notifyDbChanged('sessions');
 }
 
-/** A focus session for the tracking day: when it ran and where it came from. */
-export type FocusSession = { start: number; end: number; minutes: number; source: SessionSource };
+/** Where focus minutes come from: a session, or an Unconfirmed window answered "Focus". */
+export type FocusSource = SessionSource | 'confirmed';
+
+/** Focus for the tracking day: when it was worked and where it came from. */
+export type FocusSession = { start: number; end: number; minutes: number; source: FocusSource };
 
 /**
- * Focus sessions (habits marked as work) overlapping [from, to). A running one ends at `now`.
- * Minutes are worked time, without pauses.
+ * Focus sessions (habits marked as work) overlapping [from, to). Minutes are worked time,
+ * without pauses, and the interval is that worked time placed from the start: a timer left
+ * paused for the afternoon is its few worked minutes, not the whole afternoon. (Where in the
+ * session the pauses fell isn't stored.) A running one is worked up to `now`.
  */
 export async function listFocusSessions(
   db: SQLiteDatabase,
@@ -221,15 +226,18 @@ export async function listFocusSessions(
     now,
     from,
   );
-  return rows.map((row) => {
-    const session = toSession(row);
-    return {
-      start: session.start,
-      end: session.end ?? now,
-      minutes: Math.round(activeMs(session, now) / 60_000),
-      source: session.source,
-    };
-  });
+  return rows.map((row) => focusOf(toSession(row), now));
+}
+
+/** A session as focus: its worked time, from its start. */
+export function focusOf(session: Session, now: number): FocusSession {
+  const worked = activeMs(session, now);
+  return {
+    start: session.start,
+    end: session.start + worked,
+    minutes: Math.round(worked / 60_000),
+    source: session.source,
+  };
 }
 
 /**
