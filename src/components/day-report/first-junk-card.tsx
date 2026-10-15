@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
 import { useTracking } from '@/tracking/provider';
-import type { DayReport } from '@/tracking/use-day-report';
+import { type DayReport, useAppNames } from '@/tracking/use-day-report';
 import { clockParts, formatTimeOfDay } from '@/time';
 import { Button, Card, colors, PressableScale, Text } from '@/ui';
 
@@ -67,6 +67,7 @@ function FullCard({ report }: { report: Ready }) {
   const { stats, avg, avgSoFar } = report;
   const hasAvg = avg.days > 0;
   const junk = stats.firstJunk;
+  const names = useAppNames(junk ? [junk.app] : []);
 
   return (
     <Card style={styles.card}>
@@ -83,7 +84,7 @@ function FullCard({ report }: { report: Ready }) {
                   {` ${clockParts(junk.at, timeZone).period}`}
                 </Text>
               </Text>
-              <Text size={14}>{appName(report.names, junk.app)}</Text>
+              <Text size={14}>{appName(names, junk.app)}</Text>
             </View>
           ) : (
             <Text serif size={44} color="#C7C7CC" style={[styles.big, styles.time]}>
@@ -195,6 +196,7 @@ function Stat({
 function NoFocusCard({ report }: { report: Ready }) {
   const { timeZone } = useSettings();
   const junk = report.stats.firstJunk!;
+  const names = useAppNames([junk.app]);
   const { time, period } = clockParts(junk.at, timeZone);
   const { maxMinutes, log } = useLogFocusBefore(report.today.day, junk.at);
   const [sheet, setSheet] = useState({ open: false, key: 0 });
@@ -213,7 +215,7 @@ function NoFocusCard({ report }: { report: Ready }) {
                 {` ${period}`}
               </Text>
             </Text>
-            <Text size={14}>{appName(report.names, junk.app)}</Text>
+            <Text size={14}>{appName(names, junk.app)}</Text>
           </View>
         </View>
         <Text size={13} color={colors.muted} style={styles.side}>

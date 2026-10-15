@@ -29,7 +29,7 @@ export async function logHabit(
     source,
     ts,
   );
-  notifyDbChanged();
+  notifyDbChanged('logs');
   return result.lastInsertRowId;
 }
 
@@ -62,7 +62,7 @@ export async function undoLog(db: SQLiteDatabase, logId: number, ts = Date.now()
     ts,
     logId,
   );
-  notifyDbChanged();
+  notifyDbChanged('logs');
   return true;
 }
 

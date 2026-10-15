@@ -117,7 +117,7 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
     input.isFocus ? 1 : 0,
     createdAt,
   );
-  notifyDbChanged();
+  notifyDbChanged('habits');
   return result.lastInsertRowId;
 }
 
@@ -144,13 +144,13 @@ export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitIn
     input.isFocus ? 1 : 0,
     id,
   );
-  notifyDbChanged();
+  notifyDbChanged('habits');
 }
 
 /** Habits are archived, not deleted: their logs are append-only history. */
 export async function archiveHabit(db: SQLiteDatabase, id: number, archived = true) {
   await db.runAsync('UPDATE habit SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
-  notifyDbChanged();
+  notifyDbChanged('habits');
 }
 
 /** New order for some habits (e.g. one group in Manage habits): sort_order follows the array. */
@@ -160,7 +160,7 @@ export async function reorderHabits(db: SQLiteDatabase, ids: number[]) {
       await tx.runAsync('UPDATE habit SET sort_order = ? WHERE id = ?', index, id);
     }
   });
-  notifyDbChanged();
+  notifyDbChanged('habits');
 }
 
 /** Logs that still count (not undone, not reversals): what "Delete permanently" would remove. */
@@ -187,7 +187,7 @@ export async function deleteHabitPermanently(db: SQLiteDatabase, id: number) {
     await tx.runAsync('DELETE FROM activity_tag WHERE habit_id = ?', id);
     await tx.runAsync('DELETE FROM habit WHERE id = ?', id);
   });
-  notifyDbChanged();
+  notifyDbChanged('habits');
 }
 
 /**

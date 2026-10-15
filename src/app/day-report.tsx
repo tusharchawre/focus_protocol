@@ -25,7 +25,7 @@ import {
   longestFocus,
   medianScreenSession,
 } from '@/tracking/report';
-import { type DayReport, useDayReport } from '@/tracking/use-day-report';
+import { type DayReport, useAppNames, useDayReport } from '@/tracking/use-day-report';
 import {
   clockParts,
   formatClock,
@@ -61,7 +61,7 @@ export default function DayReportScreen() {
 function Report({ report }: { report: Ready }) {
   const settings = useSettings();
   const { timeZone, dayBoundaryHour } = settings;
-  const { stats, avg, avgSoFar, today, history, names } = report;
+  const { stats, avg, avgSoFar, today, history } = report;
   const hasAvg = avg.days > 0;
   const week = history.slice(0, 7);
   const cutoff = formatTimeOfDay(settings.earnedAfterTime);
@@ -79,6 +79,12 @@ function Report({ report }: { report: Ready }) {
     today,
     week.map((h) => asOfSameTime(h.input, today)),
   );
+  // Names only for the apps this report shows.
+  const names = useAppNames([
+    ...apps.map((a) => a.app),
+    ...leads.map((l) => l.app).filter((app) => app !== FRESH_UNLOCK),
+    ...(stats.firstJunk ? [stats.firstJunk.app] : []),
+  ]);
   const heatRows = [
     { label: 'Today', today: true, hours: report.bars.map((b) => b.junk) },
     ...week.map((h) => ({
@@ -108,7 +114,7 @@ function Report({ report }: { report: Ready }) {
         </Text>
       </View>
 
-      <Verdict report={report} />
+      <Verdict report={report} names={names} />
 
       <View style={styles.grid}>
         <Tile label="FOCUS" value={duration(stats.focus)}>
@@ -448,7 +454,7 @@ function Report({ report }: { report: Ready }) {
 }
 
 /** "Work came first." / "Play came first." with the numbers that decided it. */
-function Verdict({ report }: { report: Ready }) {
+function Verdict({ report, names }: { report: Ready; names: Map<string, string> }) {
   const settings = useSettings();
   const { stats } = report;
   const chill = stats.chill;
@@ -460,7 +466,7 @@ function Verdict({ report }: { report: Ready }) {
   let detail = `${focusAmount(stats.focus)} of focus so far. Target ${target}m before the first Junk.`;
   let progress = Math.min(1, stats.focus / target);
   if (chill.status === 'earned' || chill.status === 'slip') {
-    const app = appName(report.names, chill.app);
+    const app = appName(names, chill.app);
     const at = formatClock(chill.at, settings.timeZone);
     tone = chill.status === 'earned' ? 'good' : 'bad';
     title = chill.status === 'earned' ? 'Work came first.' : 'Play came first.';

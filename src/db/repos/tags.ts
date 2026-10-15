@@ -31,7 +31,7 @@ export function createTag(db: SQLiteDatabase, habitId: number, name: string) {
       habitId,
       trimmed,
     );
-    notifyDbChanged();
+    notifyDbChanged('tags');
     return result.lastInsertRowId;
   });
 }

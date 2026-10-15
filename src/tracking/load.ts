@@ -12,43 +12,10 @@ import type { TrackingSource } from './types';
 const HOUR = 60 * 60_000;
 
 /**
- * Everything the derived queries need for `day`: events from 6 hours before it (last night's
- * phone-off) to 14 hours after it (the next morning, for "phone off by bedtime"), app tags,
- * and focus sessions. The mock adds its demo focus so EARNED/SLIP can be seen.
- */
-export async function loadTrackingDay(
-  db: SQLiteDatabase,
-  source: TrackingSource,
-  settings: Settings,
-  day: Day,
-  now: number,
-): Promise<DayInput> {
-  const config = dayConfig(settings);
-  const window = dayWindow(day, config);
-  const [events, rules, focus] = await Promise.all([
-    loadEvents(
-      db,
-      source.device,
-      window.start - 6 * HOUR,
-      Math.min(window.end + 14 * HOUR, now + 1),
-    ),
-    getAppRules(db),
-    listFocusSessions(db, window.start, window.end, now),
-  ]);
-  const demo = isMockSource(source) ? source.focusFor(day, now) : [];
-  return {
-    day,
-    config,
-    events,
-    rules,
-    focus: [...focus, ...demo].sort((a, b) => a.start - b.start),
-    now,
-  };
-}
-
-/**
- * The same inputs for a run of days, with one query for all their events and focus. Each day
- * gets the events from 6 hours before it to 14 hours after it, as loadTrackingDay does.
+ * Everything the derived queries need for each day, with one query for all their events and
+ * focus. Each day gets events from 6 hours before it (last night's phone-off) to 14 hours after
+ * it (the next morning, for "phone off by bedtime"), app tags, and focus sessions; the mock adds
+ * its demo focus so EARNED/SLIP can be seen.
  */
 export async function loadTrackingDays(
   db: SQLiteDatabase,

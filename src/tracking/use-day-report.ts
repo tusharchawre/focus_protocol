@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+
+import type { DbTopic } from '@/db/events';
 import { getAppInfos } from '@/db/repos/tracking';
 import { useDbQuery } from '@/db/use-db-query';
 import { useNow } from '@/hooks/use-now';
@@ -12,6 +15,7 @@ import {
   dayWindow,
   overnightOff,
   type OffWindow,
+  retroPromptAt,
   utilityWindows,
 } from './derive';
 import { loadTrackingDays } from './load';
@@ -27,9 +31,14 @@ import {
   hourBars,
 } from './report';
 
-/** Days loaded: today plus this many before it (14-day comparison; 7-day averages use 7). */
+/** Days of history: 14 for the before/after comparison; the first 7 make the averages. */
 const HISTORY_DAYS = 14;
 const AVERAGE_DAYS = 7;
+
+/** Today changes with tracking, focus logs, settings and focus flags on habits. */
+const TODAY_TOPICS: DbTopic[] = ['tracking', 'sessions', 'settings', 'habits'];
+/** Earlier days only change when tracking or settings do (and on return to the app). */
+const HISTORY_TOPICS: DbTopic[] = ['tracking', 'settings', 'habits'];
 
 export type DayReport =
   | { status: 'loading' }
@@ -45,35 +54,61 @@ export type DayReport =
       avg: Averages;
       /** The same 7 days up to the time of day it is now: what today's totals compare with. */
       avgSoFar: Averages;
-      /** The 14 days before today, newest first. */
+      /** The 14 days before today, newest first; empty until loaded. */
       history: { input: DayInput; stats: DayStats }[];
       earlyCost: ReturnType<typeof earlyJunkCost>;
       credit: ChillCredit;
       night: OffWindow | null;
-      utility: { app: string; start: number; end: number }[];
-      /** Package name → app label (from the app info cache). */
-      names: Map<string, string>;
+      utility: ReturnType<typeof utilityWindows>;
+      /** "Phone was off until …. Worked before this?": when the phone came on, or null. */
+      retroAt: number | null;
     };
 
-/** Everything the Today card and the day report show, derived from stored events. */
+/** Everything Today and the day report show, derived from stored events. */
 export function useDayReport(): DayReport {
   const settings = useSettings();
   const today = useToday();
   const now = useNow();
   const { source, permitted } = useTracking();
-  const loaded = useDbQuery(`report:${source.device}:${today}`, async (db) => {
-    const days = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => addDays(today, -i));
-    const inputs = await loadTrackingDays(db, source, settings, days, Date.now());
-    const packages = [
-      ...new Set(inputs.flatMap((d) => d.events.map((e) => e.app)).filter((a): a is string => !!a)),
-    ];
-    const infos = source.available ? await getAppInfos(db, source, packages) : new Map();
-    const names = new Map([...infos].map(([pkg, info]) => [pkg, info.name]));
-    return { inputs, names };
-  });
 
-  if (!loaded) return { status: 'loading' };
-  const todayInput = { ...loaded.inputs[0], now: Math.max(now, loaded.inputs[0].now) };
+  // Today on its own: small and quick, so a focus log or sync shows straight away.
+  const todayLoaded = useDbQuery(
+    `report-today:${source.device}:${today}`,
+    (db) => loadTrackingDays(db, source, settings, [today], Date.now()),
+    TODAY_TOPICS,
+  );
+  // Two weeks back: bigger, and it rarely changes.
+  const historyLoaded = useDbQuery(
+    `report-history:${source.device}:${today}`,
+    (db) =>
+      loadTrackingDays(
+        db,
+        source,
+        settings,
+        Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, -(i + 1))),
+        Date.now(),
+      ),
+    HISTORY_TOPICS,
+  );
+
+  const history = useMemo(
+    () => (historyLoaded ?? []).map((input) => ({ input, stats: dayStats(input, settings) })),
+    [historyLoaded, settings],
+  );
+  const historyDerived = useMemo(
+    () => ({
+      avg: averages(history.slice(0, AVERAGE_DAYS).map((h) => h.stats)),
+      earlyCost: earlyJunkCost(
+        history.map((h) => h.stats),
+        settings.earnedAfterTime,
+        settings.dayBoundaryHour,
+      ),
+    }),
+    [history, settings.earnedAfterTime, settings.dayBoundaryHour],
+  );
+
+  if (!todayLoaded) return { status: 'loading' };
+  const todayInput = { ...todayLoaded[0], now: Math.max(now, todayLoaded[0].now) };
   if (!source.available) {
     return {
       status: 'unavailable',
@@ -82,36 +117,63 @@ export function useDayReport(): DayReport {
   }
   if (permitted === false) return { status: 'permission' };
 
-  const window = dayWindow(today, todayInput.config);
-  const history = loaded.inputs
-    .slice(1)
-    .map((input) => ({ input, stats: dayStats(input, settings) }));
   const stats = dayStats(todayInput, settings);
+  const window = dayWindow(today, todayInput.config);
+  const night = overnightOff(
+    todayInput.events,
+    today,
+    todayInput.config,
+    settings.overnightMinMinutes,
+  );
   return {
     status: 'ready',
     today: todayInput,
     stats,
     bars: hourBars(todayInput),
-    avg: averages(history.slice(0, AVERAGE_DAYS).map((h) => h.stats)),
+    avg: historyDerived.avg,
     avgSoFar: averages(
       history
         .slice(0, AVERAGE_DAYS)
         .map((h) => dayStats(asOfSameTime(h.input, todayInput), settings)),
     ),
     history,
-    earlyCost: earlyJunkCost(
-      history.map((h) => h.stats),
-      settings.earnedAfterTime,
-      settings.dayBoundaryHour,
-    ),
+    earlyCost: historyDerived.earlyCost,
     credit: chillCredit(todayInput, {
       perFocusHour: settings.chillCreditPerFocusHour,
       freeBlock: settings.freeBlock,
     }),
-    night: overnightOff(todayInput.events, today, todayInput.config, settings.overnightMinMinutes),
+    night,
     utility: utilityWindows(todayInput.events, todayInput.now).filter(
       (w) => w.start >= window.start && w.start < window.end,
     ),
-    names: loaded.names,
+    retroAt: retroPromptAt({
+      night,
+      focus: todayInput.focus,
+      chill: stats.chill,
+      dismissed: settings.retroPromptDismissedDay === today,
+      dayStart: window.start,
+      now: todayInput.now,
+    }),
   };
 }
+
+/**
+ * App labels for just these packages, from the cache (asking the phone only for new ones).
+ * Unknown packages fall back to a readable part of their name.
+ */
+export function useAppNames(packages: string[]): Map<string, string> {
+  const { source } = useTracking();
+  const key = [...new Set(packages)].sort().join(',');
+  const names = useDbQuery(
+    `app-names:${source.device}:${key}`,
+    async (db) => {
+      if (!key || !source.available) return new Map<string, string>();
+      const infos = await getAppInfos(db, source, key.split(','));
+      return new Map([...infos].map(([pkg, info]) => [pkg, info.name]));
+    },
+    ['tracking'],
+  );
+  return names ?? EMPTY;
+}
+
+const EMPTY = new Map<string, string>();

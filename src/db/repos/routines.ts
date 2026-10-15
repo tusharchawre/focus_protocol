@@ -29,7 +29,7 @@ export async function createRoutine(
     next?.next ?? 0,
     trigger,
   );
-  notifyDbChanged();
+  notifyDbChanged('routines');
   return result.lastInsertRowId;
 }
 

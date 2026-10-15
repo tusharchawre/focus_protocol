@@ -36,5 +36,5 @@ export async function setSetting<K extends SettingKey>(
     key,
     JSON.stringify(value),
   );
-  notifyDbChanged();
+  notifyDbChanged('settings');
 }

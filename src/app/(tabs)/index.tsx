@@ -14,7 +14,6 @@ import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
 import { useMockModeValue } from '@/tracking/mock-mode';
 import { useDayReport } from '@/tracking/use-day-report';
-import { useTrackingDay } from '@/tracking/use-tracking-day';
 import { useSettings } from '@/settings/provider';
 import { type Day, daysBetween, formatDayLabel, minuteOfDay } from '@/time';
 
@@ -40,7 +39,6 @@ export default function TodayScreen() {
   const settings = useSettings();
   const habits = useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings));
   const routines = useDbQuery('routines', listRoutines);
-  const tracking = useTrackingDay(day);
   const report = useDayReport();
   // "Day 14": days since the first habit was added, counting today.
   const firstDay = (habits ?? []).reduce<Day | null>(
@@ -97,9 +95,9 @@ export default function TodayScreen() {
           </View>
         </View>
       </Animated.View>
-      {tracking.status === 'ready' && tracking.retroAt ? (
+      {report.status === 'ready' && report.retroAt ? (
         <Animated.View entering={motion.enterItem(1)} exiting={motion.fadeOut}>
-          <RetroFocusCard day={day} phoneOn={tracking.retroAt} />
+          <RetroFocusCard day={day} phoneOn={report.retroAt} />
         </Animated.View>
       ) : null}
       <Animated.View entering={motion.enterItem(1)} layout={motion.layout}>
@@ -107,7 +105,7 @@ export default function TodayScreen() {
       </Animated.View>
       <Animated.View entering={motion.enterItem(2)}>
         <View style={styles.twoUp}>
-          <ChillCreditCard tracking={tracking} />
+          <ChillCreditCard report={report} />
           <Card style={styles.smallCard}>
             <Label>Wake-up routine</Label>
             {wakeUp.total > 0 ? (

@@ -11,7 +11,7 @@ import { dayConfig, type Settings } from '@/settings/model';
 import { addDays, type Day, dayOf } from '@/time';
 
 import { bedtimeVerdict, dayWindow, firstChill, offUntilWorkVerdict, type Verdict } from './derive';
-import { loadTrackingDay } from './load';
+import { loadTrackingDays } from './load';
 import type { TrackingEvent, TrackingSource } from './types';
 
 /** Events can land a little late; each sync re-reads this much before the last one. */
@@ -44,8 +44,10 @@ export async function syncTracking(
     (await insertEvents(db, source.device, events)) +
     (await insertEvents(db, source.device, await utilityChanges(db, source, now)));
   await setSetting(db, 'trackingLastSync', { ...lastSync, [source.device]: now });
+  // Show the new events first; auto-checks only touch protocols and can follow.
+  if (added > 0) notifyDbChanged('tracking');
   const checked = await runAutoChecks(db, source, settings, now);
-  if (added > 0 || checked > 0) notifyDbChanged();
+  if (checked > 0) notifyDbChanged('logs');
   return true;
 }
 
@@ -87,12 +89,15 @@ async function runAutoChecks(
   const habits = (await listHabits(db, config)).filter((h) => h.type === 'avoid' && h.autoCheck);
   if (habits.length === 0) return 0;
   const today = dayOf(now, config);
+  const days = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => addDays(today, -i)).filter(
+    (day) => habits.some((h) => h.createdDay <= day && isScheduledOn(h, day)),
+  );
+  // One query for all the days instead of one per day.
+  const inputs = await loadTrackingDays(db, source, settings, days, now);
   let written = 0;
-  for (let back = HISTORY_DAYS; back >= 0; back--) {
-    const day = addDays(today, -back);
+  for (const [index, day] of days.entries()) {
     const due = habits.filter((h) => h.createdDay <= day && isScheduledOn(h, day));
-    if (due.length === 0) continue;
-    const input = await loadTrackingDay(db, source, settings, day, now);
+    const input = inputs[index];
     for (const habit of due) {
       const verdict: Verdict =
         habit.autoCheck === 'bedtime_off'

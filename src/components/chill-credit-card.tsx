@@ -1,10 +1,10 @@
 import { StyleSheet } from 'react-native';
 
-import type { TrackingDay } from '@/tracking/use-tracking-day';
+import type { DayReport } from '@/tracking/use-day-report';
 import { BigNumber, Card, colors, Label, Rolling, Text } from '@/ui';
 
 /** +15m per focus hour, minus Junk outside the Free block. Orange when it goes negative. */
-export function ChillCreditCard({ tracking }: { tracking: TrackingDay }) {
+export function ChillCreditCard({ report: tracking }: { report: DayReport }) {
   if (tracking.status !== 'ready') {
     return (
       <Card style={styles.card}>

@@ -2,13 +2,18 @@ import { type SQLiteDatabase, useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { subscribeDbChanges } from './events';
+import { type DbTopic, subscribeDbChanges } from './events';
 
 /**
  * Runs `query` and re-runs it whenever `key` changes, a repo write happens, or the app
- * comes back to the foreground (so the 4 AM day rollover is picked up).
+ * comes back to the foreground (so the 4 AM day rollover is picked up). With `topics`, only
+ * writes to those topics (or 'all') re-run it.
  */
-export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promise<T>) {
+export function useDbQuery<T>(
+  key: string,
+  query: (db: SQLiteDatabase) => Promise<T>,
+  topics?: DbTopic[],
+) {
   const db = useSQLiteContext();
   // Results remember which key they belong to, so a changed key (another habit, a new day)
   // reads as loading instead of showing the previous key's rows.
@@ -20,9 +25,13 @@ export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promis
     queryRef.current = query;
   });
 
+  const topicsKey = topics?.join(',') ?? '';
   useEffect(() => {
+    const wanted = topicsKey ? new Set(topicsKey.split(',')) : null;
     const bump = () => setVersion((v) => v + 1);
-    const unsubscribe = subscribeDbChanges(bump);
+    const unsubscribe = subscribeDbChanges((topic) => {
+      if (!wanted || topic === 'all' || wanted.has(topic)) bump();
+    });
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') bump();
     });
@@ -30,7 +39,7 @@ export function useDbQuery<T>(key: string, query: (db: SQLiteDatabase) => Promis
       unsubscribe();
       appState.remove();
     };
-  }, []);
+  }, [topicsKey]);
 
   useEffect(() => {
     let cancelled = false;

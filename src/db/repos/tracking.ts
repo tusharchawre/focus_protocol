@@ -65,7 +65,7 @@ export async function setAppRule(db: SQLiteDatabase, app: string, appClass: AppC
     app,
     appClass,
   );
-  notifyDbChanged();
+  notifyDbChanged('tracking');
 }
 
 /** Labels and icons are looked up again after this long (apps get renamed and re-iconed). */

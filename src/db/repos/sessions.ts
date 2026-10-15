@@ -83,7 +83,7 @@ export function startSession(db: SQLiteDatabase, habitId: number, now = Date.now
       habitId,
       now,
     );
-    notifyDbChanged();
+    notifyDbChanged('sessions');
     return result.lastInsertRowId;
   });
 }
@@ -91,22 +91,22 @@ export function startSession(db: SQLiteDatabase, habitId: number, now = Date.now
 /** Switching activity mid-session clears the tag, which belongs to the old activity. */
 export async function setSessionActivity(db: SQLiteDatabase, id: number, habitId: number) {
   await db.runAsync('UPDATE session SET habit_id = ?, tag_id = NULL WHERE id = ?', habitId, id);
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 export async function setSessionTag(db: SQLiteDatabase, id: number, tagId: number | null) {
   await db.runAsync('UPDATE session SET tag_id = ? WHERE id = ?', tagId, id);
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 export async function setSessionGoal(db: SQLiteDatabase, id: number, goal: string) {
   await db.runAsync('UPDATE session SET goal = ? WHERE id = ?', goal.trim() || null, id);
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 export async function pauseSession(db: SQLiteDatabase, id: number, now = Date.now()) {
   await db.runAsync('UPDATE session SET paused_at = ? WHERE id = ? AND paused_at IS NULL', now, id);
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 export async function resumeSession(db: SQLiteDatabase, id: number, now = Date.now()) {
@@ -115,7 +115,7 @@ export async function resumeSession(db: SQLiteDatabase, id: number, now = Date.n
     now,
     id,
   );
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 /**
@@ -152,14 +152,14 @@ export async function endSession(
       await logHabit(tx, session.habitId, day, { value: minutes, source: 'session', ts: now });
     }
   });
-  notifyDbChanged();
+  notifyDbChanged('sessions');
   return minutes;
 }
 
 /** Throws the open session away without logging anything. */
 export async function discardSession(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM session WHERE id = ? AND "end" IS NULL', id);
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 /**
@@ -197,7 +197,7 @@ export async function logPastSession(
     );
     await logHabit(tx, habitId, day, { value: minutes, source: 'session', ts: end });
   });
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }
 
 /** A focus session for the tracking day: when it ran and where it came from. */
@@ -249,5 +249,5 @@ export async function logRetroFocus(
     );
     await logHabit(tx, habitId, day, { value: minutes, source: 'session', ts: end });
   });
-  notifyDbChanged();
+  notifyDbChanged('sessions');
 }

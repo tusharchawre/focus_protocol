@@ -1,6 +1,18 @@
-// Tiny change signal: repo writes call notifyDbChanged(), useDbQuery re-runs.
+// Tiny change signal: repo writes call notifyDbChanged(topic), useDbQuery re-runs. A query can
+// list the topics it depends on, so a habit check doesn't reload two weeks of tracking.
 
-type Listener = () => void;
+export type DbTopic =
+  | 'habits'
+  | 'logs'
+  | 'routines'
+  | 'sessions'
+  | 'settings'
+  | 'tags'
+  | 'tracking'
+  /** Everything may have changed (migration, restore, seed). */
+  | 'all';
+
+type Listener = (topic: DbTopic) => void;
 
 const listeners = new Set<Listener>();
 
@@ -11,6 +23,6 @@ export function subscribeDbChanges(listener: Listener) {
   };
 }
 
-export function notifyDbChanged() {
-  listeners.forEach((listener) => listener());
+export function notifyDbChanged(topic: DbTopic = 'all') {
+  listeners.forEach((listener) => listener(topic));
 }

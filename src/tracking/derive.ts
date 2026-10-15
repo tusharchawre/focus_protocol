@@ -76,8 +76,22 @@ const KIND_ORDER: Record<TrackingEvent['kind'], number> = {
   window: 9,
 };
 
+// Every derivation starts from the same event arrays, so sorting and pairing them is cached
+// per array (and per `now`), instead of redone by each function on every render.
+const normalized = new WeakMap<TrackingEvent[], TrackingEvent[]>();
+const usesCache = new WeakMap<TrackingEvent[], Map<number, AppUse[]>>();
+
 /** Sorted by time and deduplicated: sources may deliver events late, twice or out of order. */
 export function normalizeEvents(events: TrackingEvent[]): TrackingEvent[] {
+  const cached = normalized.get(events);
+  if (cached) return cached;
+  const result = sortAndDedupe(events);
+  normalized.set(events, result);
+  normalized.set(result, result);
+  return result;
+}
+
+function sortAndDedupe(events: TrackingEvent[]): TrackingEvent[] {
   const seen = new Set<string>();
   const unique = events.filter((e) => {
     const key = `${e.kind}|${e.ts}|${e.app ?? ''}`;
@@ -95,6 +109,17 @@ export type AppUse = { app: string; start: number; end: number };
  * shutdown ends the current one; an app still open is in use until `now`.
  */
 export function appUses(events: TrackingEvent[], now: number): AppUse[] {
+  let byNow = usesCache.get(events);
+  if (!byNow) usesCache.set(events, (byNow = new Map()));
+  const cached = byNow.get(now);
+  if (cached) return cached;
+  const result = pairUses(events, now);
+  if (byNow.size > 4) byNow.clear();
+  byNow.set(now, result);
+  return result;
+}
+
+function pairUses(events: TrackingEvent[], now: number): AppUse[] {
   const uses: AppUse[] = [];
   let open: { app: string; start: number } | null = null;
   const close = (end: number) => {
