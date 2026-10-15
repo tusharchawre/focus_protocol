@@ -11,6 +11,7 @@ import { push } from '@/navigation';
 import type { Settings } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { useMockModeValue } from '@/tracking/mock-mode';
+import { REASONS, REPLACEMENT_TITLE } from '@/tracking/phone-on';
 import { useTracking } from '@/tracking/provider';
 import { formatDayLabel, formatMinutes, formatTimeOfDay } from '@/time';
 import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
@@ -170,7 +171,7 @@ export default function SettingsScreen() {
             <Text size={14} color={colors.muted} style={styles.flex}>
               {label}
             </Text>
-            <Text size={14} tabular>
+            <Text size={14} tabular style={styles.tunableValue}>
               {value}
             </Text>
           </View>
@@ -211,6 +212,15 @@ function tunables(s: Settings): [string, string][] {
     ['Night = idle for at least', formatMinutes(s.overnightMinMinutes)],
     ['Night has to overlap', range(s.sleepWindow)],
     ['Glances ignored under', formatMinutes(s.glanceMaxMinutes)],
+    ['Phone-on check', s.phoneOnCheckEnabled ? 'on' : 'off'],
+    ['First-Junk check every', `${s.firstJunkPollSec}s · screen on only`],
+    ['Browser counts as Junk after', formatMinutes(s.junkGraceMin)],
+    [
+      'Replacements',
+      REASONS.map(
+        ({ reason, label }) => `${label} → ${REPLACEMENT_TITLE[s.phoneOnReplacements[reason]]}`,
+      ).join(' · '),
+    ],
     ['Week starts on', ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][s.weekStartsOn]],
     ['Daily backups kept', String(s.dailyBackupsToKeep)],
   ];
@@ -283,6 +293,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     minHeight: 44,
+  },
+  tunableValue: {
+    flexShrink: 1,
+    maxWidth: '62%',
+    textAlign: 'right',
+    paddingVertical: 10,
   },
   tunableDivider: {
     borderTopWidth: 1,

@@ -99,12 +99,15 @@ type CheckRow = {
 };
 
 /** Saves one phone-on check: why (or null, skipped) and what was done. */
-export async function recordPhoneOnCheck(db: SQLiteDatabase, check: Omit<PhoneOnCheck, 'id'>) {
+export async function recordPhoneOnCheck(
+  db: SQLiteDatabase,
+  { ts = Date.now(), ...check }: Omit<PhoneOnCheck, 'id' | 'ts'> & { ts?: number },
+) {
   const result = await db.runAsync(
     `INSERT INTO phone_on_check (day, ts, app, reason, action, focus_before_min, quotas_done)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     check.day,
-    check.ts,
+    ts,
     check.app,
     check.reason,
     check.action,

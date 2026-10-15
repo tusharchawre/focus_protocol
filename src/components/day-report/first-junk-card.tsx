@@ -14,7 +14,9 @@ import { dayWindow } from '@/tracking/derive';
 import { useTracking } from '@/tracking/provider';
 import { type DayReport, useAppNames } from '@/tracking/use-day-report';
 import { formatClock } from '@/time';
-import { Button, Card, colors, PressableScale, Rolling, Text } from '@/ui';
+import { loadPhoneOnChecks } from '@/db/repos/junk';
+import { useDbQuery } from '@/db/use-db-query';
+import { Button, Card, ChevronRightIcon, colors, PressableScale, Rolling, Text } from '@/ui';
 
 import { dayTypeLabel } from '../day-type';
 import { LogFocusSheet, useLogFocusBefore } from '../log-focus-sheet';
@@ -248,6 +250,7 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
           </Text>
         </View>
       ) : null}
+      <CheckRow report={report} />
     </Card>
   );
 }
@@ -330,7 +333,36 @@ function NoFocusCard({ report }: { report: Ready }) {
           if (minutes) log(minutes);
         }}
       />
+      <CheckRow report={report} />
     </Card>
+  );
+}
+
+/**
+ * After a Slip with no reason saved yet: the way back to the phone-on check (the nudge may
+ * have been missed or dismissed).
+ */
+function CheckRow({ report }: { report: Ready }) {
+  const { phoneOnCheckEnabled, timeZone } = useSettings();
+  const day = report.today.day;
+  const checks = useDbQuery(`checks:${day}`, (db) => loadPhoneOnChecks(db, day, day), ['checks']);
+  const chill = report.stats.chill;
+  if (!phoneOnCheckEnabled || chill.status !== 'slip' || checks === undefined) return null;
+  if (checks.some((c) => c.reason !== null)) return null;
+  return (
+    <PressableScale
+      onPress={() => push('/phone-on-check')}
+      accessibilityRole="button"
+      accessibilityLabel="Phone-on check"
+      style={styles.checkRow}>
+      <Text size={12} color={colors.offTaskSoftText} weight={600} style={styles.label}>
+        PHONE-ON CHECK
+      </Text>
+      <Text size={13} color={colors.muted} tabular style={styles.checkText}>
+        {formatClock(chill.at, timeZone)} · no reason
+      </Text>
+      <ChevronRightIcon color={colors.muted} size={14} />
+    </PressableScale>
   );
 }
 
@@ -416,6 +448,18 @@ const styles = StyleSheet.create({
   },
   insightText: {
     lineHeight: 22,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  checkText: {
+    flex: 1,
   },
   logButton: {
     alignSelf: 'flex-start',
