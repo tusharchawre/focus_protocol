@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { FocusSession } from '@/db/repos/sessions';
+import { defaultSettings } from '@/settings/model';
 
 import type { DayInput } from './derive';
 import {
@@ -28,7 +29,7 @@ const ev = (kind: TrackingEvent['kind'], when: string, app: string | null = null
   ts: at(when),
   app,
 });
-const use = (app: string, from: string, to: string) => [
+const inApp = (app: string, from: string, to: string) => [
   ev('app_fg', from, app),
   ev('app_bg', to, app),
 ];
@@ -42,7 +43,7 @@ const focus = (from: string, to: string): FocusSession => ({
 const YT = 'com.google.android.youtube';
 const CHAT = 'com.whatsapp';
 const rules = new Map<string, AppClass>([[YT, 'junk']]);
-const settings = { focusMinutesBeforeChill: 60, earnedAfterTime: '13:00' };
+const settings = { ...defaultSettings(), timeZone: 'UTC' };
 const input = (events: TrackingEvent[], extra: Partial<DayInput> = {}): DayInput => ({
   day: DAY,
   config,
@@ -56,24 +57,33 @@ const input = (events: TrackingEvent[], extra: Partial<DayInput> = {}): DayInput
 describe('hour bars', () => {
   test('each minute counts once: junk over focus over calls over other apps', () => {
     const events = [
-      ...use(CHAT, '2026-10-14 12:00', '2026-10-14 12:20'),
+      ...inApp(CHAT, '2026-10-14 12:00', '2026-10-14 12:20'),
       ev('utility_start', '2026-10-14 12:10', 'call'),
       ev('utility_end', '2026-10-14 12:30', 'call'),
-      ...use(YT, '2026-10-14 12:40', '2026-10-14 13:20'),
+      ...inApp(YT, '2026-10-14 12:40', '2026-10-14 13:20'),
     ];
     const bars = hourBars(
       input(events, { focus: [focus('2026-10-14 12:30', '2026-10-14 12:50')] }),
     );
     // 12 PM is hour 8 after the 4 AM start.
-    expect(bars[8]).toEqual({ utility: 20, focus: 10, other: 10, junk: 20 });
-    expect(bars[9]).toEqual({ utility: 0, focus: 0, other: 0, junk: 20 });
+    expect(bars[8]).toMatchObject({ utility: 20, focus: 10, other: 10, junk: 20, tail: 0 });
+    expect(bars[9]).toMatchObject({ utility: 0, focus: 0, other: 0, junk: 20, tail: 0 });
     for (const bar of bars)
       expect(bar.utility + bar.focus + bar.other + bar.junk).toBeLessThanOrEqual(60);
   });
 
+  test('junk before waking is also counted as tail', () => {
+    const bars = hourBars(
+      input(inApp(YT, '2026-10-14 10:30', '2026-10-14 11:30')),
+      at('2026-10-14 11:00'),
+    );
+    expect(bars[6]).toMatchObject({ junk: 30, tail: 30 });
+    expect(bars[7]).toMatchObject({ junk: 30, tail: 0 });
+  });
+
   test('hours after now stay empty', () => {
     const bars = hourBars(
-      input(use(CHAT, '2026-10-14 12:00', '2026-10-14 18:00'), { now: at('2026-10-14 13:00') }),
+      input(inApp(CHAT, '2026-10-14 12:00', '2026-10-14 18:00'), { now: at('2026-10-14 13:00') }),
     );
     expect(bars[8].other).toBe(60);
     expect(bars[9].other).toBe(0);
@@ -84,10 +94,10 @@ describe('day stats', () => {
   test('first junk, focus before it, screen and pickups', () => {
     const events = [
       ev('unlock', '2026-10-14 11:00'),
-      ...use(CHAT, '2026-10-14 11:01', '2026-10-14 11:31'),
+      ...inApp(CHAT, '2026-10-14 11:01', '2026-10-14 11:31'),
       ev('screen_off', '2026-10-14 11:31'),
       ev('unlock', '2026-10-14 14:00'),
-      ...use(YT, '2026-10-14 14:01', '2026-10-14 14:46'),
+      ...inApp(YT, '2026-10-14 14:01', '2026-10-14 14:46'),
     ];
     const stats = dayStats(
       input(events, {
@@ -113,7 +123,7 @@ describe('day stats', () => {
 
   test('before any junk, focus before is the focus so far', () => {
     const stats = dayStats(
-      input(use(CHAT, '2026-10-14 11:00', '2026-10-14 11:10'), {
+      input(inApp(CHAT, '2026-10-14 11:00', '2026-10-14 11:10'), {
         focus: [focus('2026-10-14 12:00', '2026-10-14 12:40')],
       }),
       settings,
@@ -129,12 +139,16 @@ describe('day stats', () => {
       chill: { status: 'notYet', utilityAt: null },
       firstJunk: null,
       firstJunkMinute: null,
+      firstJunkAfterWake: null,
+      wake: { status: 'pending', settled: false },
+      tail: 0,
       focusBefore: 0,
       focus: 0,
       junk: 0,
       other: 0,
       screen: 0,
       pickups: 0,
+      dayType: 'normal',
       ...over,
     });
     const avg = averages([
@@ -166,8 +180,8 @@ describe('sessions and junk', () => {
     const events = [
       ev('app_fg', '2026-10-14 13:00', YT),
       { kind: 'app_bg' as const, ts: at('2026-10-14 13:00') + 30_000, app: YT },
-      ...use(YT, '2026-10-14 14:00', '2026-10-14 14:03'),
-      ...use(YT, '2026-10-14 15:00', '2026-10-14 15:20'),
+      ...inApp(YT, '2026-10-14 14:00', '2026-10-14 14:03'),
+      ...inApp(YT, '2026-10-14 15:00', '2026-10-14 15:20'),
     ];
     expect(junkBuckets(input(events)).map((b) => [b.label, b.count, b.minutes])).toEqual([
       ['< 1m', 1, 1],
@@ -180,12 +194,12 @@ describe('sessions and junk', () => {
   test('what led into junk: the app before it, or a fresh unlock', () => {
     const events = [
       ev('unlock', '2026-10-14 11:00'),
-      ...use(CHAT, '2026-10-14 11:00', '2026-10-14 11:05'),
-      ...use('com.google.android.apps.nexuslauncher', '2026-10-14 11:05', '2026-10-14 11:06'),
-      ...use(YT, '2026-10-14 11:06', '2026-10-14 11:20'),
+      ...inApp(CHAT, '2026-10-14 11:00', '2026-10-14 11:05'),
+      ...inApp('com.google.android.apps.nexuslauncher', '2026-10-14 11:05', '2026-10-14 11:06'),
+      ...inApp(YT, '2026-10-14 11:06', '2026-10-14 11:20'),
       ev('screen_off', '2026-10-14 11:20'),
       ev('unlock', '2026-10-14 15:00'),
-      ...use(YT, '2026-10-14 15:00', '2026-10-14 15:10'),
+      ...inApp(YT, '2026-10-14 15:00', '2026-10-14 15:10'),
     ];
     expect(leadIns(input(events))).toEqual([
       { app: CHAT, count: 1 },
@@ -209,10 +223,10 @@ describe('sessions and junk', () => {
 describe('apps and week', () => {
   test('apps table: today, opens and change against earlier days', () => {
     const today = input([
-      ...use(YT, '2026-10-14 12:00', '2026-10-14 12:30'),
-      ...use(YT, '2026-10-14 14:00', '2026-10-14 14:10'),
+      ...inApp(YT, '2026-10-14 12:00', '2026-10-14 12:30'),
+      ...inApp(YT, '2026-10-14 14:00', '2026-10-14 14:10'),
     ]);
-    const yesterday = input(use(YT, '2026-10-13 12:00', '2026-10-13 13:00'), {
+    const yesterday = input(inApp(YT, '2026-10-13 12:00', '2026-10-13 13:00'), {
       day: '2026-10-13',
       now: at('2026-10-14 23:00'),
     });
@@ -233,11 +247,20 @@ describe('apps and week', () => {
   });
 
   test('early first junk comparison needs 5 days on each side', () => {
-    const day = (minute: number, junk: number) => ({ firstJunkMinute: minute, junk }) as DayStats;
-    const early = Array.from({ length: 5 }, () => day(8 * 60, 240));
-    const late = Array.from({ length: 4 }, () => day(10 * 60, 120));
-    expect(earlyJunkCost([...early, ...late], '13:00', 4)).toBeNull();
-    expect(earlyJunkCost([...early, ...late, day(11 * 60, 140)], '13:00', 4)).toEqual({
+    const wake = { status: 'awake', at: 0, sleep: { start: 0, end: 0 }, settled: true } as const;
+    const day = (afterWake: number, junk: number, status: 'awake' | 'sleepless' = 'awake') =>
+      ({
+        firstJunkAfterWake: afterWake,
+        junk,
+        wake: status === 'awake' ? wake : { status, at: 0, settled: true },
+        dayType: 'normal',
+      }) as DayStats;
+    const early = Array.from({ length: 5 }, () => day(30, 240));
+    const late = Array.from({ length: 4 }, () => day(180, 120));
+    // A sleepless day never counts: its wake is a guess.
+    const sleepless = day(300, 600, 'sleepless');
+    expect(earlyJunkCost([...early, ...late, sleepless], 120)).toBeNull();
+    expect(earlyJunkCost([...early, ...late, sleepless, day(120, 140)], 120)).toEqual({
       before: 240,
       after: 124,
       beforeDays: 5,
@@ -251,8 +274,8 @@ test('earlier days compared at the same time of day', () => {
     day: '2026-10-13',
     config,
     events: [
-      ...use(YT, '2026-10-13 12:00', '2026-10-13 12:30'),
-      ...use(YT, '2026-10-13 20:00', '2026-10-13 21:00'),
+      ...inApp(YT, '2026-10-13 12:00', '2026-10-13 12:30'),
+      ...inApp(YT, '2026-10-13 20:00', '2026-10-13 21:00'),
     ],
     rules,
     focus: [focus('2026-10-13 12:30', '2026-10-13 14:30')],

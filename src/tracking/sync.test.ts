@@ -113,12 +113,14 @@ test('auto-checks never backfill days before the habit existed', async () => {
   );
   const at = (iso: string) => Date.parse(iso);
   const youtube = 'com.google.android.youtube';
-  // Junk early on the 12th and 13th (would be slips), and at 2 PM today with no focus logged
-  // (earned by the 1 PM fallback).
+  // Junk right after waking on the 12th and 13th (would be slips). Today: up at 11:00, Junk at
+  // 14:00 with no focus logged, 3h after waking (earned: the limit is +2h).
   const events: TrackingEvent[] = ['2026-10-12', '2026-10-13'].flatMap((day) => [
     { kind: 'app_fg' as const, ts: at(`${day}T10:00:00Z`), app: youtube },
     { kind: 'app_bg' as const, ts: at(`${day}T10:30:00Z`), app: youtube },
   ]);
+  events.push({ kind: 'app_fg', ts: at('2026-10-14T11:00:00Z'), app: 'com.whatsapp' });
+  events.push({ kind: 'app_bg', ts: at('2026-10-14T11:10:00Z'), app: 'com.whatsapp' });
   events.push({ kind: 'app_fg', ts: at('2026-10-14T14:00:00Z'), app: youtube });
   events.push({ kind: 'app_bg', ts: at('2026-10-14T14:20:00Z'), app: youtube });
 
