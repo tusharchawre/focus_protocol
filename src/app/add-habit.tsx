@@ -79,10 +79,12 @@ export default function AddHabitScreen() {
   const settings = useSettings();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const habitId = id ? Number(id) : null;
-  const habit = useDbQuery(`habit:${habitId}`, (db) =>
-    habitId === null ? Promise.resolve(null) : getHabit(db, habitId, dayConfig(settings)),
+  const habit = useDbQuery(
+    `habit:${habitId}`,
+    (db) => (habitId === null ? Promise.resolve(null) : getHabit(db, habitId, dayConfig(settings))),
+    ['habits', 'routines'],
   );
-  const routines = useDbQuery('routines', listRoutines);
+  const routines = useDbQuery('routines', listRoutines, ['routines']);
 
   if (routines === undefined || (habitId !== null && !habit)) {
     return <View style={styles.root} />;

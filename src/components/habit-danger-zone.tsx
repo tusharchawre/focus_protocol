@@ -15,7 +15,9 @@ import { BottomSheet, Button, colors, Text, haptic } from '@/ui';
  */
 export function HabitDangerZone({ habit }: { habit: Habit }) {
   const db = useSQLiteContext();
-  const logCount = useDbQuery(`log-count:${habit.id}`, (db) => countHabitLogs(db, habit.id));
+  const logCount = useDbQuery(`log-count:${habit.id}`, (db) => countHabitLogs(db, habit.id), [
+    'logs',
+  ]);
   const [confirming, setConfirming] = useState(false);
   const [deleted, setDeleted] = useState(false);
 

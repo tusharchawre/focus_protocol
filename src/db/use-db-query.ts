@@ -2,7 +2,7 @@ import { type SQLiteDatabase, useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { type DbTopic, subscribeDbChanges } from './events';
+import { type DbTopic, notifyDbChanged, subscribeDbChanges } from './events';
 
 // ─── Shared cache ────────────────────────────────────────────────────────────
 // Results are kept per database and key, so a screen that asks for what another screen already
@@ -17,13 +17,41 @@ subscribeDbChanges((topic) => {
   if (topic === 'all') everything++;
   else counters.set(topic, (counters.get(topic) ?? 0) + 1);
 });
-// Back in the foreground: the day may have rolled over, the background task may have synced.
+// Back in the foreground, only another connection's writes (the background task) need a full
+// reload: SQLite's data_version changes exactly then. Writes made here already said what they
+// changed, and day-keyed queries pick up a new day by themselves.
+const dataVersions = new Map<SQLiteDatabase, number>();
+async function readDataVersion(db: SQLiteDatabase) {
+  const row = await db.getFirstAsync<{ data_version: number }>('PRAGMA data_version');
+  return row?.data_version ?? 0;
+}
+function watchDataVersion(db: SQLiteDatabase) {
+  if (dataVersions.has(db)) return;
+  dataVersions.set(db, -1);
+  readDataVersion(db).then(
+    (v) => dataVersions.set(db, v),
+    () => undefined,
+  );
+}
 AppState.addEventListener('change', (state) => {
-  if (state === 'active') everything++;
+  if (state !== 'active') return;
+  for (const db of dataVersions.keys()) {
+    readDataVersion(db).then(
+      (version) => {
+        const before = dataVersions.get(db);
+        dataVersions.set(db, version);
+        if (before !== undefined && before >= 0 && version !== before) notifyDbChanged();
+      },
+      () => undefined,
+    );
+  }
 });
 
+/** Dev only: a query this slow gets a console warning with its key. */
+const SLOW_QUERY_MS = 150;
+
 function stampFor(topicsKey: string) {
-  const topics = topicsKey ? (topicsKey.split(',') as DbTopic[]) : [...counters.keys()];
+  const topics = topicsKey.split(',') as DbTopic[];
   return `${everything}|${topics.map((t) => `${t}:${counters.get(t) ?? 0}`).join(',')}`;
 }
 
@@ -54,7 +82,11 @@ function load<T>(db: SQLiteDatabase, key: string, stamp: string, query: () => Pr
   if (!running) inFlight.set(db, (running = new Map()));
   const current = running.get(key);
   if (current?.stamp === stamp) return current.promise as Promise<T>;
+  const started = Date.now();
   const promise = query().finally(() => {
+    if (__DEV__ && Date.now() - started > SLOW_QUERY_MS) {
+      console.warn(`useDbQuery(${key}) took ${Date.now() - started}ms`);
+    }
     if (running.get(key)?.promise === promise) running.delete(key);
   });
   running.set(key, { stamp, promise });
@@ -62,17 +94,18 @@ function load<T>(db: SQLiteDatabase, key: string, stamp: string, query: () => Pr
 }
 
 /**
- * Runs `query` and re-runs it whenever `key` changes, a repo write happens, or the app
- * comes back to the foreground (so the 4 AM day rollover is picked up). With `topics`, only
- * writes to those topics (or 'all') re-run it. Results are shared between screens: a key
- * already loaded shows straight away, and only reloads if its topics changed since.
+ * Runs `query` and re-runs it whenever `key` changes or one of `topics` is written (or 'all',
+ * e.g. a restore, or another connection's writes seen on return to the app). Results are
+ * shared between screens: a key already loaded shows straight away, and only reloads if its
+ * topics changed since. Every query names its topics, so a write reloads only what it touched.
  */
 export function useDbQuery<T>(
   key: string,
   query: (db: SQLiteDatabase) => Promise<T>,
-  topics?: DbTopic[],
+  topics: DbTopic[],
 ) {
   const db = useSQLiteContext();
+  watchDataVersion(db);
   // Results remember which key they belong to, so a changed key (another habit, a new day)
   // reads as loading, or as its cached copy, instead of showing the previous key's rows.
   const [result, setResult] = useState<{ key: string; data: T }>();
@@ -83,20 +116,12 @@ export function useDbQuery<T>(
     queryRef.current = query;
   });
 
-  const topicsKey = topics?.join(',') ?? '';
+  const topicsKey = topics.join(',');
   useEffect(() => {
-    const wanted = topicsKey ? new Set(topicsKey.split(',')) : null;
-    const bump = () => setVersion((v) => v + 1);
-    const unsubscribe = subscribeDbChanges((topic) => {
-      if (!wanted || topic === 'all' || wanted.has(topic)) bump();
+    const wanted = new Set(topicsKey.split(','));
+    return subscribeDbChanges((topic) => {
+      if (topic === 'all' || wanted.has(topic)) setVersion((v) => v + 1);
     });
-    const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') bump();
-    });
-    return () => {
-      unsubscribe();
-      appState.remove();
-    };
   }, [topicsKey]);
 
   useEffect(() => {

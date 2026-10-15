@@ -19,9 +19,11 @@ import { Button, Card, CheckIcon, colors, Label, PressableScale, Text } from '@/
  */
 export function UpNextCard({ habits }: { habits: HabitDayState[] }) {
   const settings = useSettings();
-  const session = useDbQuery('open-session', getOpenSession);
-  const sessionHabit = useDbQuery(`habit:${session?.habitId}`, (db) =>
-    session ? getHabit(db, session.habitId, dayConfig(settings)) : Promise.resolve(null),
+  const session = useDbQuery('open-session', getOpenSession, ['sessions']);
+  const sessionHabit = useDbQuery(
+    `habit:${session?.habitId}`,
+    (db) => (session ? getHabit(db, session.habitId, dayConfig(settings)) : Promise.resolve(null)),
+    ['habits'],
   );
 
   if (session && sessionHabit) return <RunningCard session={session} name={sessionHabit.name} />;

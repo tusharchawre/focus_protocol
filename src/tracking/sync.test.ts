@@ -144,3 +144,29 @@ test('a stale last-sync time from the caller (e.g. before a restore) is ignored'
   ).n;
   expect(n).toBe(1);
 });
+
+test('auto-checks load only days still unmarked', async () => {
+  const { db, raw } = await testDb();
+  raw.exec(
+    `INSERT INTO habit (id, name, type, category, schedule_kind, auto_check, created_at)
+     VALUES (1, 'Phone off until work is done', 'avoid', 'maintenance', 'days', 'off_until_work',
+       ${Date.parse('2026-10-01T12:00:00Z')})`,
+  );
+  // 7–13 Oct already marked; only 14 Oct (today) is open.
+  for (let d = 7; d <= 13; d++) {
+    raw.exec(
+      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-${String(d).padStart(2, '0')}', 1, 'tap', 0)`,
+    );
+  }
+  const reads: number[] = [];
+  const getAll = db.getAllAsync.bind(db);
+  (db as { getAllAsync: unknown }).getAllAsync = async (sql: string, ...params: unknown[]) => {
+    if (sql.includes('FROM device_event WHERE device = ? AND ts >= ?'))
+      reads.push(params[1] as number);
+    return getAll(sql, ...(params as never[]));
+  };
+  await syncTracking(db, new FakeSource([]), settings, NOW);
+  expect(reads).toHaveLength(1);
+  // From the evening before 14 Oct, not a week back.
+  expect(reads[0]).toBeGreaterThanOrEqual(Date.parse('2026-10-13T12:00:00Z'));
+});

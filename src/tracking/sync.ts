@@ -89,9 +89,23 @@ async function runAutoChecks(
   const habits = (await listHabits(db, config)).filter((h) => h.type === 'avoid' && h.autoCheck);
   if (habits.length === 0) return 0;
   const today = dayOf(now, config);
-  const days = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => addDays(today, -i)).filter(
-    (day) => habits.some((h) => h.createdDay <= day && isScheduledOn(h, day)),
+  const oldest = addDays(today, -HISTORY_DAYS);
+  // Days already marked (by hand or by an earlier sync) are settled: only the rest are loaded
+  // and judged, usually just today and yesterday, instead of the whole week every time.
+  const touched = await touchedDays(
+    db,
+    habits.map((h) => h.id),
+    oldest,
+    today,
   );
+  const dueOn = (day: Day) =>
+    habits.filter(
+      (h) => h.createdDay <= day && isScheduledOn(h, day) && !touched.has(`${h.id}|${day}`),
+    );
+  const days = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => addDays(today, -i)).filter(
+    (day) => dueOn(day).length > 0,
+  );
+  if (days.length === 0) return 0;
   // One query for all the days instead of one per day.
   const inputs = await loadTrackingDays(db, source, settings, days, now);
   let written = 0;
@@ -99,7 +113,7 @@ async function runAutoChecks(
     const input = inputs[index];
     // A sick, leave or rest day is never judged, protocols included.
     if ((input.dayType ?? 'normal') !== 'normal') continue;
-    const due = habits.filter((h) => h.createdDay <= day && isScheduledOn(h, day));
+    const due = dueOn(day);
     for (const habit of due) {
       const verdict: Verdict =
         habit.autoCheck === 'bedtime_off'
@@ -113,6 +127,18 @@ async function runAutoChecks(
     }
   }
   return written;
+}
+
+/** (habit, day) pairs in [from, to] that have any log, as 'habitId|day'. */
+async function touchedDays(db: SQLiteDatabase, habitIds: number[], from: Day, to: Day) {
+  const rows = await db.getAllAsync<{ habit_id: number; day: Day }>(
+    `SELECT DISTINCT habit_id, day FROM habit_log
+     WHERE habit_id IN (${habitIds.map(() => '?').join(',')}) AND day BETWEEN ? AND ?`,
+    ...habitIds,
+    from,
+    to,
+  );
+  return new Set(rows.map((r) => `${r.habit_id}|${r.day}`));
 }
 
 /** Serialized with manual marks, so a tap and an auto-check can't both land for the same day. */

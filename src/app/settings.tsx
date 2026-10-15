@@ -22,7 +22,7 @@ export default function SettingsScreen() {
   const settings = useSettings();
   const mockMode = useMockModeValue();
   const { refresh: refreshTracking } = useTracking();
-  const backups = useDbQuery(`backups:${today}`, async () => listDailyBackups());
+  const backups = useDbQuery(`backups:${today}`, async () => listDailyBackups(), ['all']);
   const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
 
   // A ref-backed guard: a quick double tap mustn't export twice or open two pickers.

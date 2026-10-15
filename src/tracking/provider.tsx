@@ -24,6 +24,9 @@ type Tracking = {
 
 const TrackingContext = createContext<Tracking | null>(null);
 
+/** Back in the app within this long of the last sync: no new sync. */
+const RESUME_SYNC_GAP_MS = 60_000;
+
 /**
  * Owns the tracking source. Syncs on app open, on every return to the foreground and when the
  * source changes (a new mock scenario), and re-checks permission each time, since it's granted
@@ -57,13 +60,19 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let lastSync = 0;
+    let granted = false;
     const run = () =>
       sync().then((ok) => {
+        lastSync = Date.now();
+        granted = ok === true;
         if (alive && ok !== undefined) setPermitted(ok);
       });
     run();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') run();
+      // A quick look at another app and back doesn't need a sync; without access, always
+      // check again (it's granted in system settings, outside the app).
+      if (state === 'active' && (!granted || Date.now() - lastSync > RESUME_SYNC_GAP_MS)) run();
     });
     return () => {
       alive = false;

@@ -1,0 +1,16 @@
+import { expect, test } from 'bun:test';
+
+import { defaultSettings, sameSettings } from './model';
+
+test('a sync writing its bookkeeping is not a settings change', () => {
+  const a = defaultSettings();
+  const b = { ...a, trackingLastSync: { phone: 123 } };
+  expect(sameSettings(a, b)).toBe(true);
+});
+
+test('a real change is', () => {
+  const a = defaultSettings();
+  expect(sameSettings(a, { ...a, wakeTarget: '10:00' })).toBe(false);
+  expect(sameSettings(a, { ...a, freeBlock: { start: '00:00', end: '03:00' } })).toBe(false);
+  expect(sameSettings(a, { ...a, retroPromptDismissedDay: '2026-10-15' })).toBe(false);
+});

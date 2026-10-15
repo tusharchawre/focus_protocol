@@ -4,15 +4,13 @@ import { defaultSettings, type SettingKey, type Settings } from '@/settings/mode
 
 import { notifyDbChanged } from '../events';
 
-/** Inserts any missing keys with their defaults; existing values are left alone. */
+/** Inserts any missing keys with their defaults (one statement); existing values are left alone. */
 export async function ensureDefaultSettings(db: SQLiteDatabase) {
-  for (const [key, value] of Object.entries(defaultSettings())) {
-    await db.runAsync(
-      'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)',
-      key,
-      JSON.stringify(value),
-    );
-  }
+  const entries = Object.entries(defaultSettings());
+  await db.runAsync(
+    `INSERT OR IGNORE INTO settings (key, value) VALUES ${entries.map(() => '(?, ?)').join(', ')}`,
+    ...entries.flatMap(([key, value]) => [key, JSON.stringify(value)]),
+  );
 }
 
 export async function getSettings(db: SQLiteDatabase): Promise<Settings> {

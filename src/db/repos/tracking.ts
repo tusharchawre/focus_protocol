@@ -41,14 +41,13 @@ export async function loadEvents(
   );
 }
 
-/** Apps tagged Junk out of the box. Existing tags are never overwritten. */
+/** Apps tagged Junk out of the box (one statement). Existing tags are never overwritten. */
 export async function ensureDefaultAppRules(db: SQLiteDatabase) {
-  for (const app of DEFAULT_JUNK_APPS) {
-    await db.runAsync(
-      "INSERT OR IGNORE INTO app_rule (app_or_domain, class) VALUES (?, 'junk')",
-      app,
-    );
-  }
+  if (DEFAULT_JUNK_APPS.length === 0) return;
+  await db.runAsync(
+    `INSERT OR IGNORE INTO app_rule (app_or_domain, class) VALUES ${DEFAULT_JUNK_APPS.map(() => "(?, 'junk')").join(', ')}`,
+    ...DEFAULT_JUNK_APPS,
+  );
 }
 
 export async function getAppRules(db: SQLiteDatabase): Promise<Map<string, AppClass>> {
@@ -58,14 +57,23 @@ export async function getAppRules(db: SQLiteDatabase): Promise<Map<string, AppCl
   return new Map(rows.map((row) => [row.app_or_domain, row.class]));
 }
 
-export async function setAppRule(db: SQLiteDatabase, app: string, appClass: AppClass) {
+/**
+ * Tags an app. `notify: false` leaves telling the screens to the caller, so a run of quick
+ * re-tags reloads Today (and its two weeks of history) once, not once per tap.
+ */
+export async function setAppRule(
+  db: SQLiteDatabase,
+  app: string,
+  appClass: AppClass,
+  { notify = true }: { notify?: boolean } = {},
+) {
   await db.runAsync(
     `INSERT INTO app_rule (app_or_domain, class) VALUES (?, ?)
      ON CONFLICT (app_or_domain) DO UPDATE SET class = excluded.class`,
     app,
     appClass,
   );
-  notifyDbChanged('tracking');
+  if (notify) notifyDbChanged('tracking');
 }
 
 /** Labels and icons are looked up again after this long (apps get renamed and re-iconed). */

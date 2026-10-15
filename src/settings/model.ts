@@ -102,6 +102,18 @@ export function workBlocks(settings: Pick<Settings, 'priceLabsBlock' | 'vessifyC
   return [settings.priceLabsBlock, settings.vessifyCap];
 }
 
+/**
+ * Whether two settings are the same for everything the screens show. `trackingLastSync` is left
+ * out: sync bookkeeping, rewritten on every sync and read straight from the database by sync.
+ */
+export function sameSettings(a: Settings, b: Settings) {
+  const keys = Object.keys(a) as SettingKey[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every(
+    (key) => key === 'trackingLastSync' || JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
+}
+
 export function dayConfig(settings: Pick<Settings, 'dayBoundaryHour' | 'timeZone'>): DayConfig {
   return { boundaryHour: settings.dayBoundaryHour, timeZone: settings.timeZone };
 }

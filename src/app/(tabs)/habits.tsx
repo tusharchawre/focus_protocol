@@ -19,6 +19,7 @@ import { getHabitsForDay } from '@/db/repos/day';
 import { logHabit, setDayTotal, toggleCheckHabit } from '@/db/repos/logs';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
+import { expectDayTotal, useOptimisticHabits } from '@/habits/optimistic';
 import type { HabitDayState } from '@/habits/model';
 import { isRoutineLater, routineStartTime } from '@/habits/routine-window';
 import { useNow } from '@/hooks/use-now';
@@ -52,8 +53,18 @@ export default function HabitsScreen() {
   const today = useToday();
   const now = useNow();
   const settings = useSettings();
-  const habits = useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings));
-  const routines = useDbQuery('routines', listRoutines);
+  const habits = useOptimisticHabits(
+    useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings), [
+      'habits',
+      'logs',
+      'routines',
+      'answers',
+      'sessions',
+      'settings',
+    ]),
+    today,
+  );
+  const routines = useDbQuery('routines', listRoutines, ['routines']);
   // Keys the user has flipped from their default (open for in-progress, closed otherwise).
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const flip = (key: string) =>
@@ -94,11 +105,13 @@ export default function HabitsScreen() {
 
   const actions: HabitActions = {
     toggle: (habit) => {
+      expectDayTotal(habit.id, today, habit.done ? 0 : 1);
       toggleCheckHabit(db, habit.id, today, habit.done);
     },
     add: (habit, amount) => {
       const closesIt = !habit.done && habit.value + amount >= habit.target;
       if (closesIt) haptic.success();
+      expectDayTotal(habit.id, today, habit.value + amount);
       logHabit(db, habit.id, today, { value: amount });
     },
     openCount: (habit) => {
@@ -326,6 +339,7 @@ export default function HabitsScreen() {
             if (mode === 'add') actions.add(countHabit, n);
             else {
               if (!countHabit.done && n >= countHabit.target) haptic.success();
+              expectDayTotal(countHabit.id, today, n);
               setDayTotal(db, countHabit.id, today, n);
             }
           }}

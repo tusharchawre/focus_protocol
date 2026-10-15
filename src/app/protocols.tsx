@@ -7,6 +7,7 @@ import { ProtocolRow } from '@/components/protocol-row';
 import { getHabitsForDay } from '@/db/repos/day';
 import { type AvoidOutcome, setAvoidOutcome } from '@/db/repos/logs';
 import { useDbQuery } from '@/db/use-db-query';
+import { expectDayTotal, useOptimisticHabits } from '@/habits/optimistic';
 import type { HabitDayState } from '@/habits/model';
 import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
@@ -33,7 +34,17 @@ export default function ProtocolsScreen() {
   const today = useToday();
   const settings = useSettings();
   const now = useNow();
-  const habits = useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings));
+  const habits = useOptimisticHabits(
+    useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings), [
+      'habits',
+      'logs',
+      'routines',
+      'answers',
+      'sessions',
+      'settings',
+    ]),
+    today,
+  );
   const protocols = (habits ?? []).filter((h) => h.type === 'avoid');
   const marked = protocols.filter((h) => h.done || h.missed).length;
   const [lastMark, setLastMark] = useState<LastMark | null>(null);
@@ -47,6 +58,7 @@ export default function ProtocolsScreen() {
   const mark = (habit: HabitDayState, outcome: AvoidOutcome | null) => {
     const previous = habit.done ? 'kept' : habit.missed ? 'missed' : null;
     if (outcome === previous) return;
+    expectDayTotal(habit.id, today, outcome === 'kept' ? 1 : outcome === 'missed' ? -1 : 0);
     setAvoidOutcome(db, habit.id, today, outcome);
     setLastMark({ habitId: habit.id, name: habit.name, outcome, previous, day: today });
   };
@@ -121,6 +133,11 @@ export default function ProtocolsScreen() {
               </>
             }
             onUndo={() => {
+              expectDayTotal(
+                lastMark.habitId,
+                lastMark.day,
+                lastMark.previous === 'kept' ? 1 : lastMark.previous === 'missed' ? -1 : 0,
+              );
               setAvoidOutcome(db, lastMark.habitId, lastMark.day, lastMark.previous);
               setLastMark(null);
             }}

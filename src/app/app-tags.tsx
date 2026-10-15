@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Image, StyleSheet, TextInput, View } from 'react-native';
 
+import { notifyDbChanged } from '@/db/events';
 import { getAppInfos, getAppRules, loadEvents, setAppRule } from '@/db/repos/tracking';
 import { useDbQuery } from '@/db/use-db-query';
 import { useToday } from '@/hooks/use-today';
@@ -29,32 +30,49 @@ export default function AppTagsScreen() {
   const { source } = useTracking();
   const [query, setQuery] = useState('');
 
-  const rows = useDbQuery(`app-tags:${source.device}:${today}`, async (db) => {
-    const config = dayConfig(settings);
-    const now = Date.now();
-    const from = dayWindow(weekStart(today, settings.weekStartsOn), config).start;
-    const [events, rules] = await Promise.all([
-      loadEvents(db, source.device, from, now),
-      getAppRules(db),
-    ]);
-    const used = appMinutes(events, from, now, now);
-    // Tagged apps not used this week still show, at the bottom.
-    const apps = [
-      ...used.map((u) => u.app),
-      ...[...rules.keys()].filter((a) => !used.some((u) => u.app === a)),
-    ];
-    // Labels and icons come from the cache; apps with no launcher entry (system parts) are left out.
-    const info = await getAppInfos(db, source, apps);
-    return apps
-      .filter((app) => info.has(app))
-      .map((app): AppRow => ({
+  // Use and tags reload when tracking or a tag changes; names and icons (big) load once per
+  // set of apps, so changing a tag doesn't read every icon again.
+  const usage = useDbQuery(
+    `app-tags:${source.device}:${today}`,
+    async (db) => {
+      const config = dayConfig(settings);
+      const now = Date.now();
+      const from = dayWindow(weekStart(today, settings.weekStartsOn), config).start;
+      const [events, rules] = await Promise.all([
+        loadEvents(db, source.device, from, now),
+        getAppRules(db),
+      ]);
+      const used = appMinutes(events, from, now, now);
+      // Tagged apps not used this week still show, at the bottom.
+      const apps = [
+        ...used.map((u) => u.app),
+        ...[...rules.keys()].filter((a) => !used.some((u) => u.app === a)),
+      ];
+      return apps.map((app) => ({
         app,
-        name: info.get(app)!.name,
-        icon: info.get(app)!.icon,
         minutes: used.find((u) => u.app === app)?.minutes ?? 0,
         tag: classOf(app, rules),
       }));
-  });
+    },
+    ['tracking'],
+  );
+  const appsKey = (usage ?? []).map((u) => u.app).join(',');
+  // Labels and icons come from the cache; apps with no launcher entry (system parts) are left out.
+  const info = useDbQuery(
+    `app-info:${source.device}:${appsKey}`,
+    (db) => getAppInfos(db, source, appsKey ? appsKey.split(',') : []),
+    ['all'],
+  );
+  const rows =
+    usage && info
+      ? usage
+          .filter((u) => info.has(u.app))
+          .map((u): AppRow => ({
+            ...u,
+            name: info.get(u.app)!.name,
+            icon: info.get(u.app)!.icon,
+          }))
+      : undefined;
 
   const needle = query.trim().toLowerCase();
   const shown = (rows ?? []).filter(
@@ -104,8 +122,23 @@ export default function AppTagsScreen() {
   );
 }
 
+/** Screens reload this long after the last re-tag. */
+const REFRESH_MS = 700;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshSoon() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => notifyDbChanged('tracking'), REFRESH_MS);
+}
+
 function AppTagRow({ row, last }: { row: AppRow; last: boolean }) {
   const db = useSQLiteContext();
+  // The new tag shows at once; the saved one takes over when it arrives.
+  const [tag, setTag] = useState(row.tag);
+  const [savedTag, setSavedTag] = useState(row.tag);
+  if (row.tag !== savedTag) {
+    setSavedTag(row.tag);
+    setTag(row.tag);
+  }
   return (
     <View style={[styles.row, !last && styles.divider]}>
       <View style={styles.rowTop}>
@@ -134,8 +167,11 @@ function AppTagRow({ row, last }: { row: AppRow; last: boolean }) {
       <SegmentedControl
         size="sm"
         options={CLASSES}
-        value={row.tag}
-        onChange={(tag) => setAppRule(db, row.app, tag)}
+        value={tag}
+        onChange={(next) => {
+          setTag(next);
+          setAppRule(db, row.app, next, { notify: false }).then(refreshSoon);
+        }}
         accessibilityLabel={`${row.name} tag`}
       />
     </View>

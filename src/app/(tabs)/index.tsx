@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 import { ChillCreditCard } from '@/components/chill-credit-card';
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { duration } from '@/components/day-report/format';
-import { dayTypeLabel, useDayType, useDayTypeMenu } from '@/components/day-type';
+import { dayTypeLabel, useDayType, useMarkDay } from '@/components/day-type';
 import { RetroFocusCard } from '@/components/retro-focus-card';
 import { useWindowAnswers } from '@/components/unconfirmed';
 import { UpNextCard } from '@/components/up-next-card';
@@ -13,6 +13,7 @@ import { setSetting } from '@/db/repos/settings';
 import { getHabitsForDay } from '@/db/repos/day';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
+import { useOptimisticHabits } from '@/habits/optimistic';
 import type { HabitDayState } from '@/habits/model';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
@@ -30,7 +31,6 @@ import {
   GearIcon,
   IconButton,
   Label,
-  MoreIcon,
   motion,
   PressableScale,
   Rolling,
@@ -45,13 +45,23 @@ export default function TodayScreen() {
   const mockMode = useMockModeValue();
   const now = useNow();
   const settings = useSettings();
-  const habits = useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings));
-  const routines = useDbQuery('routines', listRoutines);
+  const habits = useOptimisticHabits(
+    useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings), [
+      'habits',
+      'logs',
+      'routines',
+      'answers',
+      'sessions',
+      'settings',
+    ]),
+    day,
+  );
+  const routines = useDbQuery('routines', listRoutines, ['routines']);
   const report = useDayReport();
   useSaveTodaySnapshot(report);
   const dayType = useDayType(day);
   const typeLabel = dayTypeLabel(dayType);
-  const dayMenu = useDayTypeMenu(day, dayType);
+  const dayMark = useMarkDay(day, dayType);
   const answers = useWindowAnswers();
   const restIdle = report.status === 'ready' && dayType === 'normal' ? report.restIdle : null;
   // "Day 14": days since the first habit was added, counting today.
@@ -106,9 +116,6 @@ export default function TodayScreen() {
               ) : null}
             </View>
             <View style={styles.headerActions}>
-              <IconButton variant="chip" accessibilityLabel="Day type" onPress={dayMenu.open}>
-                <MoreIcon color={colors.text} />
-              </IconButton>
               <IconButton
                 variant="chip"
                 accessibilityLabel="Settings"
@@ -134,7 +141,7 @@ export default function TodayScreen() {
               <Text size={12} color={colors.muted} style={[styles.caps, styles.flex]} tabular>
                 {`IDLE ${duration(restIdle)} · NO FOCUS`}
               </Text>
-              <Chip label="Mark rest day" variant="action" onPress={() => dayMenu.mark('rest')} />
+              <Chip label="Mark rest day" variant="action" onPress={() => dayMark.mark('rest')} />
               <PressableScale
                 onPress={() => setSetting(db, 'restSuggestDismissedDay', day)}
                 accessibilityRole="button"
@@ -215,8 +222,7 @@ export default function TodayScreen() {
         </Animated.View>
       </Screen>
       {answers.sheet}
-      {dayMenu.sheet}
-      {answers.toast ?? dayMenu.toast}
+      {answers.toast ?? dayMark.toast}
     </View>
   );
 }

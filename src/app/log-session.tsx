@@ -56,15 +56,19 @@ export default function LogSessionScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ habitId?: string; fromSession?: string }>();
 
-  const habits = useDbQuery('timed-habits', async (db) =>
-    (await listHabits(db, dayConfig(settings))).filter((h) => h.type === 'timed'),
+  const habits = useDbQuery(
+    'timed-habits',
+    async (db) => (await listHabits(db, dayConfig(settings))).filter((h) => h.type === 'timed'),
+    ['habits'],
   );
   const [picked, setPicked] = useState<number | null>(
     params.habitId ? Number(params.habitId) : null,
   );
   const habit = habits?.find((h) => h.id === picked) ?? habits?.[0];
-  const tags = useDbQuery(`tags:${habit?.id}`, (db) =>
-    habit ? listTags(db, habit.id) : Promise.resolve([]),
+  const tags = useDbQuery(
+    `tags:${habit?.id}`,
+    (db) => (habit ? listTags(db, habit.id) : Promise.resolve([])),
+    ['tags'],
   );
 
   const [part, setPart] = useState<Part>('minutes');
@@ -76,8 +80,10 @@ export default function LogSessionScreen() {
   const { run, busy: saving } = useSingleFlight();
 
   const day = yesterday ? addDays(today, -1) : today;
-  const dayValue = useDbQuery(`day-value:${habit?.id}:${day}`, (db) =>
-    habit ? getDayValue(db, habit.id, day) : Promise.resolve(0),
+  const dayValue = useDbQuery(
+    `day-value:${habit?.id}:${day}`,
+    (db) => (habit ? getDayValue(db, habit.id, day) : Promise.resolve(0)),
+    ['logs'],
   );
   const start = timestampAt(day, time, dayConfig(settings));
   const inFuture = start + minutes * 60_000 > now;

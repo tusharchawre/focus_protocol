@@ -34,6 +34,7 @@ import { ActivitySheet } from '@/components/activity-sheet';
 import { EndSessionSheet } from '@/components/end-session-sheet';
 import { createTag, listTags } from '@/db/repos/tags';
 import { useDbQuery } from '@/db/use-db-query';
+import { useOptimisticHabits } from '@/habits/optimistic';
 import type { Habit } from '@/habits/model';
 import { targetOf } from '@/habits/progress';
 import { useSessionClock } from '@/hooks/use-session-clock';
@@ -81,25 +82,57 @@ export default function SessionScreen() {
   const requestedId = params.habitId ? Number(params.habitId) : null;
 
   // Every timed habit can be a session, even if it isn't scheduled today.
-  const habits = useDbQuery('session-habits', (db) => listHabits(db, dayConfig(settings)));
-  const todayStates = useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings));
-  const session = useDbQuery('open-session', getOpenSession);
+  const habits = useDbQuery('session-habits', (db) => listHabits(db, dayConfig(settings)), [
+    'habits',
+  ]);
+  const todayStates = useOptimisticHabits(
+    useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings), [
+      'habits',
+      'logs',
+      'routines',
+      'answers',
+      'sessions',
+      'settings',
+    ]),
+    today,
+  );
+  const loadedSession = useDbQuery('open-session', getOpenSession, ['sessions']);
+  // Pause and Resume show at once; the saved session takes over when it agrees.
+  const [expected, setExpected] = useState<{
+    id: number;
+    pausedAt: number | null;
+    pausedMs: number;
+  } | null>(null);
+  if (
+    expected &&
+    loadedSession &&
+    (loadedSession.id !== expected.id ||
+      (loadedSession.pausedAt === null) === (expected.pausedAt === null))
+  ) {
+    setExpected(null);
+  }
+  const session =
+    loadedSession && expected?.id === loadedSession.id
+      ? { ...loadedSession, pausedAt: expected.pausedAt, pausedMs: expected.pausedMs }
+      : loadedSession;
   const activities = (habits ?? []).filter((h) => h.type === 'timed');
   const activity = activities.find((h) => h.id === session?.habitId);
-  const tags = useDbQuery(`tags:${activity?.id}`, (db) =>
-    activity ? listTags(db, activity.id) : Promise.resolve([]),
+  const tags = useDbQuery(
+    `tags:${activity?.id}`,
+    (db) => (activity ? listTags(db, activity.id) : Promise.resolve([])),
+    ['tags'],
   );
 
   // Start a session once we know there isn't one running.
   const starting = useRef(false);
   useEffect(() => {
-    if (session !== null || habits === undefined || starting.current) return;
+    if (loadedSession !== null || habits === undefined || starting.current) return;
     const timed = habits.filter((h) => h.type === 'timed');
     const habitId = timed.find((h) => h.id === requestedId)?.id ?? timed[0]?.id;
     if (habitId === undefined) return;
     starting.current = true;
     startSession(db, habitId);
-  }, [db, session, habits, requestedId]);
+  }, [db, loadedSession, habits, requestedId]);
 
   // End + rate: the sheet closes first, then the save/discard runs (see onClosed), so the
   // session ending can't unmount the sheet while it's still on screen.
@@ -243,7 +276,15 @@ export default function SessionScreen() {
           size="lg"
           style={styles.flex}
           onPress={() => {
-            (paused ? resumeSession : pauseSession)(db, session.id);
+            const now = Date.now();
+            if (paused) {
+              const pausedMs = session.pausedMs + (now - (session.pausedAt ?? now));
+              setExpected({ id: session.id, pausedAt: null, pausedMs });
+              resumeSession(db, session.id, now);
+            } else {
+              setExpected({ id: session.id, pausedAt: now, pausedMs: session.pausedMs });
+              pauseSession(db, session.id, now);
+            }
           }}
         />
         <Button
@@ -362,7 +403,7 @@ function BackLink() {
 /** "What kind of music session?": the activity's tags, Add tag, and the one-line goal. */
 function TagCard({ session, activity }: { session: Session; activity: Habit }) {
   const db = useSQLiteContext();
-  const tags = useDbQuery(`tags:${activity.id}`, (db) => listTags(db, activity.id));
+  const tags = useDbQuery(`tags:${activity.id}`, (db) => listTags(db, activity.id), ['tags']);
   const [adding, setAdding] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [goal, setGoal] = useState(session.goal ?? '');

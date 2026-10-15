@@ -42,10 +42,12 @@ export default function ManageHabitsScreen() {
   const { archived: archivedParam } = useLocalSearchParams<{
     archived?: string;
   }>();
-  const habits = useDbQuery('manage-habits', (db) =>
-    listHabits(db, dayConfig(settings), { includeArchived: true }),
+  const habits = useDbQuery(
+    'manage-habits',
+    (db) => listHabits(db, dayConfig(settings), { includeArchived: true }),
+    ['habits', 'routines'],
   );
-  const routines = useDbQuery('routines', listRoutines);
+  const routines = useDbQuery('routines', listRoutines, ['routines']);
   const [toastFor, setToastFor] = useState<number | null>(null);
 
   // Arrived from Edit habit → Archive: offer Undo.
