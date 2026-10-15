@@ -7,6 +7,7 @@ import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { duration } from '@/components/day-report/format';
 import { dayTypeLabel, useDayType, useMarkDay } from '@/components/day-type';
 import { RetroFocusCard } from '@/components/retro-focus-card';
+import { useNotJunkUndo } from '@/components/not-junk-undo';
 import { useWindowAnswers } from '@/components/unconfirmed';
 import { UpNextCard } from '@/components/up-next-card';
 import { setSetting } from '@/db/repos/settings';
@@ -63,6 +64,7 @@ export default function TodayScreen() {
   const typeLabel = dayTypeLabel(dayType);
   const dayMark = useMarkDay(day, dayType);
   const answers = useWindowAnswers();
+  const notJunkToast = useNotJunkUndo();
   const restIdle = report.status === 'ready' && dayType === 'normal' ? report.restIdle : null;
   // "Day 14": days since the first habit was added, counting today.
   const firstDay = (habits ?? []).reduce<Day | null>(
@@ -222,7 +224,7 @@ export default function TodayScreen() {
         </Animated.View>
       </Screen>
       {answers.sheet}
-      {answers.toast ?? dayMark.toast}
+      {answers.toast ?? dayMark.toast ?? notJunkToast}
     </View>
   );
 }

@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { duration } from '@/components/day-report/format';
+import { offerNotJunkUndo } from '@/components/not-junk-undo';
 import { getHabitsForDay } from '@/db/repos/day';
 import { type CheckAction, markNotJunk, recordPhoneOnCheck } from '@/db/repos/junk';
 import { listRoutines } from '@/db/repos/routines';
@@ -80,7 +81,10 @@ export default function PhoneOnCheckScreen() {
       focusBeforeMin: focusBefore,
       quotasDone,
     });
-    if (action === 'not_junk') await markNotJunk(db, { day, app, sessionStart: at });
+    if (action === 'not_junk') {
+      const id = await markNotJunk(db, { day, app, sessionStart: at });
+      offerNotJunkUndo(id, `${appLabel} ${formatClock(at, settings.timeZone)}`);
+    }
     if (action === 'session') {
       goBack();
       push('/session');
