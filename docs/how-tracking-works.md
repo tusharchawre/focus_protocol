@@ -143,12 +143,39 @@ First, real use is separated from noise:
 
 **Day type** (`day_mark`, append-only, set by swiping the verdict card at the top of the Activity sheet: Judged · Sick · Leave · Rest; swiping back undoes it): sick, leave or rest days have no verdict and no debt (Chill Credit floors at 0). Streaks skip them without using the freeze, quotas show paused, and they're left out of averages, Impact and the heatmap peak. There are no Unconfirmed rows. After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark rest day" once.
 
+## 6b. Junk, the nudge and the phone-on check (5A)
+
+Only Junk is judged; the phone being on means nothing.
+
+- **Browsers** (`app_rule.is_browser`, Brave by default) are Junk only after `junkGraceMin` (3) continuous minutes. Then the whole session counts, from its start. Shorter ones are Other apps. A session is one app's uses under a minute apart, even with a quick detour in between.
+- **Not Junk** (`junk_override`, append-only, undo = reversal) marks one session Neutral. First Junk moves to the next qualifying open.
+- One classifier, `junkTest(input)` in `derive.ts`, decides Junk for every number.
+
+```
+ phone (Kotlin, no JS needed)                       app (JS)
+ FirstJunkService ── every 10s, screen on only ──▶  WatcherBridge / background sync push:
+   app in front (ForegroundTracker)                   rules: Junk apps, browsers, grace,
+   SlipRule.decide ◀── same rule, same cases ──▶      Free block, wake target, thresholds
+     wait │ earned (silent) │ slip ─▶ nudge          today: wake, focus, day type, decided
+   idles after deciding, until the next day          Not Junk taps ─▶ junk_override
+```
+
+- **Nudge:** once a day, only on a Slip. Never on Tail, in the Free block, during a call, or on a sick, leave or rest day. A browser nudges at the grace mark.
+  - Text: "FIRST JUNK · Instagram · 13:40 · 20m focus", with Open and Not Junk.
+  - If JS hasn't run since the day began, the watcher assumes the wake target and judges nothing before it.
+- **Parity:** `src/tracking/slip-rule.ts` and `SlipRule.kt` are checked against the same `modules/usage-tracker/slip-cases.json`.
+- **Phone-on check** (`phone_on_check`, append-only) records:
+  - the reason (or null, if skipped);
+  - what was done: session, not_junk or continue;
+  - focus before, and quotas done.
+- **Protocol:** "No Junk until work is done" (auto_check `no_junk_until_work`) is kept on Earned or Clean, missed on a Slip, and skipped on marked days.
+
 ## 7. Auto-checked habits
 
 | Habit | Kept | Missed | Decided |
 |---|---|---|---|
 | **Phone off by bedtime** (04:00) | The night (as found in §3) began by bedtime | The night began later, or the phone was really used (not glanced at) after bedtime | From bedtime on |
-| **Phone off until work is done** | First Junk was Earned, or no Junk all day | First Junk was a Slip | As soon as it's known; a clean day at 04:00 |
+| **No Junk until work is done** | First Junk was Earned, or no Junk all day | First Junk was a Slip | As soon as it's known; a clean day at 04:00 |
 
 Auto-marks only go on untouched days, on or after the habit's creation day. A manual mark always wins.
 
@@ -173,6 +200,10 @@ All of these are in `settings` (shown on the Settings screen).
 | `priceLabsBlock` · `vessifyCap` | 12:00–18:00 · 19:00–22:00 | Work blocks: idle time inside them is Unconfirmed |
 | `unconfirmedMinMin` | 30 | Shortest Unconfirmed window |
 | `suggestRestAfter` · `suggestRestIdleMin` | 15:00 · 240 | When "Mark rest day" is suggested |
+| `junkGraceMin` | 3 | Browser minutes before a session is Junk |
+| `firstJunkPollSec` | 10 | Watcher look interval, screen on only |
+| `phoneOnCheckEnabled` | true | Nudge and phone-on check |
+| `phoneOnReplacements` | groggy→wake routine, habit→walk, bored→session, real→Not Junk | What the check offers |
 
 ## 9. Worked cases
 
@@ -226,6 +257,8 @@ Dev builds warn in the console when a query takes over 150ms or a derivation ove
 **Code map**
 - `src/tracking/derive.ts`: night, wake, First Junk, credit, auto-checks.
 - `src/tracking/focus.ts`: Unconfirmed windows, answers, confirmed focus, day type.
+- `src/tracking/slip-rule.ts`, `watcher*.ts`: the Slip rule shared with the native watcher, and the bridge.
+- `modules/usage-tracker/android/…`: FirstJunkService, SlipRule.kt, the nudge.
 - `src/tracking/report.ts`: day stats, hour bars, Impact, heatmap, apps.
 - `src/tracking/use-day-report.ts`: wiring and caches.
 - `src/tracking/load.ts`: which events each day reads.
