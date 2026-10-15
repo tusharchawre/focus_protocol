@@ -1,6 +1,15 @@
 # Focus Protocol
 
-Personal, local-first habit + focus tracker for one user. Full product spec: `docs/product-spec.md` (source of truth).
+Personal, local-first habit + focus tracker for one user. Full product spec: the Claude Doc below (source of truth). `docs/product-spec.md` is an older local copy; don't rely on it.
+
+## Spec
+Spec: Claude Doc 16654812-433f-48cc-bc9b-a724e7060f05. Read the relevant section before
+starting a phase. When you change behaviour (data model, settings, architecture, tracking
+rules), update that section in the doc: re-read it right before editing, edit only that
+section, never rewrite the whole doc. Plan, design and roadmap sections are owned by the
+design chat — don't edit those, flag conflicts instead.
+
+How tracking works in code (wake, Tail, First Junk, caches): `docs/how-tracking-works.md`.
 
 ## Current scope: v1 only
 Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v3 features (calendar, journal, LLM, Mac sync) unless asked.
@@ -35,7 +44,7 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 ## Design tokens (match exactly)
 - Background `#000000` · Card `#161616` + 1px border `#262626`, radius 24 · Chip `#1F1F1F` + border `#333`
 - Text `#F5F5F5` · Muted `#8E8E93` · Good `#3DD26B` · Off-task/missed `#FF9F43` · Action `#5B9BF5`
-- Fonts: Instrument Serif (headings, big numbers, timers), Instrument Sans (everything else) via expo-font
+- Fonts: Instrument Serif (headings, big numbers, timers), Instrument Sans (everything else) via expo-font, loaded from `assets/fonts` (overlaps merged by `scripts/fix-fonts.py`; the Google Fonts originals fill in d/e/4 at small sizes on Android)
 - Touch targets ≥ 44px; small labels uppercase with 1.2 letter-spacing; no emoji
 
 ## Working style

@@ -239,6 +239,7 @@ The score rewards showing up under the system; XP and streaks show competence an
 
 - **Utility use is never a slip:** calls, messages, and Wi-Fi hotspot during a power cut. Android exposes call state and hotspot (tethering) state, so these are marked utility automatically.
 - **The slip is the first entertainment use** (Brave, Instagram, YouTube, games) before the work quotas are done. That time drives the First chill widget and the phone-on check.
+- **The day starts at waking, not 4 AM.** Waking is the end of the longest idle stretch (3h+, glances under 2 min ignored, phone off counts as idle) that overlaps 00:00–08:00. Junk between 4 AM and waking is last night's **Tail**: counted in Junk totals and Chill credit, never the first Junk, never a Slip. With no such stretch the day is **Sleepless**: the first Junk after 4 AM counts and the wake target (11:00) stands in for waking. With no focus logged, the first Junk is Earned from +2h after waking. All thresholds are settings.
 - **Expecting a call:** one tap on "Waiting for a call/delivery" puts the phone in utility mode for 2 hours; entertainment apps still count if opened.
 - The phone-on check fires on the first entertainment open, not on boot, so hotspot and calls never trigger it.
 
