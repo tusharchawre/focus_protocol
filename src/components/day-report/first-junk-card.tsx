@@ -5,7 +5,7 @@ import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
 import { useTracking } from '@/tracking/provider';
 import { type DayReport, useAppNames } from '@/tracking/use-day-report';
-import { clockParts, formatTimeOfDay } from '@/time';
+import { formatClock, formatTimeOfDay } from '@/time';
 import { Button, Card, colors, PressableScale, Text } from '@/ui';
 
 import { LogFocusSheet, useLogFocusBefore } from '../log-focus-sheet';
@@ -79,10 +79,7 @@ function FullCard({ report }: { report: Ready }) {
           {junk ? (
             <View style={styles.time}>
               <Text serif size={44} tabular style={styles.big}>
-                {clockParts(junk.at, timeZone).time}
-                <Text serif size={18} color={colors.muted}>
-                  {` ${clockParts(junk.at, timeZone).period}`}
-                </Text>
+                {formatClock(junk.at, timeZone)}
               </Text>
               <Text size={14}>{appName(names, junk.app)}</Text>
             </View>
@@ -162,7 +159,7 @@ function FullCard({ report }: { report: Ready }) {
   );
 }
 
-/** "On days it came after 1 PM, Junk totalled 2h 19m; before 1 PM, 4h 08m." */
+/** "On days it came after 13:00, Junk totalled 2h 19m; before 13:00, 4h 08m." */
 export function earlyCostSentence(
   { before, after }: { before: number; after: number },
   cutoff: string,
@@ -197,7 +194,7 @@ function NoFocusCard({ report }: { report: Ready }) {
   const { timeZone } = useSettings();
   const junk = report.stats.firstJunk!;
   const names = useAppNames([junk.app]);
-  const { time, period } = clockParts(junk.at, timeZone);
+  const time = formatClock(junk.at, timeZone);
   const { maxMinutes, log } = useLogFocusBefore(report.today.day, junk.at);
   const [sheet, setSheet] = useState({ open: false, key: 0 });
   const pending = useRef<number | null>(null);
@@ -211,9 +208,6 @@ function NoFocusCard({ report }: { report: Ready }) {
           <View style={styles.time}>
             <Text serif size={44} tabular style={styles.big}>
               {time}
-              <Text serif size={18} color={colors.muted}>
-                {` ${period}`}
-              </Text>
             </Text>
             <Text size={14}>{appName(names, junk.app)}</Text>
           </View>
@@ -231,7 +225,7 @@ function NoFocusCard({ report }: { report: Ready }) {
       <LogFocusSheet
         key={sheet.key}
         visible={sheet.open}
-        title={`Focus before ${time} ${period}`}
+        title={`Focus before ${time}`}
         maxMinutes={maxMinutes}
         onClose={() => setSheet((s) => ({ ...s, open: false }))}
         onSubmit={(minutes) => {

@@ -23,7 +23,7 @@ type LastMark = {
   name: string;
   outcome: AvoidOutcome | null;
   previous: AvoidOutcome | null;
-  /** The day it was marked on; Undo goes there even if 4 AM has passed since. */
+  /** The day it was marked on; Undo goes there even if 04:00 has passed since. */
   day: Day;
 };
 
@@ -131,7 +131,7 @@ export default function ProtocolsScreen() {
   );
 }
 
-/** "tonight" (evening or after midnight) or "at 1 PM", while the check time is still ahead. */
+/** "tonight" (evening or after midnight) or "at 13:00", while the check time is still ahead. */
 function pendingLabel(habit: HabitDayState, now: number, settings: Settings) {
   if (!habit.checkAt || !isLaterToday(habit.checkAt, now, dayConfig(settings))) return null;
   const minute = parseTimeOfDay(habit.checkAt);

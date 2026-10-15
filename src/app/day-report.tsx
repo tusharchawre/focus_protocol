@@ -9,7 +9,8 @@ import {
   appName,
   duration,
   focusAmount,
-  shortClock,
+  hourClock,
+  dayMinuteClock,
   shortDay,
 } from '@/components/day-report/format';
 import { BAR_COLORS, HourChart } from '@/components/day-report/hour-chart';
@@ -27,7 +28,6 @@ import {
 } from '@/tracking/report';
 import { type DayReport, useAppNames, useDayReport } from '@/tracking/use-day-report';
 import {
-  clockParts,
   formatClock,
   formatDayLabel,
   formatTimeOfDay,
@@ -395,7 +395,7 @@ function Report({ report }: { report: Ready }) {
               {label}
             </Text>
             <Text size={13} tabular style={styles.colFirst}>
-              {s.firstJunk ? shortClock(s.firstJunk.at, timeZone) : s.hasData ? 'none' : '–'}
+              {s.firstJunk ? formatClock(s.firstJunk.at, timeZone) : s.hasData ? 'none' : '–'}
             </Text>
             <Text
               size={13}
@@ -423,7 +423,7 @@ function Report({ report }: { report: Ready }) {
             </Text>
             <Text size={13} color={colors.muted} tabular style={styles.colFirst}>
               {avg.firstJunkMinute !== null
-                ? dayMinuteShort(avg.firstJunkMinute, dayBoundaryHour)
+                ? dayMinuteClock(avg.firstJunkMinute, dayBoundaryHour)
                 : '–'}
             </Text>
             <Text size={13} color={colors.muted} tabular style={styles.colSmall}>
@@ -617,25 +617,9 @@ function sessionLength(msValue: number) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
-/** '3:00 → 4:40 PM'. */
+/** '15:00 → 16:40'. */
 function shortRange(start: number, end: number, timeZone: string) {
-  const a = clockParts(start, timeZone);
-  const b = clockParts(end, timeZone);
-  return a.period === b.period
-    ? `${a.time} → ${b.time} ${b.period}`
-    : `${a.time} ${a.period} → ${b.time} ${b.period}`;
-}
-
-/** Hour index after the day start as a clock: '10 PM'. */
-function hourClock(hourIndex: number, boundaryHour: number) {
-  const h = (boundaryHour + hourIndex) % 24;
-  return `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-function dayMinuteShort(minute: number, boundaryHour: number) {
-  const m = (Math.round(minute) + boundaryHour * 60) % 1440;
-  const h = Math.floor(m / 60);
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'A' : 'P'}`;
+  return `${formatClock(start, timeZone)} → ${formatClock(end, timeZone)}`;
 }
 
 /** Whether the heaviest Junk stretch sits inside the Free block. */

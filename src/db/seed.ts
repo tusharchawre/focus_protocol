@@ -183,7 +183,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
     missedDaysAgo: [0, 6],
   },
   {
-    name: 'No YouTube before 6 PM',
+    name: 'No YouTube before 18:00',
     checkAt: '18:00',
     type: 'avoid',
     category: 'growth',

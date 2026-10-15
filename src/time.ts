@@ -8,7 +8,7 @@ export type Day = string;
 export type WeekStartsOn = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DayConfig = {
-  /** Local hour (0–23) when a new day starts. With 4, 1:30 AM Tuesday still belongs to Monday. */
+  /** Local hour (0–23) when a new day starts. With 4, 01:30 on Tuesday still belongs to Monday. */
   boundaryHour: number;
   /** IANA timezone, e.g. 'Asia/Kolkata'. */
   timeZone: string;
@@ -106,12 +106,10 @@ export function weekStart(day: Day, weekStartsOn: WeekStartsOn): Day {
   return addDays(day, -((jsWeekday - weekStartsOn + 7) % 7));
 }
 
-/** 'HH:MM' (24h) → '4 AM', '7:30 PM', '12 AM'. */
+/** 'HH:MM' or 'H:MM' → '04:00', '19:30': 24-hour, zero-padded. */
 export function formatTimeOfDay(time: string): string {
   const [h, m] = time.split(':').map(Number);
-  const period = h < 12 ? 'AM' : 'PM';
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return m === 0 ? `${hour12} ${period}` : `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 /** Offset of `timeZone` from UTC at instant `ts`, in minutes (IST = +330). */
@@ -159,21 +157,10 @@ export function isLaterToday(time: string, now: number, { boundaryHour, timeZone
   return minutesSinceDayStart(minuteOfDay(now, timeZone), boundaryHour) < target;
 }
 
-/** Clock time of `ts` in `timeZone`, split for display: { time: '1:40', period: 'PM' }. */
-export function clockParts(ts: number, timeZone: string) {
-  const minute = minuteOfDay(ts, timeZone);
-  const h = Math.floor(minute / 60);
-  const m = minute % 60;
-  return {
-    time: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`,
-    period: h < 12 ? 'AM' : 'PM',
-  };
-}
-
-/** '1:40 PM' for `ts` in `timeZone`. */
+/** '13:40' for `ts` in `timeZone` (24-hour). */
 export function formatClock(ts: number, timeZone: string) {
-  const { time, period } = clockParts(ts, timeZone);
-  return `${time} ${period}`;
+  const minute = minuteOfDay(ts, timeZone);
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
 /** Minutes as '45m', '1h 05m', '2h'; whole and half hours from an hour up as '1.5h'. */

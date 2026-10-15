@@ -28,7 +28,7 @@ type ProtocolRowProps = {
   last: boolean;
   onMark: (outcome: AvoidOutcome | null) => void;
   onRepair: () => void;
-  /** Unmarked and its check time is still ahead today: "tonight" or "at 1 PM". */
+  /** Unmarked and its check time is still ahead today: "tonight" or "at 13:00". */
   pendingLabel?: string | null;
 };
 

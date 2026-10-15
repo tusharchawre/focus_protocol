@@ -1,4 +1,4 @@
-import { formatMinutes, minuteOfDay } from '@/time';
+import { formatMinutes } from '@/time';
 
 /** '4h 15m', '2h', '45m'. */
 export const duration = (minutes: number) => formatMinutes(minutes);
@@ -7,24 +7,22 @@ export const duration = (minutes: number) => formatMinutes(minutes);
 export const focusAmount = (minutes: number) =>
   Math.abs(minutes) < 180 ? `${Math.round(minutes)}m` : formatMinutes(minutes);
 
-/** Minutes after the day's start (4 AM = 0) as a clock time: '12:22 PM'. */
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Minutes after the day's start (04:00 = 0) as a 24-hour clock time: '12:22'. */
 export function dayMinuteClock(minute: number, boundaryHour: number) {
   const m = (Math.round(minute) + boundaryHour * 60) % 1440;
-  const h = Math.floor(m / 60);
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
-/** Compact table time: '2:19 P'. */
-export function shortClock(ts: number, timeZone: string) {
-  const m = minuteOfDay(ts, timeZone);
-  const h = Math.floor(m / 60);
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'A' : 'P'}`;
-}
-
-/** Hour axis label for the nth hour after the day's start: '4A', '10A', '4P', '10P'. */
+/** Hour axis label for the nth hour after the day's start: '04', '10', '16', '22'. */
 export function hourLabel(hourIndex: number, boundaryHour: number) {
-  const h = (boundaryHour + hourIndex) % 24;
-  return `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'A' : 'P'}`;
+  return pad((boundaryHour + hourIndex) % 24);
+}
+
+/** The nth hour after the day's start as a clock time: '22:00'. */
+export function hourClock(hourIndex: number, boundaryHour: number) {
+  return `${hourLabel(hourIndex, boundaryHour)}:00`;
 }
 
 /** 'Mon 12' for a day. */

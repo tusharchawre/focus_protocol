@@ -337,7 +337,7 @@ export default function HabitsScreen() {
 
 type Item = { key: string; node: ReactNode };
 
-/** '11:24 AM' for a timestamp in the user's timezone. */
+/** '11:24' for a timestamp in the user's timezone. */
 function clock(ts: number, timeZone: string) {
   const m = minuteOfDay(ts, timeZone);
   return formatTimeOfDay(

@@ -140,7 +140,7 @@ function UiKit() {
       </Section>
 
       <Section title="BigNumber">
-        <BigNumber value="1:40" unit=" PM" size={50} unitSize={20} />
+        <BigNumber value="13:40" size={50} />
         <BigNumber value={25} unit="m" />
         <BigNumber value={3} unit="/4" />
       </Section>

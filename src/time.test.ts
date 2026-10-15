@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   addDays,
-  clockParts,
   dayOf,
   daysBetween,
   formatClock,
@@ -106,10 +105,10 @@ describe('day helpers', () => {
 
 describe('formatTimeOfDay', () => {
   test('formats 24h times for display', () => {
-    expect(formatTimeOfDay('04:00')).toBe('4 AM');
-    expect(formatTimeOfDay('00:00')).toBe('12 AM');
-    expect(formatTimeOfDay('12:00')).toBe('12 PM');
-    expect(formatTimeOfDay('19:30')).toBe('7:30 PM');
+    expect(formatTimeOfDay('04:00')).toBe('04:00');
+    expect(formatTimeOfDay('0:00')).toBe('00:00');
+    expect(formatTimeOfDay('12:00')).toBe('12:00');
+    expect(formatTimeOfDay('19:30')).toBe('19:30');
   });
 });
 
@@ -183,12 +182,9 @@ describe('isLaterToday', () => {
 });
 
 describe('formatting', () => {
-  test('clock parts', () => {
-    expect(clockParts(Date.parse('2026-10-14T13:40:00Z'), 'UTC')).toEqual({
-      time: '1:40',
-      period: 'PM',
-    });
-    expect(formatClock(Date.parse('2026-10-14T00:05:00Z'), 'UTC')).toBe('12:05 AM');
+  test('24-hour clock', () => {
+    expect(formatClock(Date.parse('2026-10-14T13:40:00Z'), 'UTC')).toBe('13:40');
+    expect(formatClock(Date.parse('2026-10-14T00:05:00Z'), 'UTC')).toBe('00:05');
   });
 
   test('minutes', () => {
