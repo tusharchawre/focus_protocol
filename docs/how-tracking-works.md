@@ -141,7 +141,7 @@ First, real use is separated from noise:
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
 
-**Day type** (`day_mark`, append-only, set from ⋮ on Today): sick, leave or rest days have no verdict and no debt (Chill Credit floors at 0). Streaks skip them without using the freeze, quotas show paused, and they're left out of averages, Impact and the heatmap peak. There are no Unconfirmed rows. After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark rest day" once.
+**Day type** (`day_mark`, append-only, set by swiping the verdict card at the top of the Activity sheet: Judged · Sick · Leave · Rest; swiping back undoes it): sick, leave or rest days have no verdict and no debt (Chill Credit floors at 0). Streaks skip them without using the freeze, quotas show paused, and they're left out of averages, Impact and the heatmap peak. There are no Unconfirmed rows. After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark rest day" once.
 
 ## 7. Auto-checked habits
 
@@ -206,7 +206,22 @@ These are all in `src/tracking/derive.test.ts`.
                    fresh numbers roll in when SQLite answers (src/tracking/snapshot.ts)
  sheet         ──▶ verdict, tiles, Timeline render at once; the rest after the sheet is up
                    (skeleton blocks until then, same positions, no layout shift)
+ stable inputs ──▶ a reload hands back the same event arrays (and app tags) when nothing in
+                   them changed, and a finished day's `now` stops at its end, so every cache
+                   keyed on them hits; each earlier day's stats are memoised (deriveDay)
+ answers       ──▶ shown at once from a shared store (stamp → fold → Undo), written in the
+                   background; screens reload once, ~1s after the last answer
+ settings      ──▶ one object until a setting really changes (sync bookkeeping doesn't count),
+                   so every cache keyed on it survives checks, syncs and answers
+ topics        ──▶ every query names what it reads; a write reloads only those. Back in the
+                   app, everything reloads only if another connection wrote (data_version)
+ taps          ──▶ habit checks / counts / protocol marks, Pause / Resume and app tags show
+                   before the write returns (src/habits/optimistic.ts); the reload confirms
+ sync          ──▶ auto-checks load only unmarked days; no re-sync within 60s of the last
+ launch        ──▶ default settings and tags in one statement each; backup after launch
 ```
+
+Dev builds warn in the console when a query takes over 150ms or a derivation over 30ms.
 
 **Code map**
 - `src/tracking/derive.ts`: night, wake, First Junk, credit, auto-checks.
