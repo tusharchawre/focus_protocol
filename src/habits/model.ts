@@ -10,7 +10,7 @@ export type Schedule = { kind: 'days'; days: number } | { kind: 'weekly'; timesP
 export const EVERY_DAY = 0b1111111;
 
 /** Protocols the app can judge from phone tracking. */
-export type AutoCheck = 'bedtime_off' | 'off_until_work';
+export type AutoCheck = 'bedtime_off' | 'no_junk_until_work';
 
 export type Habit = {
   id: number;

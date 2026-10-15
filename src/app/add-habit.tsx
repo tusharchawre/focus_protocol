@@ -61,7 +61,7 @@ const WEEKENDS = 0b1100000;
 const AUTO_CHECKS: [AutoCheck | null, string][] = [
   [null, 'Off'],
   ['bedtime_off', 'Phone off by bedtime'],
-  ['off_until_work', 'Phone off until work is done'],
+  ['no_junk_until_work', 'No Junk until work is done'],
 ];
 
 const FOCUS_OPTIONS: { value: 'yes' | 'no'; label: string }[] = [

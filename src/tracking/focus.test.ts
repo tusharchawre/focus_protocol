@@ -8,7 +8,7 @@ import {
   chillCredit,
   type DayInput,
   firstChill,
-  offUntilWorkVerdict,
+  noJunkUntilWorkVerdict,
   retroPromptAt,
 } from './derive';
 import {
@@ -301,7 +301,7 @@ describe('day type', () => {
   test('a sick day: no Slip, no verdict, no debt, no Unconfirmed rows', () => {
     const { chill, credit, windows } = everything(day({ dayType: 'sick' }));
     expect(chill).toEqual({ status: 'excused', type: 'sick', at: at('19:00'), app: YT });
-    expect(offUntilWorkVerdict(chill, true)).toBeNull();
+    expect(noJunkUntilWorkVerdict(chill, true)).toBeNull();
     expect(credit.spent).toBe(30);
     expect(credit.balance).toBe(0);
     expect(windows.unconfirmed).toEqual([]);

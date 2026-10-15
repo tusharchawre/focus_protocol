@@ -10,7 +10,7 @@ import {
   type DayInput,
   firstChill,
   normalizeEvents,
-  offUntilWorkVerdict,
+  noJunkUntilWorkVerdict,
   rangeInDay,
   retroPromptAt,
   tailUses,
@@ -386,7 +386,7 @@ describe('auto-checks', () => {
 
   test('phone off until work is done follows First chill', () => {
     expect(
-      offUntilWorkVerdict(
+      noJunkUntilWorkVerdict(
         {
           status: 'earned',
           at: 0,
@@ -398,13 +398,13 @@ describe('auto-checks', () => {
       ),
     ).toBe('kept');
     expect(
-      offUntilWorkVerdict(
+      noJunkUntilWorkVerdict(
         { status: 'slip', at: 0, app: YT, rule: { kind: 'time', time: '13:00' }, utilityAt: null },
         false,
       ),
     ).toBe('missed');
-    expect(offUntilWorkVerdict({ status: 'notYet', utilityAt: null }, false)).toBeNull();
-    expect(offUntilWorkVerdict({ status: 'notYet', utilityAt: null }, true)).toBe('kept');
+    expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, false)).toBeNull();
+    expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, true)).toBe('kept');
   });
 });
 

@@ -164,10 +164,10 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
   },
   // Protocols. The first two are checked from tracking; today is left for the auto-check.
   {
-    name: 'Phone stays off until work is done',
+    name: 'No Junk until work is done',
     type: 'avoid',
     category: 'growth',
-    autoCheck: 'off_until_work',
+    autoCheck: 'no_junk_until_work',
     schedule: daily,
     doneDaysAgo: range(1, 14, [2, 9]),
     missedDaysAgo: [2, 9],

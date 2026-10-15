@@ -507,10 +507,11 @@ export function bedtimeVerdict(
 }
 
 /**
- * "Phone off until work is done": the First chill verdict; a day with no chill at all is kept.
+ * "No Junk until work is done": the First Junk verdict. Earned, or a day that stays Clean, is
+ * kept; a Slip is missed. Only Junk is judged: the phone being on means nothing.
  * A sick, leave or rest day gets no verdict.
  */
-export function offUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
+export function noJunkUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
   if (chill.status === 'earned') return 'kept';
   if (chill.status === 'slip') return 'missed';
   if (chill.status === 'notYet' && dayOver) return 'kept';

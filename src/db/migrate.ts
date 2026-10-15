@@ -24,12 +24,24 @@ export async function migrate(db: SQLiteDatabase) {
   const current = row?.user_version ?? 0;
 
   for (let version = current + 1; version <= migrations.length; version++) {
-    await db.withExclusiveTransactionAsync(async (tx) => {
-      const migration = migrations[version - 1];
-      if (typeof migration === 'string') await tx.execAsync(migration);
-      else await migration(tx);
-      await tx.execAsync(`PRAGMA user_version = ${version}`);
-    });
+    const migration = migrations[version - 1];
+    // Rebuilding a table others point at: foreign keys off around the transaction (they can't
+    // be switched inside one), then checked before they go back on.
+    const keysOff = typeof migration !== 'string' && migration.foreignKeysOff === true;
+    if (keysOff) await db.execAsync('PRAGMA foreign_keys = OFF;');
+    try {
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        if (typeof migration === 'string') await tx.execAsync(migration);
+        else await migration(tx);
+        if (keysOff) {
+          const broken = await tx.getAllAsync('PRAGMA foreign_key_check');
+          if (broken.length > 0) throw new Error(`v${version} left ${broken.length} broken keys`);
+        }
+        await tx.execAsync(`PRAGMA user_version = ${version}`);
+      });
+    } finally {
+      if (keysOff) await db.execAsync('PRAGMA foreign_keys = ON;');
+    }
   }
   await ensureDefaultSettings(db);
   await ensureDefaultAppRules(db);

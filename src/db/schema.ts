@@ -5,8 +5,31 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 export type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
 
-/** Plain SQL, or a step that needs to look before it changes something. */
-export type Migration = string | ((db: MigrationDb) => Promise<void>);
+/**
+ * Plain SQL, or a step that needs to look before it changes something. A step marked
+ * `foreignKeysOff` rebuilds a table other tables point at: the runner turns foreign keys off
+ * around its transaction (SQLite's documented way to change a constraint) and checks them after.
+ */
+export type MigrationStep = ((db: MigrationDb) => Promise<void>) & { foreignKeysOff?: boolean };
+export type Migration = string | MigrationStep;
+
+/** A step that rebuilds a table other tables reference (see MigrationStep). */
+const rebuilding = (step: (db: MigrationDb) => Promise<void>): MigrationStep =>
+  Object.assign(step, { foreignKeysOff: true });
+
+/** Packages flagged as browsers when v13 runs (kept in step with KNOWN_BROWSERS). */
+const V13_BROWSERS = [
+  'com.brave.browser',
+  'com.android.chrome',
+  'org.mozilla.firefox',
+  'com.microsoft.emmx',
+  'com.opera.browser',
+  'com.opera.mini.native',
+  'com.sec.android.app.sbrowser',
+  'com.duckduckgo.mobile.android',
+  'com.vivaldi.browser',
+  'com.kiwibrowser.browser',
+];
 
 export const migrations: Migration[] = [
   // v1: phone core tables.
@@ -296,6 +319,92 @@ export const migrations: Migration[] = [
     ('suggestRestIdleMin', '240'),
     ('restSuggestDismissedDay', 'null');
   `,
+
+  // v13 (phase 5A): Junk is the only thing judged.
+  // - "Phone off until work is done" becomes "No Junk until work is done": same habit, same
+  //   history, auto_check renamed. SQLite can't change a CHECK, so habit is rebuilt (same rows,
+  //   same ids) with foreign keys off around it.
+  // - app_rule.is_browser: a browser is Junk only after junkGraceMin continuous minutes.
+  // - junk_override: "Not Junk" for one session (append-only, undo = reversal).
+  // - phone_on_check: the check after a Slip (reason, what was done), append-only.
+  rebuilding(async (db) => {
+    await db.execAsync(`
+      CREATE TABLE habit_v13 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('check', 'timed', 'count', 'avoid')),
+        category TEXT NOT NULL CHECK (category IN ('growth', 'maintenance')),
+        pillar TEXT,
+        routine_id INTEGER REFERENCES routine(id),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        schedule_kind TEXT NOT NULL CHECK (schedule_kind IN ('days', 'weekly')),
+        schedule_days INTEGER NOT NULL DEFAULT 127,
+        times_per_week INTEGER,
+        quota INTEGER,
+        when_then TEXT,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        unit TEXT,
+        check_at TEXT,
+        auto_check TEXT CHECK (auto_check IN ('bedtime_off', 'no_junk_until_work')),
+        is_focus INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO habit_v13 (id, name, type, category, pillar, routine_id, sort_order,
+          schedule_kind, schedule_days, times_per_week, quota, when_then, archived, created_at,
+          unit, check_at, auto_check, is_focus)
+        SELECT id,
+          CASE WHEN auto_check = 'off_until_work' THEN 'No Junk until work is done' ELSE name END,
+          type, category, pillar, routine_id, sort_order, schedule_kind, schedule_days,
+          times_per_week, quota, when_then, archived, created_at, unit, check_at,
+          CASE WHEN auto_check = 'off_until_work' THEN 'no_junk_until_work' ELSE auto_check END,
+          is_focus
+        FROM habit;
+      DROP TABLE habit;
+      ALTER TABLE habit_v13 RENAME TO habit;
+
+      ALTER TABLE app_rule ADD COLUMN is_browser INTEGER NOT NULL DEFAULT 0;
+      UPDATE app_rule SET is_browser = 1
+        WHERE app_or_domain IN (${V13_BROWSERS.map((b) => `'${b}'`).join(', ')});
+
+      CREATE TABLE junk_override (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        session_start INTEGER NOT NULL,
+        app TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        reverses_id INTEGER UNIQUE REFERENCES junk_override(id)
+      );
+      CREATE INDEX junk_override_day ON junk_override (day);
+
+      CREATE TABLE phone_on_check (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        app TEXT NOT NULL,
+        reason TEXT CHECK (reason IN ('groggy', 'habit', 'bored', 'real')),
+        action TEXT NOT NULL CHECK (action IN ('session', 'not_junk', 'continue')),
+        focus_before_min INTEGER NOT NULL,
+        quotas_done INTEGER NOT NULL
+      );
+      CREATE INDEX phone_on_check_day ON phone_on_check (day);
+
+      CREATE TRIGGER junk_override_no_update BEFORE UPDATE ON junk_override
+        BEGIN SELECT RAISE(ABORT, 'junk_override is append-only'); END;
+      CREATE TRIGGER junk_override_no_delete BEFORE DELETE ON junk_override
+        BEGIN SELECT RAISE(ABORT, 'junk_override is append-only'); END;
+      CREATE TRIGGER phone_on_check_no_update BEFORE UPDATE ON phone_on_check
+        BEGIN SELECT RAISE(ABORT, 'phone_on_check is append-only'); END;
+      CREATE TRIGGER phone_on_check_no_delete BEFORE DELETE ON phone_on_check
+        BEGIN SELECT RAISE(ABORT, 'phone_on_check is append-only'); END;
+
+      INSERT OR IGNORE INTO settings (key, value) VALUES
+        ('firstJunkPollSec', '10'),
+        ('junkGraceMin', '3'),
+        ('phoneOnCheckEnabled', 'true'),
+        ('phoneOnReplacements',
+          '{"groggy":"wake_routine","habit":"walk","bored":"session","real":"not_junk"}');
+    `);
+  }),
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {
