@@ -9,9 +9,42 @@ import type { Day } from '@/time';
 import { type DayInput, dayWindow, lookbackStart } from './derive';
 import { confirmedFocus, dayTypeOf, decisionsInForce } from './focus';
 import { isMockSource } from './mock';
-import type { TrackingSource } from './types';
+import type { AppClass, TrackingEvent, TrackingSource } from './types';
 
 const HOUR = 60 * 60_000;
+
+// Reloads hand back the very same arrays when nothing in them changed, so everything derived
+// from them (sorted events, app uses, a day's stats) is found in the caches keyed on them
+// instead of worked out again. Events are append-only and unique, so a day's slice with the
+// same count and the same first and last timestamps is the same slice.
+const MAX_STABLE = 64;
+const stableEvents = new Map<string, TrackingEvent[]>();
+let stableRules: Map<string, AppClass> | null = null;
+
+function sameEvents(key: string, events: TrackingEvent[]) {
+  const last = stableEvents.get(key);
+  if (
+    last &&
+    last.length === events.length &&
+    last[0]?.ts === events[0]?.ts &&
+    last.at(-1)?.ts === events.at(-1)?.ts
+  ) {
+    return last;
+  }
+  stableEvents.delete(key);
+  stableEvents.set(key, events);
+  if (stableEvents.size > MAX_STABLE) stableEvents.delete(stableEvents.keys().next().value!);
+  return events;
+}
+
+function sameRules(rules: Map<string, AppClass>) {
+  const last = stableRules;
+  if (last && last.size === rules.size && [...rules].every(([app, c]) => last.get(app) === c)) {
+    return last;
+  }
+  stableRules = rules;
+  return rules;
+}
 
 /**
  * Everything the derived queries need for each day, with one query for all their events and
@@ -43,6 +76,7 @@ export async function loadTrackingDays(
     loadDayMarks(db, sorted[0], sorted[sorted.length - 1]),
   ]);
   const inForce = decisionsInForce(answers);
+  const tags = sameRules(rules);
   return days.map((day, i) => {
     const w = windows[i];
     const demo = isMockSource(source) ? source.focusFor(day, now) : [];
@@ -51,12 +85,17 @@ export async function loadTrackingDays(
     return {
       day,
       config,
-      events: events.filter((e) => e.ts >= starts[i] && e.ts < w.end + 14 * HOUR),
-      rules,
+      events: sameEvents(
+        `${source.device}|${day}`,
+        events.filter((e) => e.ts >= starts[i] && e.ts < w.end + 14 * HOUR),
+      ),
+      rules: tags,
       focus: [...sessions, ...confirmedFocus(confirmations, sessions)].sort(
         (a, b) => a.start - b.start,
       ),
-      now,
+      // A finished day's events end 14h after it, so its `now` stops there: the same input
+      // on every reload (and the same cache hits), whatever the clock says.
+      now: Math.min(now, w.end + 14 * HOUR),
       confirmations,
       dayType: dayTypeOf(marks, day),
     };

@@ -1,6 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
@@ -8,11 +14,16 @@ import { dayWindow } from '@/tracking/derive';
 import { useTracking } from '@/tracking/provider';
 import { type DayReport, useAppNames } from '@/tracking/use-day-report';
 import { formatClock } from '@/time';
-import { Button, Card, colors, motion, PressableScale, Rolling, Text } from '@/ui';
+import { Button, Card, colors, PressableScale, Rolling, Text } from '@/ui';
 
 import { dayTypeLabel } from '../day-type';
 import { LogFocusSheet, useLogFocusBefore } from '../log-focus-sheet';
-import { UnconfirmedRows, type useWindowAnswers, windowAt } from '../unconfirmed';
+import {
+  UnconfirmedRows,
+  useVisibleWindows,
+  type useWindowAnswers,
+  windowAt,
+} from '../unconfirmed';
 import { Delta } from './delta';
 import {
   afterWake,
@@ -29,8 +40,12 @@ type Answers = ReturnType<typeof useWindowAnswers>;
 /** Unconfirmed rows shown on the card; the rest are in the Activity sheet. */
 const MAX_ROWS = 2;
 
-/** After an answer the Timeline cross-fades to its new bars. */
-const BARS_IN = FadeIn.duration(motion.durations.base).reduceMotion(ReduceMotion.System);
+/** The card's gap between its parts. */
+const CARD_GAP = 12;
+
+// After an answer the Timeline dips and rises into its new bars (in place: nothing remounts).
+const DIP = { duration: 90, reduceMotion: ReduceMotion.System };
+const RISE = { duration: 260, reduceMotion: ReduceMotion.System };
 
 /**
  * Today's top card (design/day-report/16, 17): when the first Junk came, the hours of the day
@@ -68,13 +83,15 @@ export function FirstJunkCard({ report, answers }: { report: DayReport; answers:
       </Card>
     );
   }
-  // No focus yet: offer to log it, unless there are windows to answer (that's the same question,
-  // asked about the actual idle time) or the day isn't judged.
+  // No focus yet: offer to log it, unless the day has work-block windows (the same question,
+  // asked about the actual idle time; answered ones too, so answering doesn't swap the card)
+  // or the day isn't judged.
   if (
     report.stats.firstJunk &&
     report.stats.focus === 0 &&
     report.stats.dayType === 'normal' &&
-    report.windows.unconfirmed.length === 0
+    report.windows.unconfirmed.length === 0 &&
+    report.windows.answered.length === 0
   ) {
     return <NoFocusCard report={report} />;
   }
@@ -99,8 +116,21 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
   const hasAvg = avg.days > 0 && !typeLabel;
   const junk = stats.firstJunk;
   const names = useAppNames(junk ? [junk.app] : []);
-  const items = windows.unconfirmed.map((window) => ({ day: today.day, window }));
+  const items = useVisibleWindows(
+    windows.unconfirmed.map((window) => ({ day: today.day, window })),
+    (item) => item.day === today.day,
+  );
   const dayStart = dayWindow(today.day, today.config).start;
+
+  const barsKey = `${windows.answered.length}:${windows.unconfirmed.length}`;
+  const bars = useSharedValue(1);
+  const lastBarsKey = useRef(barsKey);
+  useEffect(() => {
+    if (lastBarsKey.current === barsKey) return;
+    lastBarsKey.current = barsKey;
+    bars.set(withSequence(withTiming(0.45, DIP), withTiming(1, RISE)));
+  }, [barsKey, bars]);
+  const barsStyle = useAnimatedStyle(() => ({ opacity: bars.get() }));
 
   return (
     <Card style={styles.card}>
@@ -154,9 +184,7 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
         </View>
       </View>
 
-      <Animated.View
-        key={`${windows.answered.length}:${windows.unconfirmed.length}`}
-        entering={BARS_IN}>
+      <Animated.View style={barsStyle}>
         <HourChart
           bars={report.bars}
           boundaryHour={dayBoundaryHour}
@@ -180,14 +208,13 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
         />
       </Animated.View>
 
-      {items.length > 0 ? (
-        <UnconfirmedRows
-          items={items}
-          answers={answers}
-          max={MAX_ROWS}
-          onMore={() => push('/day-report')}
-        />
-      ) : null}
+      <UnconfirmedRows
+        items={items}
+        answers={answers}
+        max={MAX_ROWS}
+        onMore={() => push('/day-report')}
+        gap={CARD_GAP}
+      />
 
       {junk ? (
         <View style={styles.stats}>
@@ -337,7 +364,7 @@ const styles = StyleSheet.create({
   card: {
     paddingVertical: 16,
     paddingHorizontal: 18,
-    gap: 12,
+    gap: CARD_GAP,
   },
   compact: {
     gap: 10,

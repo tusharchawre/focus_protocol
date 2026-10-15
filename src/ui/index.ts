@@ -8,6 +8,7 @@ export { Checkbox } from './checkbox';
 export { Chip, type ChipSize, type ChipVariant } from './chip';
 export { ChoiceCard } from './choice-card';
 export { CircleToggle } from './circle-toggle';
+export { COLLAPSE_MS, Collapse } from './collapse';
 export { haptic } from './haptics';
 export { IconButton } from './icon-button';
 export {

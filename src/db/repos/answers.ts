@@ -41,7 +41,10 @@ export async function loadConfirmations(db: SQLiteDatabase, from: Day, to: Day) 
   return rows.map(toConfirmation);
 }
 
-/** Answers a window: the whole of it was focus, `minutes` of it (from its start), or not. */
+/**
+ * Answers a window: the whole of it was focus, `minutes` of it (from its start), or not.
+ * `notify: false` leaves telling the screens to the caller (to batch quick answers).
+ */
 export async function confirmWindow(
   db: SQLiteDatabase,
   {
@@ -50,7 +53,15 @@ export async function confirmWindow(
     decision,
     minutes = null,
     now = Date.now(),
-  }: { day: Day; window: Interval; decision: Decision; minutes?: number | null; now?: number },
+    notify = true,
+  }: {
+    day: Day;
+    window: Interval;
+    decision: Decision;
+    minutes?: number | null;
+    now?: number;
+    notify?: boolean;
+  },
 ) {
   const result = await db.runAsync(
     `INSERT INTO focus_confirmation (day, window_start, window_end, decision, minutes, created_at)
@@ -62,12 +73,16 @@ export async function confirmWindow(
     decision === 'partial' ? minutes : null,
     now,
   );
-  notifyDbChanged('answers');
+  if (notify) notifyDbChanged('answers');
   return result.lastInsertRowId;
 }
 
 /** Undoes an answer by appending its reversal; the window is Unconfirmed again. */
-export async function undoConfirmation(db: SQLiteDatabase, id: number, now = Date.now()) {
+export async function undoConfirmation(
+  db: SQLiteDatabase,
+  id: number,
+  { now = Date.now(), notify = true }: { now?: number; notify?: boolean } = {},
+) {
   await db.runAsync(
     `INSERT OR IGNORE INTO focus_confirmation
        (day, window_start, window_end, decision, minutes, created_at, reverses_id)
@@ -76,7 +91,7 @@ export async function undoConfirmation(db: SQLiteDatabase, id: number, now = Dat
     now,
     id,
   );
-  notifyDbChanged('answers');
+  if (notify) notifyDbChanged('answers');
 }
 
 type MarkRow = {
