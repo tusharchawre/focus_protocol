@@ -22,6 +22,7 @@ import {
 } from './derive';
 import { focusWindows, type FocusWindows, restSuggestion } from './focus';
 import { loadTrackingDays } from './load';
+import type { TrackingEvent } from './types';
 import { readSnapshot, saveSnapshot } from './snapshot';
 import { useTracking } from './provider';
 import {
@@ -55,6 +56,11 @@ export type DayReport =
       status: 'ready';
       today: DayInput;
       stats: DayStats;
+      /**
+       * Today's numbers as a judged day, even when it's marked sick, leave or rest: the
+       * verdict the Activity sheet's top card shows the moment you swipe back to Judged.
+       */
+      judged: DayStats;
       bars: HourBar[];
       /** The 7 days before today, whole days (first-junk time, the table). */
       avg: Averages;
@@ -140,15 +146,61 @@ type HistoryDerived = {
 const NO_DAYS: DayInput[] = [];
 const historyCache = new WeakMap<DayInput[], { settings: Settings; value: HistoryDerived }>();
 
+type DayDerived = { stats: DayStats; unconfirmed: Interval[]; heat: number[] };
+/** Per earlier day, keyed on its events (the same array across reloads while unchanged). */
+const dayCache = new WeakMap<
+  TrackingEvent[],
+  { sig: string; settings: Settings; rules: DayInput['rules']; value: DayDerived }
+>();
+
+/**
+ * One earlier day's stats, windows and Junk per hour. A reload after an answer changes one day
+ * at most; the other days come from the cache.
+ */
+function deriveDay(input: DayInput, settings: Settings): DayDerived {
+  const sig = [
+    input.day,
+    input.now,
+    input.dayType ?? 'normal',
+    ...input.focus.map((f) => `${f.start}-${f.end}-${f.minutes}-${f.source}`),
+    ...(input.confirmations ?? []).map((c) => c.id),
+  ].join('|');
+  const cached = dayCache.get(input.events);
+  if (cached?.sig === sig && cached.settings === settings && cached.rules === input.rules) {
+    return cached.value;
+  }
+  const value = {
+    stats: dayStats(input, settings),
+    unconfirmed: focusWindows(input, settings).unconfirmed,
+    heat: hourBars(input).map((b) => b.junk),
+  };
+  dayCache.set(input.events, { sig, settings, rules: input.rules, value });
+  return value;
+}
+
+/** Dev only: a derivation this slow gets a console warning (it runs on the JS thread). */
+const SLOW_DERIVE_MS = 30;
+function timed<T>(label: string, work: () => T): T {
+  if (!__DEV__) return work();
+  const started = Date.now();
+  const value = work();
+  const took = Date.now() - started;
+  if (took > SLOW_DERIVE_MS) console.warn(`${label} took ${took}ms`);
+  return value;
+}
+
 function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {
   const cached = historyCache.get(days);
   if (cached?.settings === settings) return cached.value;
-  const history = days.map((input) => ({ input, stats: dayStats(input, settings) }));
-  const pastUnconfirmed = history
+  return timed('deriveHistory', () => computeHistory(days, settings));
+}
+
+function computeHistory(days: DayInput[], settings: Settings): HistoryDerived {
+  const derived = days.map((input) => deriveDay(input, settings));
+  const history = days.map((input, i) => ({ input, stats: derived[i].stats }));
+  const pastUnconfirmed = days
     .slice(0, UNANSWERED_DAYS)
-    .flatMap(({ input }) =>
-      focusWindows(input, settings).unconfirmed.map((window) => ({ day: input.day, window })),
-    );
+    .flatMap((input, i) => derived[i].unconfirmed.map((window) => ({ day: input.day, window })));
   const value = {
     pastUnconfirmed,
     history,
@@ -157,7 +209,7 @@ function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {
       history.map((h) => h.stats),
       settings.earnedAfterWakeMin,
     ),
-    heat: history.slice(0, AVERAGE_DAYS).map((h) => hourBars(h.input).map((b) => b.junk)),
+    heat: derived.slice(0, AVERAGE_DAYS).map((d) => d.heat),
   };
   historyCache.set(days, { settings, value });
   return value;
@@ -210,6 +262,16 @@ function deriveToday(
   ) {
     return cached.value;
   }
+  return timed('deriveToday', () => computeToday(loaded, now, settings, device, historyDerived));
+}
+
+function computeToday(
+  loaded: DayInput,
+  now: number,
+  settings: Settings,
+  device: string,
+  historyDerived: HistoryDerived,
+): Ready {
   const todayInput = lockWake({ ...loaded, now }, device, settings);
   const stats = dayStats(todayInput, settings);
   const window = dayWindow(loaded.day, todayInput.config);
@@ -220,6 +282,7 @@ function deriveToday(
     status: 'ready',
     today: todayInput,
     stats,
+    judged: normal ? stats : dayStats({ ...todayInput, dayType: 'normal' }, settings),
     bars: hourBars(todayInput, stats.wake.status === 'awake' ? stats.wake.at : null, windows),
     windows,
     pastUnconfirmed: historyDerived.pastUnconfirmed,

@@ -1,18 +1,18 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
 import Animated from 'react-native-reanimated';
 
 import { loadDayMarks, markDay, undoDayMark } from '@/db/repos/answers';
 import { useDbQuery } from '@/db/use-db-query';
 import { type DayType, dayTypeOf } from '@/tracking/focus';
 import type { Day } from '@/time';
-import { BottomSheet, Button, colors, motion, Text, UndoToast } from '@/ui';
+import { motion, UndoToast } from '@/ui';
 
 const TOAST_MS = 4000;
 
+/** In carousel order: the judged day first. */
 export const DAY_TYPES: { type: DayType; label: string }[] = [
-  { type: 'normal', label: 'Normal' },
+  { type: 'normal', label: 'Judged' },
   { type: 'sick', label: 'Sick' },
   { type: 'leave', label: 'Leave' },
   { type: 'rest', label: 'Rest' },
@@ -29,14 +29,12 @@ export function useDayType(day: Day): DayType {
 }
 
 /**
- * Marks the day sick, leave, rest or normal from a sheet, with an Undo toast. Render `sheet`
- * anywhere and `toast` at the screen's root.
+ * Marks the day with an Undo toast (the rest-day suggestion on Today). Render `toast` at the
+ * screen's root. The Activity sheet's day carousel marks days itself: swiping back is its undo.
  */
-export function useDayTypeMenu(day: Day, current: DayType) {
+export function useMarkDay(day: Day, current: DayType) {
   const db = useSQLiteContext();
-  const [open, setOpen] = useState(false);
   const [last, setLast] = useState<{ id: number; type: DayType } | null>(null);
-  const pending = useRef<DayType | null>(null);
 
   useEffect(() => {
     if (!last) return;
@@ -50,45 +48,13 @@ export function useDayTypeMenu(day: Day, current: DayType) {
     setLast({ id, type });
   };
 
-  const sheet = (
-    <BottomSheet
-      visible={open}
-      onClose={() => setOpen(false)}
-      onClosed={() => {
-        const type = pending.current;
-        pending.current = null;
-        if (type) mark(type);
-      }}>
-      <Text size={12} color={colors.muted} style={styles.caps}>
-        DAY TYPE
-      </Text>
-      <View style={styles.options}>
-        {DAY_TYPES.map(({ type, label }) => (
-          <Button
-            key={type}
-            label={label}
-            size="lg"
-            variant={type === current ? 'good' : 'tonal'}
-            onPress={() => {
-              pending.current = type;
-              setOpen(false);
-            }}
-          />
-        ))}
-      </View>
-      <Text size={13} color={colors.muted}>
-        Sick, leave, rest: no verdict · no debt · streaks skip · quotas paused
-      </Text>
-    </BottomSheet>
-  );
-
   const toast = last ? (
     <Animated.View entering={motion.toastIn} exiting={motion.toastOut}>
       <UndoToast
         key={last.id}
         durationMs={TOAST_MS}
         onDismiss={() => setLast(null)}
-        message={`Marked ${DAY_TYPES.find((d) => d.type === last.type)!.label.toLowerCase()} day`}
+        message={last.type === 'normal' ? 'Back to a judged day' : `Marked ${last.type} day`}
         onUndo={() => {
           undoDayMark(db, last.id);
           setLast(null);
@@ -97,14 +63,5 @@ export function useDayTypeMenu(day: Day, current: DayType) {
     </Animated.View>
   ) : null;
 
-  return { open: () => setOpen(true), mark, sheet, toast };
+  return { mark, toast };
 }
-
-const styles = StyleSheet.create({
-  caps: {
-    letterSpacing: 1.2,
-  },
-  options: {
-    gap: 10,
-  },
-});

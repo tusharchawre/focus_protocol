@@ -5,6 +5,7 @@ import { useNavigation } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { JunkHeatmap, JunkScatter } from '@/components/day-report/charts';
+import { DayCarousel } from '@/components/day-report/day-carousel';
 import { Delta } from '@/components/day-report/delta';
 import {
   afterWake,
@@ -18,9 +19,9 @@ import {
 } from '@/components/day-report/format';
 import { BAR_COLORS, HourChart, OUTLINE_COLORS } from '@/components/day-report/hour-chart';
 import { Bone, Breathing, SectionBone } from '@/components/day-report/skeleton';
-import { dayTypeLabel } from '@/components/day-type';
 import {
   UnconfirmedRows,
+  useVisibleWindows,
   useWindowAnswers,
   type WindowItem,
   windowAt,
@@ -152,14 +153,16 @@ function Report({
     day: today.day,
     window,
   }));
-  const unconfirmed = [
+  const unconfirmed = useVisibleWindows([
     ...todayItems,
     ...report.pastUnconfirmed.map(({ day, window }) => ({ day, window })),
-  ];
+  ]);
+  const todayVisible = unconfirmed.filter((i) => i.day === today.day);
   const dayStart = dayWindow(today.day, today.config).start;
   const longest = longestFocus(today);
   const median = medianScreenSession(today);
   const names = useAppNames(stats.firstJunk ? [stats.firstJunk.app] : []);
+  const verdict = useVerdict(report, names);
 
   return (
     <>
@@ -172,7 +175,7 @@ function Report({
         </Text>
       </View>
 
-      <Verdict report={report} names={names} />
+      <DayCarousel day={today.day} type={stats.dayType} judged={verdict} />
 
       <View style={styles.grid}>
         <Tile label="FOCUS" value={duration(stats.focus)}>
@@ -233,9 +236,9 @@ function Report({
           tail={stats.tail}
           muted={!normal}
           onPressMinute={
-            todayItems.length > 0
+            todayVisible.length > 0
               ? (minute) => {
-                  const item = windowAt(todayItems, dayStart, minute);
+                  const item = windowAt(todayVisible, dayStart, minute);
                   if (item) answers.ask(item);
                 }
               : undefined
@@ -287,11 +290,13 @@ function Report({
         </View>
       </Section>
 
-      {unconfirmed.length > 0 ? (
-        <Section title={`UNCONFIRMED · ${unconfirmed.length}`}>
-          <UnconfirmedRows items={unconfirmed} answers={answers} showDay titled={false} />
-        </Section>
-      ) : null}
+      <UnconfirmedRows
+        items={unconfirmed}
+        answers={answers}
+        showDay
+        title={(count) => `UNCONFIRMED · ${count}`}
+        gap={26}
+      />
 
       {full ? <Details report={report} /> : <DetailsSkeleton />}
     </>
@@ -615,9 +620,14 @@ function Details({ report }: { report: Ready }) {
 }
 
 /** "Work came first." / "Play came first." with the numbers that decided it. */
-function Verdict({ report, names }: { report: Ready; names: Map<string, string> }) {
+/**
+ * The verdict for the top card: its tone (the card's colours) and its content (ring, title,
+ * the numbers behind it). The day carousel draws the card around it.
+ */
+function useVerdict(report: Ready, names: Map<string, string>) {
   const settings = useSettings();
-  const { stats } = report;
+  // As a judged day, even when it's marked: swiping back to Judged shows it straight away.
+  const stats = report.judged;
   const chill = stats.chill;
   const target = settings.focusMinutesBeforeChill;
 
@@ -625,18 +635,7 @@ function Verdict({ report, names }: { report: Ready; names: Map<string, string> 
   let title = 'Clean';
   let detail = `${focusAmount(stats.focus)} / ${target}m focus · no Junk yet`;
   let progress = Math.min(1, stats.focus / target);
-  if (chill.status === 'excused') {
-    title = dayTypeLabel(chill.type)!
-      .toLowerCase()
-      .replace(/^./, (c) => c.toUpperCase());
-    detail = [
-      'Not judged',
-      chill.at !== null && chill.app !== null
-        ? `first Junk ${formatClock(chill.at, settings.timeZone)} · ${appName(names, chill.app)}`
-        : 'no Junk',
-      `${focusAmount(stats.focus)} focus`,
-    ].join(' · ');
-  } else if (chill.status === 'earned' || chill.status === 'slip') {
+  if (chill.status === 'earned' || chill.status === 'slip') {
     const app = appName(names, chill.app);
     const at = formatClock(chill.at, settings.timeZone);
     tone = chill.status === 'earned' ? 'good' : 'bad';
@@ -670,8 +669,8 @@ function Verdict({ report, names }: { report: Ready; names: Map<string, string> 
   }[tone];
   const circumference = 2 * Math.PI * 20;
 
-  return (
-    <View style={[styles.verdict, { backgroundColor: palette.bg, borderColor: palette.border }]}>
+  const content = (
+    <View style={styles.verdict}>
       <Svg width={44} height={44} viewBox="0 0 44 44">
         <Circle cx={22} cy={22} r={20} fill="none" stroke={palette.border} strokeWidth={3} />
         <Circle
@@ -709,6 +708,7 @@ function Verdict({ report, names }: { report: Ready; names: Map<string, string> 
       </View>
     </View>
   );
+  return { bg: palette.bg, border: palette.border, content };
 }
 
 function Tile({
@@ -842,9 +842,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
   },
   verdictTitle: {
     lineHeight: 28,

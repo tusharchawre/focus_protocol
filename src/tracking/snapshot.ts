@@ -15,7 +15,7 @@ type Ready = {
 };
 
 /** Bumped when the report's shape changes, so an older snapshot is ignored, not misread. */
-const VERSION = 2;
+const VERSION = 3;
 
 type Snapshot<T> = { version: number; device: string; day: string; report: T };
 
