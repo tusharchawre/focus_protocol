@@ -108,3 +108,14 @@ export function BackspaceIcon({ size = 24, color, strokeWidth = 1.8 }: IconProps
     </Svg>
   );
 }
+
+/** ⋮ — a menu of less-used actions. */
+export function MoreIcon({ size = 20, color }: Omit<IconProps, 'strokeWidth'>) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <Circle cx={12} cy={5.5} r={1.8} />
+      <Circle cx={12} cy={12} r={1.8} />
+      <Circle cx={12} cy={18.5} r={1.8} />
+    </Svg>
+  );
+}

@@ -1,60 +1,69 @@
-import { useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { colors, fonts } from '@/ui';
 
 import { hourLabel } from './format';
+import { batchByFill, circle, roundedRect } from './paths';
+import { useChartWidth } from './use-chart-width';
 
 const font = { fontFamily: fonts.sans400, fontSize: 10 };
 const HOUR = 60;
+const DOT = 'rgba(245,245,245,0.42)';
 
-function useWidth() {
-  const [width, setWidth] = useState(0);
-  return {
-    width,
-    onLayout: (e: { nativeEvent: { layout: { width: number } } }) =>
-      setWidth(e.nativeEvent.layout.width),
-  };
-}
-
-export type ScatterPoint = { minute: number; junk: number; today?: boolean };
+export type ScatterPoint = {
+  /** Minutes from waking to the first Junk. */
+  afterWake: number;
+  junk: number;
+  today?: boolean;
+  /** No night found: the wake is assumed, so the dot is hollow and left out of the averages. */
+  sleepless?: boolean;
+};
 
 /**
- * First Junk time (x, minutes after the day's start) against that day's Junk total (y), with
- * the cutoff as a dashed line and the average Junk before and after it when there's enough data.
+ * Minutes from waking to the first Junk (x) against that day's Junk total (y), with the
+ * earned-after-waking line dashed and the average Junk on each side of it when there's enough
+ * data.
  */
 export function JunkScatter({
   points,
-  cutoffMinute,
-  boundaryHour,
+  cutoff,
   averages,
+  inset = 36,
 }: {
   points: ScatterPoint[];
-  cutoffMinute: number;
-  boundaryHour: number;
+  /** Minutes after waking. */
+  cutoff: number;
   averages: { before: number; after: number } | null;
+  /** Horizontal padding around the chart, for its first-frame width. */
+  inset?: number;
 }) {
-  const { width, onLayout } = useWidth();
+  const { width, onLayout } = useChartWidth(inset);
   const height = 150;
   const left = 30;
+  const right = 8;
   const bottom = 128;
   const top = 6;
-  const minutes = [...points.map((p) => p.minute), cutoffMinute];
-  const fromHour = Math.floor((Math.min(...minutes) - 30) / HOUR);
-  const toHour = Math.ceil((Math.max(...minutes) + 30) / HOUR);
-  const xOf = (m: number) => left + ((m / HOUR - fromHour) / (toHour - fromHour)) * (width - left);
+  const toHour = Math.max(
+    4,
+    Math.ceil(Math.max(...points.map((p) => p.afterWake), cutoff) / HOUR / 2) * 2,
+  );
+  const xOf = (m: number) =>
+    left + 6 + (Math.min(m, toHour * HOUR) / (toHour * HOUR)) * (width - left - right - 6);
   const yMaxHours = Math.max(
     4,
     Math.ceil(Math.max(...points.map((p) => p.junk / HOUR), 0) / 2) * 2,
   );
   const yOf = (junkMinutes: number) =>
     bottom - (junkMinutes / HOUR / yMaxHours) * (bottom - top - 20);
-  const cut = xOf(cutoffMinute);
-  const hourTicks = Array.from({ length: toHour - fromHour + 1 }, (_, i) => fromHour + i).filter(
-    (_, i, all) => all.length <= 7 || i % 2 === 0,
-  );
+  const cut = xOf(cutoff);
+  const hourTicks = Array.from({ length: toHour / 2 + 1 }, (_, i) => i * 2);
   const today = points.find((p) => p.today);
+  const dots = (sleepless: boolean, r: number) =>
+    points
+      .filter((p) => !p.today && !!p.sleepless === sleepless)
+      .map((p) => circle(xOf(p.afterWake), yOf(p.junk), r))
+      .join('');
 
   return (
     <View onLayout={onLayout} style={{ height }}>
@@ -98,7 +107,7 @@ export function JunkScatter({
               textAnchor="middle"
               fill={colors.muted}
               {...font}>
-              {hourLabel(h, boundaryHour)}
+              {`+${h}h`}
             </SvgText>
           ))}
           {averages ? (
@@ -121,31 +130,24 @@ export function JunkScatter({
               />
             </>
           ) : null}
-          {points
-            .filter((p) => !p.today)
-            .map((p, i) => (
-              <Circle
-                key={i}
-                cx={xOf(p.minute)}
-                cy={yOf(p.junk)}
-                r={4}
-                fill="rgba(245,245,245,0.42)"
-              />
-            ))}
+          {/* All earlier days in two paths: filled dots, and hollow ones for sleepless days. */}
+          <Path d={dots(false, 4)} fill={DOT} />
+          <Path d={dots(true, 3.5)} fill="none" stroke={DOT} strokeWidth={1.5} />
           {today ? (
             <>
               <Circle
-                cx={xOf(today.minute)}
+                cx={xOf(today.afterWake)}
                 cy={yOf(today.junk)}
                 r={6}
                 fill="#000"
                 stroke={colors.text}
                 strokeWidth={2}
+                strokeDasharray={today.sleepless ? '3 2' : undefined}
               />
               <SvgText
-                x={xOf(today.minute) - 10}
+                x={xOf(today.afterWake) + (xOf(today.afterWake) > width - 60 ? -10 : 10)}
                 y={yOf(today.junk) + 4}
-                textAnchor="end"
+                textAnchor={xOf(today.afterWake) > width - 60 ? 'end' : 'start'}
                 fill={colors.text}
                 {...font}>
                 today
@@ -158,23 +160,36 @@ export function JunkScatter({
   );
 }
 
-/** Opacity for a heatmap cell: none is a faint square, 45+ minutes is full orange. */
-const cellFill = (minutes: number) =>
-  minutes < 0.5
-    ? 'rgba(245,245,245,0.06)'
-    : `rgba(255,159,67,${(0.15 + (0.85 * Math.min(minutes, 45)) / 45).toFixed(2)})`;
+/**
+ * Fill for a heatmap cell: none is a faint square, 45+ minutes is full orange. Shades step by
+ * 0.05 so cells share a handful of fills (one path each).
+ */
+const cellFill = (minutes: number, muted = false) => {
+  if (minutes < 0.5) return 'rgba(245,245,245,0.06)';
+  const alpha = Math.round((0.15 + (0.85 * Math.min(minutes, 45)) / 45) * 20) / 20;
+  // A sick, leave or rest day: still shown, in grey, and left out of the stats.
+  return muted
+    ? `rgba(245,245,245,${(alpha * 0.35).toFixed(2)})`
+    : `rgba(255,159,67,${alpha.toFixed(2)})`;
+};
 
-/** Junk minutes per hour, one row per day, with a bracket under the heaviest stretch. */
+/**
+ * Junk minutes per hour, one row per day, with a bracket under the heaviest stretch. Muted rows
+ * (sick, leave, rest days) are grey.
+ */
 export function JunkHeatmap({
   rows,
   boundaryHour,
   cluster,
+  inset = 36,
 }: {
-  rows: { label: string; today: boolean; hours: number[] }[];
+  rows: { label: string; today: boolean; hours: number[]; muted?: boolean }[];
   boundaryHour: number;
   cluster: { startHour: number; endHour: number } | null;
+  /** Horizontal padding around the chart, for its first-frame width. */
+  inset?: number;
 }) {
-  const { width, onLayout } = useWidth();
+  const { width, onLayout } = useChartWidth(inset);
   const labelWidth = 46;
   const rowStep = 18;
   const height = rows.length * rowStep + 18;
@@ -182,6 +197,14 @@ export function JunkHeatmap({
   const cell = Math.max(step - 2, 1);
   const xOf = (hour: number) => labelWidth + hour * step;
   const bracketY = rows.length * rowStep + 1;
+  // All cells of one shade are one path (8 days × 24 hours would be 192 views otherwise).
+  const batch = batchByFill();
+  rows.forEach((row, r) =>
+    row.hours.forEach((m, h) =>
+      batch.add(cellFill(m, row.muted), roundedRect(xOf(h), r * rowStep, cell, 16, 3)),
+    ),
+  );
+  const cellPaths = batch.paths();
   const end = cluster
     ? cluster.endHour > cluster.startHour
       ? cluster.endHour
@@ -193,26 +216,17 @@ export function JunkHeatmap({
       {width > 0 ? (
         <Svg width={width} height={height}>
           {rows.map((row, r) => (
-            <G key={row.label}>
-              <SvgText
-                x={0}
-                y={r * rowStep + 12}
-                fill={row.today ? colors.text : colors.muted}
-                {...font}>
-                {row.label}
-              </SvgText>
-              {row.hours.map((m, h) => (
-                <Rect
-                  key={h}
-                  x={xOf(h)}
-                  y={r * rowStep}
-                  width={cell}
-                  height={16}
-                  rx={3}
-                  fill={cellFill(m)}
-                />
-              ))}
-            </G>
+            <SvgText
+              key={row.label}
+              x={0}
+              y={r * rowStep + 12}
+              fill={row.today ? colors.text : colors.muted}
+              {...font}>
+              {row.label}
+            </SvgText>
+          ))}
+          {cellPaths.map(([fill, d]) => (
+            <Path key={fill} d={d} fill={fill} />
           ))}
           {/* A stretch that wraps past the end of the day can't be bracketed in one piece. */}
           {cluster && end <= 24 ? (

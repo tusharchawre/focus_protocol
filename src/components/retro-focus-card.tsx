@@ -16,7 +16,7 @@ const PRESETS = [
 ];
 
 /**
- * "Phone was off until 1:40 PM. Worked before this?" Logs a retro Focus session that ends when
+ * "Phone off until 13:40 · log focus before it". Logs a retro Focus session that ends when
  * the phone came on, so focus done with the phone off still counts.
  */
 export function RetroFocusCard({ day, phoneOn }: { day: Day; phoneOn: number }) {
@@ -30,9 +30,9 @@ export function RetroFocusCard({ day, phoneOn }: { day: Day; phoneOn: number }) 
 
   return (
     <Card style={styles.card}>
-      <Label>Before phone-on</Label>
+      <Label>Retro focus</Label>
       <Text size={16} weight={500}>
-        Phone was off until {time}. Worked before this?
+        Phone off until {time} · log focus before it
       </Text>
       <View style={styles.chips}>
         {PRESETS.filter((p) => p.minutes <= maxMinutes).map((p) => (
@@ -50,7 +50,7 @@ export function RetroFocusCard({ day, phoneOn }: { day: Day; phoneOn: number }) 
         accessibilityRole="button"
         style={styles.dismiss}>
         <Text size={13} color={colors.muted}>
-          No, not today
+          Skip today
         </Text>
       </PressableScale>
 

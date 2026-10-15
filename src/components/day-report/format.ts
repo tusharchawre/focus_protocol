@@ -1,4 +1,5 @@
-import { formatMinutes } from '@/time';
+import { dayWindow } from '@/tracking/derive';
+import { type DayConfig, formatMinutes } from '@/time';
 
 /** '4h 15m', '2h', '45m'. */
 export const duration = (minutes: number) => formatMinutes(minutes);
@@ -34,3 +35,17 @@ export function shortDay(day: string) {
 /** Package name → app label, falling back to the last part of the package. */
 export const appName = (names: Map<string, string>, app: string) =>
   names.get(app) ?? app.split('.').at(-1) ?? app;
+
+/** Minutes after waking: '+2h', '+1h 30m', '+45m'. */
+export const afterWake = (minutes: number) => `+${formatMinutes(minutes)}`;
+
+/** Last night's idle stretch inside the day, in minutes after the day's start, for the Timeline. */
+export function downtimeMinutes(
+  night: { start: number; end: number } | null,
+  day: { day: string; config: DayConfig },
+) {
+  if (!night) return null;
+  const { start } = dayWindow(day.day, day.config);
+  if (night.end <= start) return null;
+  return { from: Math.max(night.start - start, 0) / 60_000, to: (night.end - start) / 60_000 };
+}

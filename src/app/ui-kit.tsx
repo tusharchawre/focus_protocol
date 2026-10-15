@@ -42,6 +42,7 @@ export default function UiKitScreen() {
 const SCENARIOS: [MockScenario, string][] = [
   ['good', 'Good day'],
   ['slip', 'Slip day'],
+  ['sick', 'Sick, idle afternoon'],
   ['heavyJunk', 'Heavy Junk'],
   ['noData', 'No data yet'],
   ['noPermission', 'Permission missing'],

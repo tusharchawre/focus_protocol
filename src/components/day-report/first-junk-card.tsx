@@ -1,23 +1,44 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
+import { dayWindow } from '@/tracking/derive';
 import { useTracking } from '@/tracking/provider';
 import { type DayReport, useAppNames } from '@/tracking/use-day-report';
-import { formatClock, formatTimeOfDay } from '@/time';
-import { Button, Card, colors, PressableScale, Text } from '@/ui';
+import { formatClock } from '@/time';
+import { Button, Card, colors, motion, PressableScale, Rolling, Text } from '@/ui';
 
+import { dayTypeLabel } from '../day-type';
 import { LogFocusSheet, useLogFocusBefore } from '../log-focus-sheet';
+import { UnconfirmedRows, type useWindowAnswers, windowAt } from '../unconfirmed';
 import { Delta } from './delta';
-import { appName, dayMinuteClock, duration, focusAmount } from './format';
+import {
+  afterWake,
+  appName,
+  dayMinuteClock,
+  downtimeMinutes,
+  duration,
+  focusAmount,
+} from './format';
 import { HourChart } from './hour-chart';
+
+type Answers = ReturnType<typeof useWindowAnswers>;
+
+/** Unconfirmed rows shown on the card; the rest are in the Activity sheet. */
+const MAX_ROWS = 2;
+
+/** After an answer the Timeline cross-fades to its new bars. */
+const BARS_IN = FadeIn.duration(motion.durations.base).reduceMotion(ReduceMotion.System);
 
 /**
  * Today's top card (design/day-report/16, 17): when the first Junk came, the hours of the day
  * as stacked bars, and today against the last 7 days. No verdict here; that lives in the report.
+ * Unconfirmed windows get their answer rows under the Timeline. On a sick, leave or rest day the
+ * day's type stands in for the comparisons.
  */
-export function FirstJunkCard({ report }: { report: DayReport }) {
+export function FirstJunkCard({ report, answers }: { report: DayReport; answers: Answers }) {
   if (report.status === 'loading') return <LoadingCard />;
   if (report.status === 'permission') return <PermissionCard />;
   if (report.status === 'unavailable') {
@@ -30,7 +51,7 @@ export function FirstJunkCard({ report }: { report: DayReport }) {
           {duration(report.focus)}
         </Text>
         <Text size={13} color={colors.muted}>
-          iPhone doesn&apos;t share app usage with apps, so Junk timing isn&apos;t available.
+          Junk tracking · Android only
         </Text>
       </Card>
     );
@@ -42,32 +63,44 @@ export function FirstJunkCard({ report }: { report: DayReport }) {
           FIRST JUNK
         </Text>
         <Text serif size={26} color="#C7C7CC">
-          No app use reported yet.
+          No usage data yet
         </Text>
       </Card>
     );
   }
-  if (report.stats.firstJunk && report.stats.focus === 0) return <NoFocusCard report={report} />;
+  // No focus yet: offer to log it, unless there are windows to answer (that's the same question,
+  // asked about the actual idle time) or the day isn't judged.
+  if (
+    report.stats.firstJunk &&
+    report.stats.focus === 0 &&
+    report.stats.dayType === 'normal' &&
+    report.windows.unconfirmed.length === 0
+  ) {
+    return <NoFocusCard report={report} />;
+  }
   return (
     <PressableScale
       onPress={() => push('/day-report')}
       pressedScale={0.99}
       accessibilityRole="button"
       accessibilityHint="Opens the day report">
-      <FullCard report={report} />
+      <FullCard report={report} answers={answers} />
     </PressableScale>
   );
 }
 
 type Ready = Extract<DayReport, { status: 'ready' }>;
 
-function FullCard({ report }: { report: Ready }) {
-  const { timeZone, dayBoundaryHour, earnedAfterTime } = useSettings();
-  const cutoff = formatTimeOfDay(earnedAfterTime);
-  const { stats, avg, avgSoFar } = report;
-  const hasAvg = avg.days > 0;
+function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
+  const { timeZone, dayBoundaryHour, earnedAfterWakeMin } = useSettings();
+  const cutoff = afterWake(earnedAfterWakeMin);
+  const { stats, avg, avgSoFar, today, windows } = report;
+  const typeLabel = dayTypeLabel(stats.dayType);
+  const hasAvg = avg.days > 0 && !typeLabel;
   const junk = stats.firstJunk;
   const names = useAppNames(junk ? [junk.app] : []);
+  const items = windows.unconfirmed.map((window) => ({ day: today.day, window }));
+  const dayStart = dayWindow(today.day, today.config).start;
 
   return (
     <Card style={styles.card}>
@@ -95,7 +128,11 @@ function FullCard({ report }: { report: Ready }) {
               <Text size={13} tabular>
                 {focusAmount(stats.focusBefore)} <Text color={colors.muted}>focus before</Text>
               </Text>
-              {hasAvg && avg.firstJunkMinute !== null && stats.firstJunkMinute !== null ? (
+              {typeLabel ? (
+                <Text size={12} color={colors.muted} style={styles.label}>
+                  {typeLabel}
+                </Text>
+              ) : hasAvg && avg.firstJunkMinute !== null && stats.firstJunkMinute !== null ? (
                 <Delta
                   value={stats.firstJunkMinute - avg.firstJunkMinute}
                   better="up"
@@ -110,19 +147,47 @@ function FullCard({ report }: { report: Ready }) {
                 {focusAmount(stats.focus)} <Text color={colors.muted}>focus so far</Text>
               </Text>
               <Text size={13} color={colors.muted} tabular>
-                phone on {duration(stats.screen)}
+                {typeLabel ?? `phone on ${duration(stats.screen)}`}
               </Text>
             </>
           )}
         </View>
       </View>
 
-      <HourChart
-        bars={report.bars}
-        boundaryHour={dayBoundaryHour}
-        firstJunkMinute={stats.firstJunkMinute}
-        avgMinute={avg.firstJunkMinute}
-      />
+      <Animated.View
+        key={`${windows.answered.length}:${windows.unconfirmed.length}`}
+        entering={BARS_IN}>
+        <HourChart
+          bars={report.bars}
+          boundaryHour={dayBoundaryHour}
+          firstJunkMinute={stats.firstJunkMinute}
+          avgMinute={typeLabel ? null : avg.firstJunkMinute}
+          downtime={downtimeMinutes(report.night, report.today)}
+          tail={stats.tail}
+          inset={70}
+          reveal="today"
+          muted={!!typeLabel}
+          onPressMinute={
+            items.length > 0
+              ? (minute) => {
+                  // Hatched bars ask about their window; anywhere else opens the report.
+                  const item = windowAt(items, dayStart, minute);
+                  if (item) answers.ask(item);
+                  else push('/day-report');
+                }
+              : undefined
+          }
+        />
+      </Animated.View>
+
+      {items.length > 0 ? (
+        <UnconfirmedRows
+          items={items}
+          answers={answers}
+          max={MAX_ROWS}
+          onMore={() => push('/day-report')}
+        />
+      ) : null}
 
       {junk ? (
         <View style={styles.stats}>
@@ -149,9 +214,10 @@ function FullCard({ report }: { report: Ready }) {
         </View>
       ) : avg.firstJunkMinute !== null ? (
         <View style={styles.insight}>
-          <Text size={15} style={styles.insightText} tabular>
-            Your average first junk was {dayMinuteClock(avg.firstJunkMinute, dayBoundaryHour)}.
-            {report.earlyCost ? ` ${earlyCostSentence(report.earlyCost, cutoff)}` : ''}
+          <Text size={13} color={colors.muted} style={styles.insightText} tabular>
+            Avg first Junk{' '}
+            <Text size={13}>{dayMinuteClock(avg.firstJunkMinute, dayBoundaryHour)}</Text>
+            {report.earlyCost ? ` · ${earlyCostSentence(report.earlyCost, cutoff)}` : ''}
           </Text>
         </View>
       ) : null}
@@ -159,12 +225,9 @@ function FullCard({ report }: { report: Ready }) {
   );
 }
 
-/** "On days it came after 13:00, Junk totalled 2h 19m; before 13:00, 4h 08m." */
-export function earlyCostSentence(
-  { before, after }: { before: number; after: number },
-  cutoff: string,
-) {
-  return `On days it came after ${cutoff}, Junk totalled ${duration(after)}; before ${cutoff}, ${duration(before)}.`;
+/** "Junk/day: first < +2h 4h 08m · ≥ +2h 2h 19m". */
+function earlyCostSentence({ before, after }: { before: number; after: number }, cutoff: string) {
+  return `Junk/day: first < ${cutoff} ${duration(before)} · ≥ ${cutoff} ${duration(after)}`;
 }
 
 function Stat({
@@ -181,9 +244,11 @@ function Stat({
       <Text size={11} color={colors.muted} style={styles.statLabel}>
         {label}
       </Text>
-      <Text serif size={22} tabular style={styles.statValue}>
-        {value}
-      </Text>
+      <Rolling value={value} distance={6}>
+        <Text serif size={22} tabular style={styles.statValue}>
+          {value}
+        </Text>
+      </Rolling>
       {children}
     </View>
   );
@@ -220,7 +285,7 @@ function NoFocusCard({ report }: { report: Ready }) {
         onPress={() => setSheet((s) => ({ open: true, key: s.key + 1 }))}
         accessibilityRole="button"
         style={styles.logButton}>
-        <Text size={14}>Log work I did before {time}</Text>
+        <Text size={14}>Log focus before {time}</Text>
       </PressableScale>
       <LogFocusSheet
         key={sheet.key}

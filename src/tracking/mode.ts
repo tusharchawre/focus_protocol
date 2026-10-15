@@ -8,7 +8,7 @@ import { defaultDatabaseDirectory, openDatabaseAsync, type SQLiteDatabase } from
 import { snapshot } from '@/db/backup';
 import { DATABASE_NAME } from '@/db/migrate';
 
-export type MockScenario = 'good' | 'slip' | 'heavyJunk' | 'noData' | 'noPermission';
+export type MockScenario = 'good' | 'slip' | 'sick' | 'heavyJunk' | 'noData' | 'noPermission';
 
 /** Mock tracking is on: which day it plays and which scratch database the app is using. */
 export type MockMode = { scenario: MockScenario; database: string };

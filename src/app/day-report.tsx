@@ -1,25 +1,36 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { JunkHeatmap, JunkScatter } from '@/components/day-report/charts';
 import { Delta } from '@/components/day-report/delta';
 import {
+  afterWake,
   appName,
   duration,
+  downtimeMinutes,
   focusAmount,
   hourClock,
   dayMinuteClock,
   shortDay,
 } from '@/components/day-report/format';
-import { BAR_COLORS, HourChart } from '@/components/day-report/hour-chart';
+import { BAR_COLORS, HourChart, OUTLINE_COLORS } from '@/components/day-report/hour-chart';
+import { Bone, Breathing, SectionBone } from '@/components/day-report/skeleton';
+import { dayTypeLabel } from '@/components/day-type';
+import {
+  UnconfirmedRows,
+  useWindowAnswers,
+  type WindowItem,
+  windowAt,
+} from '@/components/unconfirmed';
+import { dayWindow } from '@/tracking/derive';
 import { useSettings } from '@/settings/provider';
 import {
   appRows,
   asOfSameTime,
   FRESH_UNLOCK,
-  hourBars,
   junkBuckets,
   junkCluster,
   leadIns,
@@ -42,77 +53,122 @@ type Ready = Extract<DayReport, { status: 'ready' }>;
 export default function DayReportScreen() {
   const report = useDayReport();
   const insets = useSafeAreaInsets();
+  const opened = useSheetOpened();
+  const answers = useWindowAnswers();
+  // The ScrollView stays the sheet's root view (a native form sheet sizes it); the toast floats
+  // beside it.
   return (
-    <ScrollView
-      style={styles.root}
-      nestedScrollEnabled
-      contentContainerStyle={[styles.content, { paddingBottom: 30 + insets.bottom }]}>
-      {/* iOS draws its own grabber on the sheet. */}
-      {Platform.OS === 'android' ? <View style={styles.grabber} /> : null}
-      {report.status === 'ready' ? (
-        <Report report={report} />
-      ) : (
-        <Text size={15} color={colors.muted}>
-          {report.status === 'loading' ? 'Loading…' : 'No tracking data for today.'}
-        </Text>
-      )}
-    </ScrollView>
+    <>
+      <ScrollView
+        style={styles.root}
+        nestedScrollEnabled
+        contentContainerStyle={[styles.content, { paddingBottom: 30 + insets.bottom }]}>
+        {/* iOS draws its own grabber on the sheet. */}
+        {Platform.OS === 'android' ? <View style={styles.grabber} /> : null}
+        {report.status === 'ready' ? (
+          <Report report={report} full={opened} answers={answers} />
+        ) : report.status === 'loading' ? (
+          <ReportSkeleton />
+        ) : (
+          <Text size={15} color={colors.muted}>
+            No tracking data for today.
+          </Text>
+        )}
+      </ScrollView>
+      {answers.sheet}
+      {answers.toast}
+    </>
   );
 }
 
-function Report({ report }: { report: Ready }) {
-  const settings = useSettings();
-  const { timeZone, dayBoundaryHour } = settings;
-  const { stats, avg, avgSoFar, today, history } = report;
-  const hasAvg = avg.days > 0;
-  const week = history.slice(0, 7);
-  const cutoff = formatTimeOfDay(settings.earnedAfterTime);
-  const cutoffMinute = minutesSinceDayStart(
-    parseTimeOfDay(settings.earnedAfterTime),
-    dayBoundaryHour,
-  );
+/**
+ * True once the sheet has finished sliding up (or after a short wait if the navigator doesn't
+ * say), so the heavy part renders after the animation instead of holding the sheet back.
+ */
+function useSheetOpened() {
+  const navigation = useNavigation();
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const open = () => setOpened(true);
+    const unsubscribe = navigation.addListener('transitionEnd' as never, open);
+    const fallback = setTimeout(open, 450);
+    return () => {
+      unsubscribe();
+      clearTimeout(fallback);
+    };
+  }, [navigation]);
+  return opened;
+}
 
+/** Before the first data: the sheet's shape, so it slides up full instead of empty. */
+function ReportSkeleton() {
+  return (
+    <Breathing>
+      <View style={styles.skeletonHeader}>
+        <Bone width={110} height={12} radius={4} />
+        <Bone width={140} height={30} radius={6} />
+      </View>
+      <Bone height={96} radius={20} />
+      <View style={styles.grid}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <View key={i} style={styles.tileBone}>
+            <Bone height={92} radius={16} />
+          </View>
+        ))}
+      </View>
+      <SectionBone height={150} titleWidth={90} />
+      <DetailsSkeleton />
+    </Breathing>
+  );
+}
+
+/** Placeholders for the sections below the Timeline, about their real heights. */
+function DetailsSkeleton() {
+  return (
+    <Breathing>
+      <SectionBone height={170} titleWidth={170} />
+      <SectionBone height={190} titleWidth={140} />
+      <SectionBone height={140} />
+      <SectionBone height={260} titleWidth={110} />
+    </Breathing>
+  );
+}
+
+function Report({
+  report,
+  full,
+  answers,
+}: {
+  report: Ready;
+  full: boolean;
+  answers: ReturnType<typeof useWindowAnswers>;
+}) {
+  const { timeZone, dayBoundaryHour } = useSettings();
+  const { stats, avg, avgSoFar, today } = report;
+  const normal = stats.dayType === 'normal';
+  // No comparisons on a sick, leave or rest day.
+  const hasAvg = avg.days > 0 && normal;
+  const todayItems: WindowItem[] = report.windows.unconfirmed.map((window) => ({
+    day: today.day,
+    window,
+  }));
+  const unconfirmed = [
+    ...todayItems,
+    ...report.pastUnconfirmed.map(({ day, window }) => ({ day, window })),
+  ];
+  const dayStart = dayWindow(today.day, today.config).start;
   const longest = longestFocus(today);
   const median = medianScreenSession(today);
-  const buckets = junkBuckets(today);
-  const leads = leadIns(today);
-  // Each app against earlier days up to the same time of day.
-  const apps = appRows(
-    today,
-    week.map((h) => asOfSameTime(h.input, today)),
-  );
-  // Names only for the apps this report shows.
-  const names = useAppNames([
-    ...apps.map((a) => a.app),
-    ...leads.map((l) => l.app).filter((app) => app !== FRESH_UNLOCK),
-    ...(stats.firstJunk ? [stats.firstJunk.app] : []),
-  ]);
-  const heatRows = [
-    { label: 'Today', today: true, hours: report.bars.map((b) => b.junk) },
-    ...week.map((h) => ({
-      label: shortDay(h.input.day),
-      today: false,
-      hours: hourBars(h.input).map((b) => b.junk),
-    })),
-  ];
-  const cluster = junkCluster(heatRows.map((r) => r.hours));
-  const scatter = [
-    ...history
-      .filter((h) => h.stats.firstJunkMinute !== null)
-      .map((h) => ({ minute: h.stats.firstJunkMinute!, junk: h.stats.junk })),
-    ...(stats.firstJunkMinute !== null
-      ? [{ minute: stats.firstJunkMinute, junk: stats.junk, today: true }]
-      : []),
-  ];
+  const names = useAppNames(stats.firstJunk ? [stats.firstJunk.app] : []);
 
   return (
     <>
       <View>
         <Text size={12} color={colors.muted} style={styles.caps}>
-          {`${formatDayLabel(today.day).toUpperCase()} · DAY REPORT`}
+          {formatDayLabel(today.day).toUpperCase()}
         </Text>
         <Text serif size={30} style={styles.title}>
-          Where today went
+          Activity
         </Text>
       </View>
 
@@ -146,12 +202,14 @@ function Report({ report }: { report: Ready }) {
           note={median !== null ? `median session ${sessionLength(median)}` : undefined}
         />
         <Tile
-          label="OFF OVERNIGHT"
+          label="DOWNTIME"
           value={report.night ? duration((report.night.end - report.night.start) / 60_000) : '–'}
           note={
             report.night
               ? `${formatClock(report.night.start, timeZone)} → ${formatClock(report.night.end, timeZone)}`
-              : 'not off overnight'
+              : stats.wake.status === 'sleepless'
+                ? 'no night found'
+                : 'not up yet'
           }
         />
         <Tile
@@ -165,12 +223,23 @@ function Report({ report }: { report: Ready }) {
         />
       </View>
 
-      <Section title="MINUTES PER HOUR">
+      <Section title="TIMELINE">
         <HourChart
           bars={report.bars}
           boundaryHour={dayBoundaryHour}
           firstJunkMinute={stats.firstJunkMinute}
-          avgMinute={avg.firstJunkMinute}
+          avgMinute={normal ? avg.firstJunkMinute : null}
+          downtime={downtimeMinutes(report.night, today)}
+          tail={stats.tail}
+          muted={!normal}
+          onPressMinute={
+            todayItems.length > 0
+              ? (minute) => {
+                  const item = windowAt(todayItems, dayStart, minute);
+                  if (item) answers.ask(item);
+                }
+              : undefined
+          }
         />
         <View style={styles.legend}>
           {(
@@ -188,53 +257,139 @@ function Report({ report }: { report: Ready }) {
               </Text>
             </View>
           ))}
+          <View style={styles.legendItem}>
+            <View
+              style={[
+                styles.legendSwatch,
+                styles.legendOutline,
+                {
+                  borderColor: OUTLINE_COLORS.unconfirmed.stroke,
+                  backgroundColor: OUTLINE_COLORS.unconfirmed.hatch,
+                },
+              ]}
+            />
+            <Text size={11} color={colors.muted}>
+              Unconfirmed
+            </Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View
+              style={[
+                styles.legendSwatch,
+                styles.legendOutline,
+                { borderColor: OUTLINE_COLORS.off.stroke },
+              ]}
+            />
+            <Text size={11} color={colors.muted}>
+              Off
+            </Text>
+          </View>
         </View>
       </Section>
 
+      {unconfirmed.length > 0 ? (
+        <Section title={`UNCONFIRMED · ${unconfirmed.length}`}>
+          <UnconfirmedRows items={unconfirmed} answers={answers} showDay titled={false} />
+        </Section>
+      ) : null}
+
+      {full ? <Details report={report} /> : <DetailsSkeleton />}
+    </>
+  );
+}
+
+/** Everything below the Timeline: heavier, so it renders once the sheet is up. */
+function Details({ report }: { report: Ready }) {
+  const settings = useSettings();
+  const { timeZone, dayBoundaryHour } = settings;
+  const { stats, avg, today, history } = report;
+  const hasAvg = avg.days > 0 && stats.dayType === 'normal';
+  const week = history.slice(0, 7);
+  const cutoff = afterWake(settings.earnedAfterWakeMin);
+
+  const buckets = junkBuckets(today);
+  const leads = leadIns(today);
+  // Each app against earlier days up to the same time of day.
+  const apps = appRows(
+    today,
+    week.map((h) => asOfSameTime(h.input, today)),
+  );
+  // Names only for the apps this report shows.
+  const names = useAppNames([
+    ...apps.map((a) => a.app),
+    ...leads.map((l) => l.app).filter((app) => app !== FRESH_UNLOCK),
+    ...(stats.firstJunk ? [stats.firstJunk.app] : []),
+  ]);
+  const heatRows = [
+    {
+      label: 'Today',
+      today: true,
+      hours: report.bars.map((b) => b.junk),
+      muted: stats.dayType !== 'normal',
+    },
+    ...week.map((h, i) => ({
+      label: shortDay(h.input.day),
+      today: false,
+      hours: report.heat[i],
+      muted: h.stats.dayType !== 'normal',
+    })),
+  ];
+  // Sick, leave and rest days are drawn (grey) but left out of the peak.
+  const cluster = junkCluster(heatRows.filter((r) => !r.muted).map((r) => r.hours));
+  const scatter = [...history.map((h) => h.stats), { ...stats, today: true }]
+    .filter((s) => s.firstJunkAfterWake !== null && s.dayType === 'normal')
+    .map((s) => ({
+      afterWake: s.firstJunkAfterWake!,
+      junk: s.junk,
+      today: 'today' in s,
+      sleepless: s.wake.status === 'sleepless',
+    }));
+
+  return (
+    <>
       {scatter.length >= 3 ? (
-        <Section title={`DOES AN EARLY FIRST JUNK COST YOU? · ${history.length} DAYS`}>
+        <Section title={`FIRST-JUNK IMPACT · ${history.length}D`}>
           <JunkScatter
             points={scatter}
-            cutoffMinute={cutoffMinute}
-            boundaryHour={dayBoundaryHour}
+            cutoff={settings.earnedAfterWakeMin}
             averages={report.earlyCost}
           />
           {report.earlyCost ? (
-            <Text size={14} style={styles.insight} tabular>
-              First junk before {cutoff}:{' '}
-              <Text size={14} color={colors.offTaskSoftText}>
+            <Text size={13} color={colors.muted} style={styles.insight} tabular>
+              Avg Junk · first &lt; {cutoff}{' '}
+              <Text size={13} color={colors.offTaskSoftText}>
                 {duration(report.earlyCost.before)}
-              </Text>{' '}
-              of Junk that day. After {cutoff}:{' '}
-              <Text size={14} color={colors.goodSoftText}>
+              </Text>
+              {' · '}≥ {cutoff}{' '}
+              <Text size={13} color={colors.goodSoftText}>
                 {duration(report.earlyCost.after)}
               </Text>
-              .
-              {report.earlyCost.before > report.earlyCost.after
-                ? ` That's ${duration(report.earlyCost.before - report.earlyCost.after)} a day riding on the first open.`
-                : ''}
+              {` · ${report.earlyCost.beforeDays}d vs ${report.earlyCost.afterDays}d`}
             </Text>
           ) : null}
         </Section>
       ) : null}
 
       {cluster ? (
-        <Section title={`JUNK BY HOUR · ${heatRows.length} DAYS`}>
+        <Section title={`JUNK HEATMAP · ${heatRows.length}D`}>
           <JunkHeatmap rows={heatRows} boundaryHour={dayBoundaryHour} cluster={cluster} />
-          <Text size={14} style={styles.insight} tabular>
-            <Text size={14} color={colors.offTaskSoftText}>
+          <Text size={13} color={colors.muted} style={styles.insight} tabular>
+            Peak{' '}
+            <Text size={13} color={colors.text}>
+              {hourClock(cluster.startHour, dayBoundaryHour)}–
+              {hourClock(cluster.endHour, dayBoundaryHour)}
+            </Text>
+            {' · '}
+            <Text size={13} color={colors.offTaskSoftText}>
               {Math.round(cluster.share * 100)}%
             </Text>{' '}
-            of this week&apos;s Junk happened between{' '}
-            {hourClock(cluster.startHour, dayBoundaryHour)} and{' '}
-            {hourClock(cluster.endHour, dayBoundaryHour)}.{' '}
-            {freeBlockNote(cluster, settings.freeBlock, dayBoundaryHour)}
+            of Junk · {freeBlockNote(cluster, settings.freeBlock, dayBoundaryHour)}
           </Text>
         </Section>
       ) : null}
 
       {buckets.some((b) => b.count > 0) ? (
-        <Section title={`HOW JUNK HAPPENS · ${buckets.reduce((s, b) => s + b.count, 0)} OPENS`}>
+        <Section title={`SESSION PROFILE · ${buckets.reduce((s, b) => s + b.count, 0)}`}>
           {buckets.map((b) => (
             <View key={b.label} style={styles.bucket}>
               <Text size={13} color={colors.muted} style={styles.bucketLabel}>
@@ -258,14 +413,11 @@ function Report({ report }: { report: Ready }) {
               </Text>
             </View>
           ))}
-          <Text size={14} style={styles.insight}>
-            {bucketSentence(buckets, stats.junk)}
-          </Text>
 
           {leads.length > 0 ? (
             <>
               <Text size={12} color={colors.muted} style={[styles.caps, styles.subTitle]}>
-                OPENED RIGHT BEFORE JUNK
+                TRIGGERS
               </Text>
               <View style={styles.chips}>
                 {leads.slice(0, 6).map((l) => (
@@ -279,9 +431,6 @@ function Report({ report }: { report: Ready }) {
                   </View>
                 ))}
               </View>
-              <Text size={14} style={styles.insight}>
-                {leadSentence(leads, names)}
-              </Text>
             </>
           ) : null}
         </Section>
@@ -291,7 +440,7 @@ function Report({ report }: { report: Ready }) {
         <View>
           <View style={[styles.tableRow, styles.tableHead]}>
             <Text size={11} color={colors.muted} style={[styles.flex, styles.caps]}>
-              APPS
+              APP USAGE
             </Text>
             <Text size={11} color={colors.muted} style={[styles.colToday, styles.caps]}>
               TODAY
@@ -371,13 +520,13 @@ function Report({ report }: { report: Ready }) {
       <View>
         <View style={[styles.tableRow, styles.tableHead]}>
           <Text size={11} color={colors.muted} style={[styles.flex, styles.caps]}>
-            LAST 7 DAYS
+            7-DAY TREND
           </Text>
           <Text size={11} color={colors.muted} style={[styles.colFirst, styles.caps]}>
             1ST JUNK
           </Text>
           <Text size={11} color={colors.muted} style={[styles.colSmall, styles.caps]}>
-            BEFORE
+            FOCUS
           </Text>
           <Text size={11} color={colors.muted} style={[styles.colSmall, styles.caps]}>
             JUNK
@@ -394,8 +543,18 @@ function Report({ report }: { report: Ready }) {
             <Text size={13} color={i === 0 ? colors.text : colors.muted} style={styles.flex}>
               {label}
             </Text>
-            <Text size={13} tabular style={styles.colFirst}>
-              {s.firstJunk ? formatClock(s.firstJunk.at, timeZone) : s.hasData ? 'none' : '–'}
+            <Text
+              size={13}
+              tabular
+              color={s.dayType !== 'normal' ? colors.muted : undefined}
+              style={styles.colFirst}>
+              {s.dayType !== 'normal'
+                ? s.dayType
+                : s.firstJunk
+                  ? formatClock(s.firstJunk.at, timeZone)
+                  : s.hasData
+                    ? 'none'
+                    : '–'}
             </Text>
             <Text
               size={13}
@@ -438,7 +597,7 @@ function Report({ report }: { report: Ready }) {
           </View>
         ) : null}
         <Text size={12} color={colors.muted} style={styles.footnote}>
-          Green = {settings.focusMinutesBeforeChill}m+ focus before first junk.
+          Focus = before first Junk · green ≥ {settings.focusMinutesBeforeChill}m
         </Text>
       </View>
 
@@ -461,22 +620,36 @@ function Verdict({ report, names }: { report: Ready; names: Map<string, string> 
   const { stats } = report;
   const chill = stats.chill;
   const target = settings.focusMinutesBeforeChill;
-  const cutoff = formatTimeOfDay(settings.earnedAfterTime);
 
   let tone: 'good' | 'bad' | 'neutral' = 'neutral';
-  let title = 'No Junk yet.';
-  let detail = `${focusAmount(stats.focus)} of focus so far. Target ${target}m before the first Junk.`;
+  let title = 'Clean';
+  let detail = `${focusAmount(stats.focus)} / ${target}m focus · no Junk yet`;
   let progress = Math.min(1, stats.focus / target);
-  if (chill.status === 'earned' || chill.status === 'slip') {
+  if (chill.status === 'excused') {
+    title = dayTypeLabel(chill.type)!
+      .toLowerCase()
+      .replace(/^./, (c) => c.toUpperCase());
+    detail = [
+      'Not judged',
+      chill.at !== null && chill.app !== null
+        ? `first Junk ${formatClock(chill.at, settings.timeZone)} · ${appName(names, chill.app)}`
+        : 'no Junk',
+      `${focusAmount(stats.focus)} focus`,
+    ].join(' · ');
+  } else if (chill.status === 'earned' || chill.status === 'slip') {
     const app = appName(names, chill.app);
     const at = formatClock(chill.at, settings.timeZone);
     tone = chill.status === 'earned' ? 'good' : 'bad';
-    title = chill.status === 'earned' ? 'Work came first.' : 'Play came first.';
+    title = chill.status === 'earned' ? 'Earned' : 'Slip';
     if (chill.rule.kind === 'focus') {
-      detail = `${focusAmount(chill.rule.minutes)} of focus before ${app} at ${at}. Target ${target}m.`;
+      detail = `${focusAmount(chill.rule.minutes)} / ${target}m focus · first Junk ${at} · ${app}`;
       progress = Math.min(1, chill.rule.minutes / target);
     } else {
-      detail = `No focus logged; ${app} at ${at}, ${chill.status === 'earned' ? 'after' : 'before'} ${cutoff}.`;
+      const sinceWake = afterWake(Math.max(0, Math.round((chill.at - chill.rule.wakeAt) / 60_000)));
+      const wake = chill.rule.assumedWake
+        ? `assumed wake ${formatClock(chill.rule.wakeAt, settings.timeZone)}`
+        : 'after waking';
+      detail = `No focus · first Junk ${at} · ${app} · ${sinceWake} ${wake} · limit ${afterWake(chill.rule.afterWakeMin)}`;
       progress = chill.status === 'earned' ? 1 : 0;
     }
   }
@@ -634,43 +807,8 @@ function freeBlockNote(
   const end = cluster.endHour === 0 ? 24 : cluster.endHour;
   const range = `${formatTimeOfDay(free.start)}–${formatTimeOfDay(free.end)}`;
   return cluster.startHour >= freeStart && end <= freeEnd
-    ? `That's inside your Free block (${range}).`
-    : `Your Free block covers ${range} only.`;
-}
-
-function bucketSentence(
-  buckets: { label: string; count: number; minutes: number }[],
-  total: number,
-) {
-  const long = buckets[3];
-  const quick = buckets[0];
-  const parts: string[] = [];
-  if (long.count > 0 && total > 0) {
-    parts.push(
-      `${long.count} long session${long.count === 1 ? '' : 's'} made up ${Math.round((long.minutes / total) * 100)}% of Junk time.`,
-    );
-  }
-  if (quick.count > 0) {
-    parts.push(
-      `The ${quick.count} quick check${quick.count === 1 ? '' : 's'} added ${quick.minutes} minute${quick.minutes === 1 ? '' : 's'}.`,
-    );
-  }
-  return parts.join(' ');
-}
-
-function leadSentence(leads: { app: string; count: number }[], names: Map<string, string>) {
-  const top = leads.find((l) => l.app !== FRESH_UNLOCK);
-  const fresh = leads.find((l) => l.app === FRESH_UNLOCK);
-  const parts: string[] = [];
-  if (top)
-    parts.push(
-      `${appName(names, top.app)} led into Junk ${top.count} time${top.count === 1 ? '' : 's'}.`,
-    );
-  if (fresh)
-    parts.push(
-      `A fresh unlock went straight to Junk ${fresh.count} time${fresh.count === 1 ? '' : 's'}.`,
-    );
-  return parts.join(' ');
+    ? `inside Free block`
+    : `Free block ${range}`;
 }
 
 const styles = StyleSheet.create({
@@ -714,6 +852,14 @@ const styles = StyleSheet.create({
   verdictDetail: {
     marginTop: 4,
   },
+  skeletonHeader: {
+    gap: 8,
+  },
+  tileBone: {
+    width: '48.8%',
+    flexGrow: 1,
+    flexBasis: '45%',
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -750,6 +896,9 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 2,
+  },
+  legendOutline: {
+    borderWidth: 1,
   },
   insight: {
     lineHeight: 20,

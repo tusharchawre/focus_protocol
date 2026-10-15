@@ -34,9 +34,12 @@ const APP_NAMES: Record<string, string> = {
 /** [kind, time, app]. '+HH:MM' is after midnight on the next calendar day. */
 type Step = [EventKind, string, string?];
 
+/** The screen comes on, one app, the screen goes off: like the phone reports it. */
 const inApp = (app: string, from: string, to: string): Step[] => [
+  ['screen_on', from],
   ['app_fg', from, app],
   ['app_bg', to, app],
+  ['screen_off', to],
 ];
 
 /** Each scenario's day, from waking up to the phone going off for the night. */
@@ -68,6 +71,15 @@ const DAYS: Record<Exclude<MockScenario, 'noData' | 'noPermission'>, Step[]> = {
     ['screen_off', '+04:25'],
     ['shutdown', '+04:30'],
   ],
+  // 15 Oct: sick, asleep in the afternoon with the phone face down. Idle through PriceLabs.
+  sick: [
+    ['startup', '11:20'],
+    ['unlock', '11:21'],
+    ...inApp(WHATSAPP, '11:21', '12:00'),
+    ...inApp(YOUTUBE, '19:00', '19:40'),
+    ...inApp(YOUTUBE, '+00:30', '+01:30'),
+    ['shutdown', '+03:50'],
+  ],
   heavyJunk: [
     ['screen_on', '10:30'],
     ['unlock', '10:31'],
@@ -86,6 +98,7 @@ const WORK: Record<MockScenario, [string, string][]> = {
   good: [['12:00', '13:15']],
   slip: [['13:00', '14:00']],
   heavyJunk: [['17:00', '17:50']],
+  sick: [],
   noData: [],
   noPermission: [],
 };

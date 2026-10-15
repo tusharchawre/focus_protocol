@@ -17,6 +17,7 @@ export {
   ClockIcon,
   GearIcon,
   MinusIcon,
+  MoreIcon,
   PlusIcon,
   SearchIcon,
 } from './icons';
