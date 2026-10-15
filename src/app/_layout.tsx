@@ -112,6 +112,10 @@ export default function RootLayout() {
                     <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen
+                      name="day-report"
+                      options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                    />
                     <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
                   </Stack>

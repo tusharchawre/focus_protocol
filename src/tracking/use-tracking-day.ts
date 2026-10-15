@@ -13,8 +13,6 @@ import {
   type OffWindow,
   overnightOff,
   retroPromptAt,
-  type Segment,
-  timeline,
 } from './derive';
 import { loadTrackingDay } from './load';
 import { useTracking } from './provider';
@@ -27,7 +25,6 @@ export type TrackingDay =
   | {
       status: 'ready';
       chill: FirstChill;
-      segments: Segment[];
       credit: ChillCredit;
       night: OffWindow | null;
       /** "Phone was off until …. Worked before this?" — when the phone came on, or null. */
@@ -63,7 +60,6 @@ export function useTrackingDay(day: Day): TrackingDay {
   return {
     status: 'ready',
     chill,
-    segments: timeline(input),
     credit: chillCredit(input, {
       perFocusHour: settings.chillCreditPerFocusHour,
       freeBlock: settings.freeBlock,

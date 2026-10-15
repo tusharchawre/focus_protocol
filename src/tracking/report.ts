@@ -55,9 +55,23 @@ function dayUses(input: DayInput): AppUse[] {
     .filter((u): u is AppUse => u !== null);
 }
 
+/** Focus within the elapsed day; a session cut by `now` counts its share of minutes. */
 function dayFocus(input: DayInput): FocusSession[] {
+  const span = elapsed(input);
+  return input.focus
+    .filter((f) => f.end > span.start && f.start < span.end)
+    .map((f) => {
+      const c = clip(f, span)!;
+      const share = f.end > f.start ? (c.end - c.start) / (f.end - f.start) : 1;
+      return share >= 1 ? f : { ...f, ...c, minutes: Math.round(f.minutes * share) };
+    });
+}
+
+/** The same day seen at the time of day `reference` has reached today (for fair comparisons). */
+export function asOfSameTime(input: DayInput, reference: DayInput): DayInput {
+  const ref = elapsed(reference);
   const window = dayWindow(input.day, input.config);
-  return input.focus.filter((f) => f.end > window.start && f.start < window.end);
+  return { ...input, now: Math.min(window.start + (ref.end - ref.start), input.now) };
 }
 
 /** Same-app uses under a minute apart, merged: what a person would call one session. */

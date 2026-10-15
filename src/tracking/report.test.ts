@@ -5,6 +5,7 @@ import type { FocusSession } from '@/db/repos/sessions';
 import type { DayInput } from './derive';
 import {
   appRows,
+  asOfSameTime,
   appSessions,
   averages,
   dayStats,
@@ -243,4 +244,23 @@ describe('apps and week', () => {
       afterDays: 5,
     });
   });
+});
+
+test('earlier days compared at the same time of day', () => {
+  const yesterday: DayInput = {
+    day: '2026-10-13',
+    config,
+    events: [
+      ...use(YT, '2026-10-13 12:00', '2026-10-13 12:30'),
+      ...use(YT, '2026-10-13 20:00', '2026-10-13 21:00'),
+    ],
+    rules,
+    focus: [focus('2026-10-13 12:30', '2026-10-13 14:30')],
+    now: at('2026-10-15 09:00'),
+  };
+  const todayAtOne = input([], { now: at('2026-10-14 13:00') });
+  const soFar = dayStats(asOfSameTime(yesterday, todayAtOne), settings);
+  // By 1 PM yesterday: 30m of Junk (not the evening hour) and 30m of the 2h focus session.
+  expect(soFar.junk).toBe(30);
+  expect(soFar.focus).toBe(30);
 });

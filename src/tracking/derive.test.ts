@@ -13,7 +13,6 @@ import {
   overnightOff,
   rangeInDay,
   retroPromptAt,
-  timeline,
 } from './derive';
 import type { AppClass, TrackingEvent } from './types';
 
@@ -176,83 +175,6 @@ describe('first chill', () => {
     const messy = [...events].reverse().concat(events);
     expect(normalizeEvents(messy)).toEqual(normalizeEvents(events));
     expect(firstChill(input(messy), settings)).toEqual(firstChill(input(events), settings));
-  });
-});
-
-describe('timeline', () => {
-  const minutesOf = (segments: { kind: string; start: number; end: number }[], kind: string) =>
-    segments.filter((x) => x.kind === kind).reduce((sum, x) => sum + (x.end - x.start), 0) / 60_000;
-
-  test('other apps is only time an app was open; an idle phone counts as off', () => {
-    const segments = timeline(
-      input(
-        [
-          ...night,
-          ...use(CHAT, '2026-10-14 12:00', '2026-10-14 12:30'),
-          ...use(YT, '2026-10-14 15:00', '2026-10-14 15:20'),
-        ],
-        {
-          now: at('2026-10-14 20:00'),
-        },
-      ),
-      180,
-    );
-    expect(minutesOf(segments, 'other')).toBe(30);
-    expect(minutesOf(segments, 'junk')).toBe(20);
-    // 4 AM to 8 PM is 16 hours; everything not in an app is off.
-    expect(minutesOf(segments, 'off')).toBe(16 * 60 - 50);
-  });
-
-  test('slivers under a minute merge into their neighbour', () => {
-    // Two chat opens 20 seconds apart: one stretch of other apps, not other / off / other.
-    const events = [
-      { kind: 'app_fg' as const, ts: at('2026-10-14 12:00'), app: CHAT },
-      { kind: 'app_bg' as const, ts: at('2026-10-14 12:10'), app: CHAT },
-      { kind: 'app_fg' as const, ts: at('2026-10-14 12:10') + 20_000, app: CHAT },
-      { kind: 'app_bg' as const, ts: at('2026-10-14 12:20'), app: CHAT },
-    ];
-    const segments = timeline(input(events, { now: at('2026-10-14 13:00') }));
-    expect(segments.map((x) => x.kind)).toEqual(['off', 'other', 'off', 'later']);
-  });
-
-  test('a short junk open is kept, not folded away', () => {
-    const quick = [
-      { kind: 'app_fg' as const, ts: at('2026-10-14 12:00'), app: YT },
-      { kind: 'app_bg' as const, ts: at('2026-10-14 12:00') + 30_000, app: YT },
-    ];
-    const segments = timeline(input(quick, { now: at('2026-10-14 13:00') }));
-    expect(segments.map((x) => x.kind)).toEqual(['off', 'junk', 'off', 'later']);
-  });
-
-  test('off / work / junk, then later', () => {
-    const segments = timeline(
-      input([...night, ...use(YT, '2026-10-14 14:20', '2026-10-14 14:45')], {
-        focus: [focus('2026-10-14 12:00', '2026-10-14 13:15')],
-        now: at('2026-10-14 15:00'),
-      }),
-    );
-    expect(segments.map((s) => s.kind)).toEqual(['off', 'work', 'off', 'junk', 'off', 'later']);
-    // Asleep, then up but not on the phone, until the first focus block.
-    expect(segments[0]).toMatchObject({
-      start: at('2026-10-14 04:00'),
-      end: at('2026-10-14 12:00'),
-    });
-    expect(segments.at(-1)).toMatchObject({
-      start: at('2026-10-14 15:00'),
-      end: at('2026-10-15 04:00'),
-    });
-  });
-
-  test('junk during a focus session shows as junk', () => {
-    const segments = timeline(
-      input(use(YT, '2026-10-14 12:30', '2026-10-14 12:40'), {
-        focus: [focus('2026-10-14 12:00', '2026-10-14 13:00')],
-        now: at('2026-10-14 13:00'),
-      }),
-    );
-    expect(
-      segments.filter((s) => s.kind !== 'off' && s.kind !== 'later').map((s) => s.kind),
-    ).toEqual(['work', 'junk', 'work']);
   });
 });
 

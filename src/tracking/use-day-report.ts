@@ -17,6 +17,7 @@ import {
 import { loadTrackingDays } from './load';
 import { useTracking } from './provider';
 import {
+  asOfSameTime,
   type Averages,
   averages,
   type DayStats,
@@ -40,8 +41,10 @@ export type DayReport =
       today: DayInput;
       stats: DayStats;
       bars: HourBar[];
-      /** The 7 days before today. */
+      /** The 7 days before today, whole days (first-junk time, the table). */
       avg: Averages;
+      /** The same 7 days up to the time of day it is now: what today's totals compare with. */
+      avgSoFar: Averages;
       /** The 14 days before today, newest first. */
       history: { input: DayInput; stats: DayStats }[];
       earlyCost: ReturnType<typeof earlyJunkCost>;
@@ -90,6 +93,11 @@ export function useDayReport(): DayReport {
     stats,
     bars: hourBars(todayInput),
     avg: averages(history.slice(0, AVERAGE_DAYS).map((h) => h.stats)),
+    avgSoFar: averages(
+      history
+        .slice(0, AVERAGE_DAYS)
+        .map((h) => dayStats(asOfSameTime(h.input, todayInput), settings)),
+    ),
     history,
     earlyCost: earlyJunkCost(
       history.map((h) => h.stats),

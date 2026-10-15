@@ -1,10 +1,8 @@
-import { useIsFocused } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { ChillCreditCard } from '@/components/chill-credit-card';
-import { FirstChillCard } from '@/components/first-chill-card';
-import { PermissionCard } from '@/components/permission-card';
+import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { RetroFocusCard } from '@/components/retro-focus-card';
 import { UpNextCard } from '@/components/up-next-card';
 import { getHabitsForDay } from '@/db/repos/day';
@@ -15,6 +13,7 @@ import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
 import { useMockModeValue } from '@/tracking/mock-mode';
+import { useDayReport } from '@/tracking/use-day-report';
 import { useTrackingDay } from '@/tracking/use-tracking-day';
 import { useSettings } from '@/settings/provider';
 import { type Day, daysBetween, formatDayLabel, minuteOfDay } from '@/time';
@@ -38,12 +37,11 @@ export default function TodayScreen() {
   const day = useToday();
   const mockMode = useMockModeValue();
   const now = useNow();
-  // The day's timeline draws itself each time you come to Today.
-  const focused = useIsFocused();
   const settings = useSettings();
   const habits = useDbQuery(`habits:${day}`, (db) => getHabitsForDay(db, day, settings));
   const routines = useDbQuery('routines', listRoutines);
   const tracking = useTrackingDay(day);
+  const report = useDayReport();
   // "Day 14": days since the first habit was added, counting today.
   const firstDay = (habits ?? []).reduce<Day | null>(
     (first, h) => (first === null || h.createdDay < first ? h.createdDay : first),
@@ -105,11 +103,7 @@ export default function TodayScreen() {
         </Animated.View>
       ) : null}
       <Animated.View entering={motion.enterItem(1)} layout={motion.layout}>
-        {tracking.status === 'permission' ? (
-          <PermissionCard />
-        ) : (
-          <FirstChillCard tracking={tracking} focused={focused} />
-        )}
+        <FirstJunkCard report={report} />
       </Animated.View>
       <Animated.View entering={motion.enterItem(2)}>
         <View style={styles.twoUp}>
