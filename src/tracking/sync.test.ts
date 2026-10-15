@@ -34,6 +34,7 @@ async function testDb() {
       finalizeAsync: async () => {},
     }),
     withExclusiveTransactionAsync: async (task: (tx: unknown) => Promise<void>) => task(db),
+    withTransactionAsync: async (task: () => Promise<void>) => task(),
   } as unknown as SQLiteDatabase;
   return { db, raw };
 }

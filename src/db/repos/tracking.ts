@@ -9,8 +9,10 @@ import { notifyDbChanged } from '../events';
 export async function insertEvents(db: SQLiteDatabase, device: string, events: TrackingEvent[]) {
   if (events.length === 0) return 0;
   let added = 0;
-  await db.withExclusiveTransactionAsync(async (tx) => {
-    const statement = await tx.prepareAsync(
+  // A plain transaction on this connection: an exclusive one opens a second connection, which
+  // can collide with other writers. INSERT OR IGNORE keeps it safe to interleave.
+  await db.withTransactionAsync(async () => {
+    const statement = await db.prepareAsync(
       'INSERT OR IGNORE INTO device_event (device, kind, app, ts) VALUES (?, ?, ?, ?)',
     );
     try {

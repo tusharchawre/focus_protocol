@@ -4,8 +4,9 @@
 import * as BackgroundTask from 'expo-background-task';
 import { openDatabaseAsync } from 'expo-sqlite';
 import * as TaskManager from 'expo-task-manager';
+import { AppState } from 'react-native';
 
-import { DATABASE_NAME } from '@/db/migrate';
+import { BUSY_TIMEOUT_MS, DATABASE_NAME } from '@/db/migrate';
 import { getSettings } from '@/db/repos/settings';
 
 import { androidSource } from './android';
@@ -22,8 +23,11 @@ if (source) {
   TaskManager.defineTask(TASK, async () => {
     // A mock scenario is on: the real data isn't the database in use, so leave it alone.
     if (readMockMode()) return BackgroundTask.BackgroundTaskResult.Success;
+    // The app is open: it syncs on its own, so don't open a second connection beside it.
+    if (AppState.currentState === 'active') return BackgroundTask.BackgroundTaskResult.Success;
     const db = await openDatabaseAsync(DATABASE_NAME);
     try {
+      await db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
       await syncTracking(db, source, await getSettings(db));
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch (error) {

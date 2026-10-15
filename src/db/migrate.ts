@@ -7,12 +7,19 @@ import { migrations } from './schema';
 
 export const DATABASE_NAME = 'focus-protocol.db';
 
+/** How long a connection waits for another one's lock before giving up. */
+export const BUSY_TIMEOUT_MS = 5000;
+
 /**
  * Runs on open: enables FKs, applies migrations newer than user_version, then fills in
  * any missing settings and app tags with defaults.
  */
 export async function migrate(db: SQLiteDatabase) {
-  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // busy_timeout: another connection (the background sync) may hold a lock for a moment;
+  // wait for it instead of failing with "database is locked".
+  await db.execAsync(
+    `PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`,
+  );
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const current = row?.user_version ?? 0;
 
