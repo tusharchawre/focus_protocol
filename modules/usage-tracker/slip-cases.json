@@ -1,0 +1,558 @@
+{
+  "wouldSlip": [
+    {
+      "name": "no focus, 1h after waking: Slip",
+      "junkStart": 1792153200000,
+      "wakeAt": 1792149600000,
+      "focus": [],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": true
+    },
+    {
+      "name": "no focus, exactly 2h after waking: Earned",
+      "junkStart": 1792156800000,
+      "wakeAt": 1792149600000,
+      "focus": [],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": false
+    },
+    {
+      "name": "no focus, 1m short of 2h: Slip",
+      "junkStart": 1792156740000,
+      "wakeAt": 1792149600000,
+      "focus": [],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": true
+    },
+    {
+      "name": "60m focus ended before: Earned",
+      "junkStart": 1792159200000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792155600000,
+          "minutes": 60
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": false
+    },
+    {
+      "name": "59m focus before: Slip",
+      "junkStart": 1792159200000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792155600000,
+          "minutes": 59
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": true
+    },
+    {
+      "name": "focus ending exactly at the Junk counts",
+      "junkStart": 1792159200000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792159200000,
+          "minutes": 60
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": false
+    },
+    {
+      "name": "focus after the Junk does not count, but means focus was logged",
+      "junkStart": 1792159200000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792162800000,
+          "minutes": 90
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": true
+    },
+    {
+      "name": "two sessions add up: Earned",
+      "junkStart": 1792166400000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792155600000,
+          "minutes": 30
+        },
+        {
+          "end": 1792162800000,
+          "minutes": 30
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": false
+    },
+    {
+      "name": "any focus switches to the focus rule even late in the day",
+      "junkStart": 1792177200000,
+      "wakeAt": 1792148400000,
+      "focus": [
+        {
+          "end": 1792180800000,
+          "minutes": 10
+        }
+      ],
+      "focusMinutesBeforeChill": 60,
+      "earnedAfterWakeMin": 120,
+      "expected": true
+    }
+  ],
+  "nudgeDecision": [
+    {
+      "name": "Instagram 1h after waking: slip",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "slip"
+    },
+    {
+      "name": "3h after waking: earned",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792159200000,
+        "sessionStart": 1792159200000
+      },
+      "expected": "earned"
+    },
+    {
+      "name": "not Junk: wait",
+      "input": {
+        "isJunk": false,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "Tail before waking: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792130400000,
+        "sessionStart": 1792130400000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "wake unknown, before the wake target: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": null,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792144800000,
+        "sessionStart": 1792144800000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "wake unknown, after the target: judged from it",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": null,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "slip"
+    },
+    {
+      "name": "Free block: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792197000000,
+        "sessionStart": 1792197000000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "in a call: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": true,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "sick day: idle",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "sick",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "rest day: idle",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "rest",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "already decided today: idle",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": true,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152000000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "browser at 2m: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": true,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152120000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "browser at 3m: slip, judged from its start",
+      "input": {
+        "isJunk": true,
+        "isBrowser": true,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792152180000,
+        "sessionStart": 1792152000000
+      },
+      "expected": "slip"
+    },
+    {
+      "name": "browser crossing 3m after the 2h mark began before it: slip from the start",
+      "input": {
+        "isJunk": true,
+        "isBrowser": true,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792155660000,
+        "sessionStart": 1792155480000
+      },
+      "expected": "slip"
+    },
+    {
+      "name": "session from before the day: wait",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792123800000,
+        "sessionStart": 1792122900000
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "focus earned it: earned",
+      "input": {
+        "isJunk": true,
+        "isBrowser": false,
+        "graceMin": 3,
+        "dayStart": 1792123200000,
+        "dayEnd": 1792209600000,
+        "wakeAt": 1792148400000,
+        "assumedWakeAt": 1792148400000,
+        "freeBlocks": [
+          {
+            "start": 1792195200000,
+            "end": 1792202400000
+          }
+        ],
+        "inCall": false,
+        "dayType": "normal",
+        "decided": false,
+        "focus": [
+          {
+            "end": 1792155600000,
+            "minutes": 75
+          }
+        ],
+        "focusMinutesBeforeChill": 60,
+        "earnedAfterWakeMin": 120,
+        "now": 1792159200000,
+        "sessionStart": 1792159200000
+      },
+      "expected": "earned"
+    }
+  ]
+}

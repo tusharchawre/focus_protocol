@@ -13,6 +13,7 @@ import {
 
 import { classOf } from './apps';
 import type { Confirmation, DayType } from './focus';
+import { wouldSlip } from './slip-rule';
 import type { AppClass, TrackingEvent } from './types';
 
 export type Interval = { start: number; end: number };
@@ -480,7 +481,6 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
 
   const dayFocus = input.focus.filter((f) => f.end > window.start && f.start < window.end);
   let rule: ChillRule;
-  let earned: boolean;
   if (dayFocus.length === 0) {
     rule = {
       kind: 'time',
@@ -488,17 +488,22 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
       wakeAt: wake.at,
       assumedWake: wake.status === 'sleepless',
     };
-    earned = chill.start >= wake.at + settings.earnedAfterWakeMin * MINUTE;
   } else {
     const before = dayFocus.filter((f) => f.end <= chill.start);
-    const minutes = before.reduce((sum, f) => sum + f.minutes, 0);
     rule = {
       kind: 'focus',
-      minutes,
+      minutes: before.reduce((sum, f) => sum + f.minutes, 0),
       source: before.some((f) => f.source !== 'timer') ? 'logged' : 'timer',
     };
-    earned = minutes >= settings.focusMinutesBeforeChill;
   }
+  // The same rule the phone's First-Junk watcher runs natively (slip-rule.ts).
+  const earned = !wouldSlip({
+    junkStart: chill.start,
+    wakeAt: wake.at,
+    focus: dayFocus,
+    focusMinutesBeforeChill: settings.focusMinutesBeforeChill,
+    earnedAfterWakeMin: settings.earnedAfterWakeMin,
+  });
   return {
     status: earned ? 'earned' : 'slip',
     at: chill.start,
