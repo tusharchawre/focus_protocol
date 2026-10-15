@@ -38,6 +38,7 @@ private const val DEVICE_STARTUP = 27
 
 /** Interface name prefixes used for Wi-Fi hotspot, USB and Bluetooth tethering. */
 private val TETHER_INTERFACES = listOf("ap", "swlan", "softap", "rndis", "bt-pan", "ncm")
+private const val NOTIFICATION_REQUEST = 4102
 
 /**
  * Reads Android usage events for Focus Protocol. Everything stays on the phone: events go
@@ -75,7 +76,54 @@ class UsageTrackerModule : Module() {
     Function("getUtilityState") {
       mapOf("hotspot" to isTethering(), "call" to isInCall())
     }
+
+    // ─── First-Junk watcher ───────────────────────────────────────────────────
+    // JS hands over the rules (config) and what it knows about today (day state); the
+    // foreground service decides natively, so it works with the app closed.
+
+    Function("configureWatcher") { json: String ->
+      val store = WatcherStore(context)
+      store.setConfig(json)
+      if (store.config()?.enabled == true) FirstJunkService.start(context)
+      else FirstJunkService.stop(context)
+    }
+
+    Function("pushWatcherDay") { json: String ->
+      WatcherStore(context).setDay(json)
+    }
+
+    /** "Not Junk" taps from nudges, as a JSON array, cleared as they're handed over. */
+    Function("takePendingNotJunk") { WatcherStore(context).takePendingNotJunk() }
+
+    Function("watcherStats") {
+      val store = WatcherStore(context)
+      val config = store.config()
+      val day = config?.let { DayClock(it.timeZone, it.boundaryHour).dayOf(System.currentTimeMillis()) }
+      mapOf(
+        "enabled" to (config?.enabled ?: false),
+        "day" to day,
+        "pollsToday" to (day?.let { store.pollsToday(it) } ?: 0),
+        "idleDay" to store.idleDay,
+      )
+    }
+
+    Function("hasNotificationPermission") { hasNotificationPermission() }
+
+    /** Asks for POST_NOTIFICATIONS (Android 13+); the answer is read again later. */
+    Function("requestNotificationPermission") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+        appContext.currentActivity?.requestPermissions(
+          arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+          NOTIFICATION_REQUEST,
+        )
+      }
+    }
   }
+
+  private fun hasNotificationPermission(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+      PackageManager.PERMISSION_GRANTED
 
   private fun startActivity(intent: Intent) {
     val activity = appContext.currentActivity
