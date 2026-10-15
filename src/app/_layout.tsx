@@ -1,13 +1,3 @@
-import {
-  InstrumentSans_400Regular,
-  InstrumentSans_500Medium,
-  InstrumentSans_600SemiBold,
-  InstrumentSans_700Bold,
-} from '@expo-google-fonts/instrument-sans';
-import {
-  InstrumentSerif_400Regular,
-  InstrumentSerif_400Regular_Italic,
-} from '@expo-google-fonts/instrument-serif';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as NavigationBar from 'expo-navigation-bar';
@@ -49,13 +39,15 @@ const theme = {
 };
 
 export default function RootLayout() {
+  // Local copies with overlapping outlines merged (scripts/fix-fonts.py); the Google Fonts
+  // originals render with filled-in d, e and 4 on some Android phones.
   const [fontsLoaded, fontError] = useFonts({
-    InstrumentSans_400Regular,
-    InstrumentSans_500Medium,
-    InstrumentSans_600SemiBold,
-    InstrumentSans_700Bold,
-    InstrumentSerif_400Regular,
-    InstrumentSerif_400Regular_Italic,
+    InstrumentSans_400Regular: require('../../assets/fonts/InstrumentSans_400Regular.ttf'),
+    InstrumentSans_500Medium: require('../../assets/fonts/InstrumentSans_500Medium.ttf'),
+    InstrumentSans_600SemiBold: require('../../assets/fonts/InstrumentSans_600SemiBold.ttf'),
+    InstrumentSans_700Bold: require('../../assets/fonts/InstrumentSans_700Bold.ttf'),
+    InstrumentSerif_400Regular: require('../../assets/fonts/InstrumentSerif_400Regular.ttf'),
+    InstrumentSerif_400Regular_Italic: require('../../assets/fonts/InstrumentSerif_400Regular_Italic.ttf'),
   });
   const ready = fontsLoaded || !!fontError;
   // Mock tracking runs on a scratch copy of the database; changing it reopens the app there.

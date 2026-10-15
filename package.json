@@ -3,8 +3,6 @@
   "main": "index.ts",
   "version": "1.0.0",
   "dependencies": {
-    "@expo-google-fonts/instrument-sans": "^0.4.2",
-    "@expo-google-fonts/instrument-serif": "^0.4.1",
     "expo": "~57.0.29",
     "expo-background-task": "~57.0.21",
     "expo-constants": "~57.0.22",
