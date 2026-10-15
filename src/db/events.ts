@@ -2,6 +2,8 @@
 // list the topics it depends on, so a habit check doesn't reload two weeks of tracking.
 
 export type DbTopic =
+  /** Answers to Unconfirmed windows, and day types (sick, leave, rest). */
+  | 'answers'
   | 'habits'
   | 'logs'
   | 'routines'

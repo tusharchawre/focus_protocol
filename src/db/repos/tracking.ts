@@ -125,6 +125,26 @@ export async function getAppInfos(
   return result;
 }
 
+/**
+ * Every cached label, without icons (those are big): names of launchable apps, and which
+ * packages are cached and fresh, so only the rest need asking the phone.
+ */
+export async function getCachedAppNames(db: SQLiteDatabase, now = Date.now()) {
+  const rows = await db.getAllAsync<{
+    package: string;
+    name: string;
+    launchable: number;
+    fetched_at: number;
+  }>('SELECT package, name, launchable, fetched_at FROM app_info');
+  const names = new Map<string, string>();
+  const known = new Set<string>();
+  for (const row of rows) {
+    if (now - row.fetched_at < APP_INFO_MAX_AGE_MS) known.add(row.package);
+    if (row.launchable) names.set(row.package, row.name);
+  }
+  return { names, known };
+}
+
 /** The last utility event per kind ('call', 'hotspot'), to tell a change from a repeat. */
 export async function lastUtilityEvents(db: SQLiteDatabase, device: string) {
   const rows = await db.getAllAsync<{ app: string; kind: TrackingEvent['kind'] }>(

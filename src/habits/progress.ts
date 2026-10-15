@@ -26,13 +26,16 @@ export function isScheduledOn(habit: Pick<Habit, 'schedule'>, day: Day): boolean
 
 /**
  * Consecutive scheduled days done, ending today (or yesterday if today isn't done yet).
- * Freeze day: one missed scheduled day per week doesn't break the streak.
+ * Freeze day: one missed scheduled day per week doesn't break the streak. `skipped` days (sick,
+ * leave, rest) are passed over: missing one neither breaks the streak nor uses the freeze, and
+ * doing the habit anyway still counts.
  */
 export function streakOf(
   habit: Pick<Habit, 'type' | 'quota' | 'schedule' | 'createdDay'>,
   totals: DayTotals,
   today: Day,
   weekStartsOn: WeekStartsOn,
+  skipped: ReadonlySet<Day> = new Set(),
 ): number {
   const doneOn = (day: Day) => isDone(habit, totals.get(day) ?? 0);
   const frozenWeeks = new Set<Day>();
@@ -45,6 +48,7 @@ export function streakOf(
       streak++;
       continue;
     }
+    if (skipped.has(day)) continue;
     const week = weekStart(day, weekStartsOn);
     if (frozenWeeks.has(week)) break;
     frozenWeeks.add(week);

@@ -230,6 +230,72 @@ export const migrations: Migration[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
+
+  // v11: "no focus logged: earned after 13:00" became "earned 2h after waking". Carry a
+  // changed value over as minutes after the wake target (13:00 − 11:00 = 120).
+  async (db) => {
+    const rows = await db.getAllAsync<{ key: string; value: string }>(
+      "SELECT key, value FROM settings WHERE key IN ('earnedAfterTime', 'wakeTarget')",
+    );
+    const value = (key: string) => {
+      const row = rows.find((r) => r.key === key);
+      return row ? (JSON.parse(row.value) as string) : null;
+    };
+    const earnedAfter = value('earnedAfterTime');
+    if (earnedAfter === null) return;
+    const minutes = (time: string) => {
+      const [h, m] = time.split(':').map(Number);
+      return h * 60 + m;
+    };
+    const afterWake =
+      (minutes(earnedAfter) - minutes(value('wakeTarget') ?? '11:00') + 1440) % 1440;
+    await db.execAsync(`
+      INSERT OR REPLACE INTO settings (key, value) VALUES ('earnedAfterWakeMin', '${afterWake || 120}');
+      DELETE FROM settings WHERE key = 'earnedAfterTime';
+    `);
+  },
+
+  // v12: focus needs evidence. Idle time inside a work block is Unconfirmed (derived, never
+  // stored) until answered here; a day can be marked sick, leave or rest. Both are append-only:
+  // undo appends a row that reverses an earlier one, like habit_log.
+  `
+  CREATE TABLE focus_confirmation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL, -- logical day from dayOf()
+    window_start INTEGER NOT NULL,
+    window_end INTEGER NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('focus', 'partial', 'not')),
+    minutes INTEGER, -- partial only
+    created_at INTEGER NOT NULL,
+    reverses_id INTEGER UNIQUE REFERENCES focus_confirmation(id)
+  );
+  CREATE INDEX focus_confirmation_day ON focus_confirmation (day);
+
+  CREATE TABLE day_mark (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('normal', 'sick', 'leave', 'rest')),
+    created_at INTEGER NOT NULL,
+    reverses_id INTEGER UNIQUE REFERENCES day_mark(id)
+  );
+  CREATE INDEX day_mark_day ON day_mark (day);
+
+  CREATE TRIGGER focus_confirmation_no_update BEFORE UPDATE ON focus_confirmation
+    BEGIN SELECT RAISE(ABORT, 'focus_confirmation is append-only'); END;
+  CREATE TRIGGER focus_confirmation_no_delete BEFORE DELETE ON focus_confirmation
+    BEGIN SELECT RAISE(ABORT, 'focus_confirmation is append-only'); END;
+  CREATE TRIGGER day_mark_no_update BEFORE UPDATE ON day_mark
+    BEGIN SELECT RAISE(ABORT, 'day_mark is append-only'); END;
+  CREATE TRIGGER day_mark_no_delete BEFORE DELETE ON day_mark
+    BEGIN SELECT RAISE(ABORT, 'day_mark is append-only'); END;
+
+  INSERT OR IGNORE INTO settings (key, value) VALUES
+    ('priceLabsBlock', '{"start":"12:00","end":"18:00"}'),
+    ('unconfirmedMinMin', '30'),
+    ('suggestRestAfter', '"15:00"'),
+    ('suggestRestIdleMin', '240'),
+    ('restSuggestDismissedDay', 'null');
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

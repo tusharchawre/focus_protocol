@@ -1,24 +1,28 @@
-import { useMemo } from 'react';
+import { useEffect } from 'react';
 
 import type { DbTopic } from '@/db/events';
-import { getAppInfos } from '@/db/repos/tracking';
+import { getAppInfos, getCachedAppNames } from '@/db/repos/tracking';
 import { useDbQuery } from '@/db/use-db-query';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
-import { addDays } from '@/time';
+import type { Settings } from '@/settings/model';
+import { addDays, type Day } from '@/time';
 
 import {
   chillCredit,
   type ChillCredit,
   type DayInput,
   dayWindow,
-  overnightOff,
-  type OffWindow,
+  type Interval,
   retroPromptAt,
   utilityWindows,
+  type Wake,
+  wakeFor,
 } from './derive';
+import { focusWindows, type FocusWindows, restSuggestion } from './focus';
 import { loadTrackingDays } from './load';
+import { readSnapshot, saveSnapshot } from './snapshot';
 import { useTracking } from './provider';
 import {
   asOfSameTime,
@@ -35,10 +39,12 @@ import {
 const HISTORY_DAYS = 14;
 const AVERAGE_DAYS = 7;
 
-/** Today changes with tracking, focus logs, settings and focus flags on habits. */
-const TODAY_TOPICS: DbTopic[] = ['tracking', 'sessions', 'settings', 'habits'];
-/** Earlier days only change when tracking or settings do (and on return to the app). */
-const HISTORY_TOPICS: DbTopic[] = ['tracking', 'settings', 'habits'];
+/** Today changes with tracking, focus logs, answers, settings and focus flags on habits. */
+const TODAY_TOPICS: DbTopic[] = ['tracking', 'sessions', 'answers', 'settings', 'habits'];
+/** Earlier days change with tracking, answers or settings (and on return to the app). */
+const HISTORY_TOPICS: DbTopic[] = ['tracking', 'answers', 'settings', 'habits'];
+/** Days back whose unanswered windows the Activity sheet lists. */
+const UNANSWERED_DAYS = 7;
 
 export type DayReport =
   | { status: 'loading' }
@@ -56,11 +62,20 @@ export type DayReport =
       avgSoFar: Averages;
       /** The 14 days before today, newest first; empty until loaded. */
       history: { input: DayInput; stats: DayStats }[];
+      /** Today's work-block idle windows: unanswered, answered, Off. */
+      windows: FocusWindows;
+      /** Unanswered windows on the 7 days before today, newest first. */
+      pastUnconfirmed: { day: Day; window: Interval }[];
+      /** Idle minutes when today looks like a rest day (the suggestion), else null. */
+      restIdle: number | null;
+      /** Junk minutes per hour for the 7 days before today, newest first (the heatmap). */
+      heat: number[][];
       earlyCost: ReturnType<typeof earlyJunkCost>;
       credit: ChillCredit;
-      night: OffWindow | null;
+      /** Last night's idle stretch, ending at waking; null when sleepless or not yet up. */
+      night: Interval | null;
       utility: ReturnType<typeof utilityWindows>;
-      /** "Phone was off until …. Worked before this?": when the phone came on, or null. */
+      /** Retro Focus ("Phone off until …"): the wake time, or null when there's nothing to ask. */
       retroAt: number | null;
     };
 
@@ -91,52 +106,129 @@ export function useDayReport(): DayReport {
     HISTORY_TOPICS,
   );
 
-  const history = useMemo(
-    () => (historyLoaded ?? []).map((input) => ({ input, stats: dayStats(input, settings) })),
-    [historyLoaded, settings],
-  );
-  const historyDerived = useMemo(
-    () => ({
-      avg: averages(history.slice(0, AVERAGE_DAYS).map((h) => h.stats)),
-      earlyCost: earlyJunkCost(
-        history.map((h) => h.stats),
-        settings.earnedAfterTime,
-        settings.dayBoundaryHour,
-      ),
-    }),
-    [history, settings.earnedAfterTime, settings.dayBoundaryHour],
-  );
+  const historyDerived = deriveHistory(historyLoaded ?? NO_DAYS, settings);
 
-  if (!todayLoaded) return { status: 'loading' };
-  const todayInput = { ...todayLoaded[0], now: Math.max(now, todayLoaded[0].now) };
+  if (!todayLoaded) {
+    // First frames after launch: what Today showed last time, until the database answers.
+    const last =
+      source.available && permitted !== false ? readSnapshot<Ready>(source.device, today) : null;
+    return last ?? { status: 'loading' };
+  }
   if (!source.available) {
     return {
       status: 'unavailable',
-      focus: todayInput.focus.reduce((sum, f) => sum + f.minutes, 0),
+      focus: todayLoaded[0].focus.reduce((sum, f) => sum + f.minutes, 0),
     };
   }
   if (permitted === false) return { status: 'permission' };
+  return deriveToday(todayLoaded[0], now, settings, source.device, historyDerived);
+}
 
-  const stats = dayStats(todayInput, settings);
-  const window = dayWindow(today, todayInput.config);
-  const night = overnightOff(
-    todayInput.events,
-    today,
-    todayInput.config,
-    settings.overnightMinMinutes,
+// ─── Shared derivations ──────────────────────────────────────────────────────
+// Today and the Activity sheet read the same loaded days (the query cache hands both the same
+// arrays), so everything derived from them is computed once and reused by whichever screen
+// asks second.
+
+type HistoryDerived = {
+  history: { input: DayInput; stats: DayStats }[];
+  avg: Averages;
+  earlyCost: ReturnType<typeof earlyJunkCost>;
+  heat: number[][];
+  pastUnconfirmed: { day: Day; window: Interval }[];
+};
+
+const NO_DAYS: DayInput[] = [];
+const historyCache = new WeakMap<DayInput[], { settings: Settings; value: HistoryDerived }>();
+
+function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {
+  const cached = historyCache.get(days);
+  if (cached?.settings === settings) return cached.value;
+  const history = days.map((input) => ({ input, stats: dayStats(input, settings) }));
+  const pastUnconfirmed = history
+    .slice(0, UNANSWERED_DAYS)
+    .flatMap(({ input }) =>
+      focusWindows(input, settings).unconfirmed.map((window) => ({ day: input.day, window })),
+    );
+  const value = {
+    pastUnconfirmed,
+    history,
+    avg: averages(history.slice(0, AVERAGE_DAYS).map((h) => h.stats)),
+    earlyCost: earlyJunkCost(
+      history.map((h) => h.stats),
+      settings.earnedAfterWakeMin,
+    ),
+    heat: history.slice(0, AVERAGE_DAYS).map((h) => hourBars(h.input).map((b) => b.junk)),
+  };
+  historyCache.set(days, { settings, value });
+  return value;
+}
+
+const soFarCache = new WeakMap<
+  HistoryDerived,
+  { key: string; settings: Settings; value: Averages }
+>();
+
+/** The last 7 days up to the time of day it is now; recomputed once a minute at most. */
+function averageSoFar(derived: HistoryDerived, today: DayInput, settings: Settings): Averages {
+  const key = `${today.day}|${Math.floor(today.now / 60_000)}`;
+  const cached = soFarCache.get(derived);
+  if (cached?.key === key && cached.settings === settings) return cached.value;
+  const value = averages(
+    derived.history
+      .slice(0, AVERAGE_DAYS)
+      .map((h) => dayStats(asOfSameTime(h.input, today), settings)),
   );
-  return {
+  soFarCache.set(derived, { key, settings, value });
+  return value;
+}
+
+type Ready = Extract<DayReport, { status: 'ready' }>;
+
+const todayCache = new WeakMap<
+  DayInput,
+  { now: number; settings: Settings; history: HistoryDerived; value: Ready }
+>();
+
+/**
+ * Today's report, worked out once per minute (the clock's resolution) and shared: Today and
+ * the Activity sheet get the very same object, so charts given its arrays don't redraw.
+ */
+function deriveToday(
+  loaded: DayInput,
+  clock: number,
+  settings: Settings,
+  device: string,
+  historyDerived: HistoryDerived,
+): Ready {
+  const now = Math.max(clock, loaded.now);
+  const cached = todayCache.get(loaded);
+  if (
+    cached &&
+    Math.floor(cached.now / 60_000) === Math.floor(now / 60_000) &&
+    cached.settings === settings &&
+    cached.history === historyDerived
+  ) {
+    return cached.value;
+  }
+  const todayInput = lockWake({ ...loaded, now }, device, settings);
+  const stats = dayStats(todayInput, settings);
+  const window = dayWindow(loaded.day, todayInput.config);
+  const night = stats.wake.status === 'awake' ? stats.wake.sleep : null;
+  const windows = focusWindows(todayInput, settings);
+  const normal = (todayInput.dayType ?? 'normal') === 'normal';
+  const value: Ready = {
     status: 'ready',
     today: todayInput,
     stats,
-    bars: hourBars(todayInput),
+    bars: hourBars(todayInput, stats.wake.status === 'awake' ? stats.wake.at : null, windows),
+    windows,
+    pastUnconfirmed: historyDerived.pastUnconfirmed,
+    restIdle:
+      settings.restSuggestDismissedDay === loaded.day ? null : restSuggestion(todayInput, settings),
     avg: historyDerived.avg,
-    avgSoFar: averages(
-      history
-        .slice(0, AVERAGE_DAYS)
-        .map((h) => dayStats(asOfSameTime(h.input, todayInput), settings)),
-    ),
-    history,
+    avgSoFar: averageSoFar(historyDerived, todayInput, settings),
+    history: historyDerived.history,
+    heat: historyDerived.heat,
     earlyCost: historyDerived.earlyCost,
     credit: chillCredit(todayInput, {
       perFocusHour: settings.chillCreditPerFocusHour,
@@ -150,30 +242,83 @@ export function useDayReport(): DayReport {
       night,
       focus: todayInput.focus,
       chill: stats.chill,
-      dismissed: settings.retroPromptDismissedDay === today,
+      // Nothing is asked on a sick, leave or rest day.
+      dismissed: settings.retroPromptDismissedDay === loaded.day || !normal,
       dayStart: window.start,
       now: todayInput.now,
     }),
   };
+  todayCache.set(loaded, { now, settings, history: historyDerived, value });
+  return value;
+}
+
+/** Keeps Today's snapshot current, for an instant first frame on the next launch. */
+export function useSaveTodaySnapshot(report: DayReport) {
+  const { source } = useTracking();
+  useEffect(() => {
+    if (report.status === 'ready') saveSnapshot(source.device, report);
+  }, [report, source.device]);
+}
+
+/** Wakes that can no longer change, per device, day and the settings that decide them. */
+const settledWakes = new Map<string, Wake>();
+
+/**
+ * Today's input with its wake locked in once settled (past the sleep window, up and about),
+ * so later events can't move it and it isn't searched for again on every render.
+ */
+function lockWake(input: DayInput, device: string, settings: Settings): DayInput {
+  const key = wakeKey(device, input.day, settings);
+  const locked = settledWakes.get(key);
+  if (locked) return { ...input, wake: locked };
+  const wake = wakeFor(input, settings);
+  if (wake.settled) settledWakes.set(key, wake);
+  return { ...input, wake };
+}
+
+function wakeKey(device: string, day: Day, s: Settings) {
+  return [
+    device,
+    day,
+    s.timeZone,
+    s.dayBoundaryHour,
+    s.overnightMinMinutes,
+    s.glanceMaxMinutes,
+    s.sleepWindow.start,
+    s.sleepWindow.end,
+    s.wakeTarget,
+  ].join('|');
 }
 
 /**
- * App labels for just these packages, from the cache (asking the phone only for new ones).
+ * App labels for these packages. All cached labels load once (no icons) and are shared by every
+ * screen, so names show on the first frame; only packages never seen before ask the phone.
  * Unknown packages fall back to a readable part of their name.
  */
 export function useAppNames(packages: string[]): Map<string, string> {
   const { source } = useTracking();
-  const key = [...new Set(packages)].sort().join(',');
-  const names = useDbQuery(
-    `app-names:${source.device}:${key}`,
+  const cached = useDbQuery(
+    `app-names:${source.device}`,
+    async (db) => (source.available ? getCachedAppNames(db) : null),
+    ['tracking'],
+  );
+  const missing = cached
+    ? [...new Set(packages)]
+        .filter((p) => !cached.known.has(p))
+        .sort()
+        .join(',')
+    : '';
+  const fetched = useDbQuery(
+    `app-names-new:${source.device}:${missing}`,
     async (db) => {
-      if (!key || !source.available) return new Map<string, string>();
-      const infos = await getAppInfos(db, source, key.split(','));
+      if (!missing) return EMPTY;
+      const infos = await getAppInfos(db, source, missing.split(','));
       return new Map([...infos].map(([pkg, info]) => [pkg, info.name]));
     },
     ['tracking'],
   );
-  return names ?? EMPTY;
+  if (!cached) return EMPTY;
+  return fetched && fetched.size > 0 ? new Map([...cached.names, ...fetched]) : cached.names;
 }
 
 const EMPTY = new Map<string, string>();

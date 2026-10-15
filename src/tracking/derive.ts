@@ -6,13 +6,13 @@ import {
   addDays,
   type Day,
   type DayConfig,
-  minuteOfDay,
   minutesSinceDayStart,
   parseTimeOfDay,
   timestampAt,
 } from '@/time';
 
 import { classOf } from './apps';
+import type { Confirmation, DayType } from './focus';
 import type { AppClass, TrackingEvent } from './types';
 
 export type Interval = { start: number; end: number };
@@ -122,12 +122,16 @@ export function appUses(events: TrackingEvent[], now: number): AppUse[] {
 function pairUses(events: TrackingEvent[], now: number): AppUse[] {
   const uses: AppUse[] = [];
   let open: { app: string; start: number } | null = null;
+  let lastTs = 0;
   const close = (end: number) => {
     if (open && end > open.start) uses.push({ app: open.app, start: open.start, end });
     open = null;
   };
   for (const e of normalizeEvents(events)) {
     if (e.ts > now) break;
+    // A startup without a shutdown before it (battery died): the app ended by the last event.
+    if (e.kind === 'startup') close(lastTs);
+    lastTs = e.ts;
     if (e.kind === 'app_fg' && e.app) {
       close(e.ts);
       open = { app: e.app, start: e.ts };
@@ -161,65 +165,178 @@ export function utilityWindows(
   return windows.sort((a, b) => a.start - b.start);
 }
 
-export type OffWindow = Interval & { source: 'shutdown' | 'screen' };
+// ─── Sleep and wake ──────────────────────────────────────────────────────────
 
-/** Shutdown → startup pairs, and screen off → on pairs, in time order. */
-function offWindows(events: TrackingEvent[]) {
-  const shutdowns: OffWindow[] = [];
-  const screens: OffWindow[] = [];
-  let shutdownAt: number | null = null;
-  let screenOffAt: number | null = null;
+export type SleepSettings = {
+  /** An idle stretch at least this long that overlaps the sleep window is the night. */
+  overnightMinMinutes: number;
+  /** Phone use shorter than this (a glance at a notification) doesn't end an idle stretch. */
+  glanceMaxMinutes: number;
+  /** The night's idle stretch must overlap this window ('00:00'–'08:00'). */
+  sleepWindow: { start: string; end: string };
+  /** Assumed wake time on a sleepless day. */
+  wakeTarget: string;
+};
+
+/**
+ * When the day really started.
+ * - awake: the end of the night's idle stretch. Until `settled`, a later, longer stretch
+ *   can still replace it (up at 05:00, back to sleep 06:30–11:00 moves it to 11:00).
+ * - sleepless: no idle stretch long enough overlapped the sleep window; `at` is the wake
+ *   target, assumed.
+ * - pending: the night isn't over yet.
+ */
+export type Wake =
+  | { status: 'awake'; at: number; sleep: Interval; settled: boolean }
+  | { status: 'sleepless'; at: number; settled: true }
+  | { status: 'pending'; settled: false };
+
+/** The sleep window that leads into `day` (00:00–08:00 on the morning the day starts). */
+export function sleepWindowFor(
+  day: Day,
+  range: { start: string; end: string },
+  config: DayConfig,
+): Interval {
+  const startMin = parseTimeOfDay(range.start);
+  const endMin = parseTimeOfDay(range.end);
+  // timestampAt puts times before the boundary on the next date, so step back a day for them.
+  const end =
+    endMin < config.boundaryHour * 60
+      ? timestampAt(addDays(day, -1), range.end, config)
+      : timestampAt(day, range.end, config);
+  return { start: end - ((endMin - startMin + 1440) % 1440 || 1440) * MINUTE, end };
+}
+
+/** Earliest event a day needs: enough before the sleep window to see a night that began early. */
+export function lookbackStart(day: Day, config: DayConfig, settings: SleepSettings): number {
+  const window = sleepWindowFor(day, settings.sleepWindow, config);
+  return Math.min(
+    dayWindow(day, config).start,
+    window.start - settings.overnightMinMinutes * MINUTE - HOUR,
+  );
+}
+
+/** Screen-on stretches (unlock or screen on → screen off or shutdown); one still on runs to `now`. */
+function screenOn(events: TrackingEvent[], now: number): Interval[] {
+  const list: Interval[] = [];
+  let on: number | null = null;
   for (const e of normalizeEvents(events)) {
-    if (e.kind === 'shutdown') shutdownAt ??= e.ts;
-    if (e.kind === 'startup' && shutdownAt !== null) {
-      shutdowns.push({ start: shutdownAt, end: e.ts, source: 'shutdown' });
-      shutdownAt = null;
+    if (e.ts > now) break;
+    if ((e.kind === 'screen_on' || e.kind === 'unlock') && on === null) on = e.ts;
+    if ((e.kind === 'screen_off' || e.kind === 'shutdown') && on !== null) {
+      if (e.ts > on) list.push({ start: on, end: e.ts });
+      on = null;
     }
-    if (e.kind === 'screen_off') screenOffAt ??= e.ts;
-    if ((e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup') && screenOffAt) {
-      screens.push({ start: screenOffAt, end: e.ts, source: 'screen' });
-      screenOffAt = null;
-    }
-    // A shutdown also turns the screen off; the startup ends both.
-    if (e.kind === 'shutdown') screenOffAt ??= e.ts;
   }
-  return { shutdowns, screens };
+  if (on !== null && now > on) list.push({ start: on, end: now });
+  return list;
 }
 
 /**
- * Last night's phone-off window for `day`: the longest shutdown → startup that began between
- * 10 PM before the day and 2 PM into it. With no shutdowns, the longest screen-off gap of at
- * least `minMinutes`. Null when the phone was never off.
+ * When the phone was really in use: screen-on and app time merged (gaps under a minute
+ * joined), minus glances shorter than `glanceMs`. For finding idle time (the night, Unconfirmed
+ * windows); totals still count every second.
  */
-export function overnightOff(
+export function phoneActivity(
+  events: TrackingEvent[],
+  from: number,
+  now: number,
+  glanceMs: number,
+) {
+  const spans = [...screenOn(events, now), ...appUses(events, now)]
+    .filter((i) => i.end > from)
+    .sort((a, b) => a.start - b.start);
+  const merged: Interval[] = [];
+  for (const span of spans) {
+    const last = merged[merged.length - 1];
+    if (last && span.start - last.end < MINUTE) last.end = Math.max(last.end, span.end);
+    else merged.push({ start: span.start, end: span.end });
+  }
+  return merged.filter((i) => i.end - i.start >= glanceMs);
+}
+
+/**
+ * The night before `day`: the longest finished idle stretch of at least `overnightMinMinutes`
+ * that overlaps the sleep window, and the idle stretch running now if it overlaps the window
+ * too (still asleep, or it may yet grow longer). No events at all count as idle, so a phone
+ * switched off overnight is a night.
+ */
+export function nightBefore(
   events: TrackingEvent[],
   day: Day,
   config: DayConfig,
-  minMinutes: number,
-): OffWindow | null {
-  const { start: dayStart } = dayWindow(day, config);
-  const from = dayStart - 6 * HOUR;
-  const to = dayStart + 10 * HOUR;
-  const { shutdowns, screens } = offWindows(events);
-  const inRange = (w: OffWindow) => w.start >= from && w.start < to;
-  const longest = (list: OffWindow[]) =>
-    list.reduce<OffWindow | null>(
-      (best, w) => (!best || w.end - w.start > best.end - best.start ? w : best),
+  settings: SleepSettings,
+  now: number,
+) {
+  const window = sleepWindowFor(day, settings.sleepWindow, config);
+  const from = lookbackStart(day, config, settings);
+  const busy = phoneActivity(events, from, now, settings.glanceMaxMinutes * MINUTE);
+  const overlaps = (i: Interval) => i.start < window.end && i.end > window.start;
+  const gaps: Interval[] = [];
+  let idleFrom = from;
+  for (const span of busy) {
+    if (span.start > idleFrom) gaps.push({ start: idleFrom, end: span.start });
+    idleFrom = Math.max(idleFrom, span.end);
+  }
+  const ongoing = now > idleFrom ? { start: idleFrom, end: now } : null;
+  const longest = gaps
+    .filter((g) => overlaps(g) && g.end - g.start >= settings.overnightMinMinutes * MINUTE)
+    .reduce<Interval | null>(
+      (best, g) => (!best || g.end - g.start > best.end - best.start ? g : best),
       null,
     );
-  const night = longest(shutdowns.filter(inRange));
-  if (night) return night;
-  return longest(screens.filter((w) => inRange(w) && w.end - w.start >= minMinutes * MINUTE));
+  return { window, longest, ongoing: ongoing && overlaps(ongoing) ? ongoing : null };
+}
+
+/** When `day` really started; see `Wake`. A wake locked in by the caller is used as is. */
+export function wakeFor(input: DayInput, settings: SleepSettings): Wake {
+  if (input.wake) return input.wake;
+  const { window, longest, ongoing } = nightBefore(
+    input.events,
+    input.day,
+    input.config,
+    settings,
+    input.now,
+  );
+  // Past the window with nothing idle across it, no new night can turn up.
+  const settled = input.now >= window.end && !ongoing;
+  if (longest) return { status: 'awake', at: longest.end, sleep: longest, settled };
+  if (settled) {
+    return {
+      status: 'sleepless',
+      at: timestampAt(input.day, settings.wakeTarget, input.config),
+      settled,
+    };
+  }
+  return { status: 'pending', settled: false };
+}
+
+/** Junk uses between the day's start and waking: the end of last night, still counted. */
+export function tailUses(input: DayInput, settings: SleepSettings): AppUse[] {
+  const wake = wakeFor(input, settings);
+  if (wake.status !== 'awake') return [];
+  return junkUses(input)
+    .filter((u) => u.start < wake.at)
+    .map((u) => ({ ...u, end: Math.min(u.end, wake.at) }));
 }
 
 // ─── First chill ─────────────────────────────────────────────────────────────
 
 export type ChillRule =
-  { kind: 'focus'; minutes: number; source: 'timer' | 'logged' } | { kind: 'time'; time: string };
+  | { kind: 'focus'; minutes: number; source: 'timer' | 'logged' }
+  /** No focus logged: earned if it came `afterWakeMin` or more after waking (`wakeAt`). */
+  | { kind: 'time'; afterWakeMin: number; wakeAt: number; assumedWake: boolean };
 
 export type FirstChill =
   | { status: 'noData' }
   | { status: 'notYet'; utilityAt: number | null }
+  /** A sick, leave or rest day: the first Junk (if any yet) is shown, never judged. */
+  | {
+      status: 'excused';
+      type: Exclude<DayType, 'normal'>;
+      at: number | null;
+      app: string | null;
+    }
   | {
       status: 'earned' | 'slip';
       at: number;
@@ -232,15 +349,28 @@ export type FirstChill =
 export type DayInput = {
   day: Day;
   config: DayConfig;
-  /** Raw events from at least 6 hours before the day starts until now. */
+  /** Raw events from `lookbackStart` (the evening before) until now. */
   events: TrackingEvent[];
   rules: Map<string, AppClass>;
-  /** Focus sessions overlapping the day. */
+  /**
+   * Focus overlapping the day: sessions and answered Unconfirmed windows (source 'confirmed').
+   * The one source every number reads (Timeline, stats, credit, verdict).
+   */
   focus: FocusSession[];
   now: number;
+  /** A settled wake the caller locked in; computed from the events when absent. */
+  wake?: Wake;
+  /** Answers to the day's Unconfirmed windows that are in force. */
+  confirmations?: Confirmation[];
+  /** Sick, leave or rest: nothing is judged. Normal when absent. */
+  dayType?: DayType;
 };
 
-export type ChillSettings = { focusMinutesBeforeChill: number; earnedAfterTime: string };
+export type ChillSettings = SleepSettings & {
+  focusMinutesBeforeChill: number;
+  /** No focus logged: First Junk is earned this many minutes after waking or later. */
+  earnedAfterWakeMin: number;
+};
 
 /** Junk app use that started inside the day (a use from 3:59 AM belongs to yesterday). */
 export function junkUses({ day, config, events, rules, now }: DayInput): AppUse[] {
@@ -251,34 +381,46 @@ export function junkUses({ day, config, events, rules, now }: DayInput): AppUse[
 }
 
 /**
- * The first Junk app use of the day and whether it was earned. Utility (calls, hotspot) is
- * never chill: it's reported so the card can show it without judging it.
+ * The first Junk app use after waking, and whether it was earned. Junk before waking is last
+ * night's tail: counted in the totals, never the first Junk. On a sleepless day it's the first
+ * Junk of the day. Utility (calls, hotspot) is never chill: it's reported so the card can show
+ * it without judging it.
  *
  * Earned when the focus done before it (sessions that ended before it, timer or retro log)
  * reaches `focusMinutesBeforeChill`. With no focus logged at all that day, it's earned if it
- * came at or after `earnedAfterTime`.
+ * came `earnedAfterWakeMin` or more after waking (the wake target on a sleepless day).
  */
 export function firstChill(input: DayInput, settings: ChillSettings): FirstChill {
   const { day, config, events, now } = input;
   const window = dayWindow(day, config);
-  const relevant = events.filter((e) => e.ts >= window.start - 6 * HOUR && e.ts <= now);
-  if (relevant.length === 0) return { status: 'noData' };
+  const from = lookbackStart(day, config, settings);
+  if (!events.some((e) => e.ts >= from && e.ts <= now)) return { status: 'noData' };
 
   const utility = utilityWindows(events, now).filter(
     (w) => w.start >= window.start && w.start < window.end,
   );
-  const chill = junkUses(input)[0];
   const utilityBefore = (at: number) => utility.find((w) => w.start < at)?.start ?? null;
+  const wake = wakeFor(input, settings);
+  if (wake.status === 'pending') return { status: 'notYet', utilityAt: utilityBefore(now) };
+  const after = wake.status === 'awake' ? wake.at : window.start;
+  const chill = junkUses(input).find((u) => u.start >= after);
+  const dayType = input.dayType ?? 'normal';
+  if (dayType !== 'normal') {
+    return { status: 'excused', type: dayType, at: chill?.start ?? null, app: chill?.app ?? null };
+  }
   if (!chill) return { status: 'notYet', utilityAt: utilityBefore(now) };
 
   const dayFocus = input.focus.filter((f) => f.end > window.start && f.start < window.end);
   let rule: ChillRule;
   let earned: boolean;
   if (dayFocus.length === 0) {
-    rule = { kind: 'time', time: settings.earnedAfterTime };
-    earned =
-      minutesSinceDayStart(minuteOfDay(chill.start, config.timeZone), config.boundaryHour) >=
-      minutesSinceDayStart(parseTimeOfDay(settings.earnedAfterTime), config.boundaryHour);
+    rule = {
+      kind: 'time',
+      afterWakeMin: settings.earnedAfterWakeMin,
+      wakeAt: wake.at,
+      assumedWake: wake.status === 'sleepless',
+    };
+    earned = chill.start >= wake.at + settings.earnedAfterWakeMin * MINUTE;
   } else {
     const before = dayFocus.filter((f) => f.end <= chill.start);
     const minutes = before.reduce((sum, f) => sum + f.minutes, 0);
@@ -312,7 +454,8 @@ function overlapMs(a: Interval, list: Interval[]) {
 
 /**
  * Minutes of entertainment credit: +`perFocusHour` per hour of focus, minus Junk time outside
- * the Free block. Shown, never enforced, and it can go negative.
+ * the Free block. Shown, never enforced, and it can go negative, except on a sick, leave or
+ * rest day: no debt then (it floors at 0), though focus still earns.
  */
 export function chillCredit(
   input: DayInput,
@@ -328,7 +471,9 @@ export function chillCredit(
   const spentMs = junk.reduce((sum, u) => sum + (u.end - u.start), 0) - freeMs;
   const earned = Math.round((focusMinutes * perFocusHour) / 60);
   const spent = Math.round(spentMs / MINUTE);
-  return { earned, spent, balance: earned - spent, insideFree: Math.round(freeMs / MINUTE) };
+  const balance =
+    (input.dayType ?? 'normal') === 'normal' ? earned - spent : Math.max(0, earned - spent);
+  return { earned, spent, balance, insideFree: Math.round(freeMs / MINUTE) };
 }
 
 // ─── Auto-checks ─────────────────────────────────────────────────────────────
@@ -336,33 +481,35 @@ export function chillCredit(
 export type Verdict = 'kept' | 'missed' | null;
 
 /**
- * "Phone off by <bedtime>" for `day`: kept if the night's off window began by bedtime, missed
- * if it began later or the phone was used after bedtime. Null until it can be decided.
+ * "Phone off by <bedtime>" for `day`: kept if the night's idle stretch began by bedtime, missed
+ * if it began later or the phone was really used (not glanced at) after bedtime. Null until it
+ * can be decided.
  */
 export function bedtimeVerdict(
   events: TrackingEvent[],
   day: Day,
   config: DayConfig,
-  {
-    bedtime,
-    overnightMinMinutes,
-    now,
-  }: { bedtime: string; overnightMinMinutes: number; now: number },
+  { bedtime, now, ...sleep }: SleepSettings & { bedtime: string; now: number },
 ): Verdict {
   const deadline = endOfDayTime(day, bedtime, config);
   if (now < deadline) return null;
-  const night = overnightOff(events, addDays(day, 1), config, overnightMinMinutes);
-  if (night && night.start <= now) return night.start <= deadline ? 'kept' : 'missed';
-  const usedAfter = normalizeEvents(events).some(
-    (e) =>
-      e.ts > deadline &&
-      e.ts <= now &&
-      (e.kind === 'app_fg' || e.kind === 'unlock' || e.kind === 'screen_on'),
+  const { longest, ongoing } = nightBefore(events, addDays(day, 1), config, sleep, now);
+  const long = (i: Interval | null) =>
+    i && i.end - i.start >= sleep.overnightMinMinutes * MINUTE ? i : null;
+  const night = [longest, long(ongoing)]
+    .filter((i): i is Interval => i !== null)
+    .sort((a, b) => b.end - b.start - (a.end - a.start))[0];
+  if (night) return night.start <= deadline ? 'kept' : 'missed';
+  const usedAfter = phoneActivity(events, deadline, now, sleep.glanceMaxMinutes * MINUTE).some(
+    (i) => i.end > deadline,
   );
   return usedAfter ? 'missed' : null;
 }
 
-/** "Phone off until work is done": the First chill verdict; a day with no chill at all is kept. */
+/**
+ * "Phone off until work is done": the First chill verdict; a day with no chill at all is kept.
+ * A sick, leave or rest day gets no verdict.
+ */
 export function offUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
   if (chill.status === 'earned') return 'kept';
   if (chill.status === 'slip') return 'missed';
@@ -384,12 +531,13 @@ export function appMinutes(events: TrackingEvent[], from: number, to: number, no
     .sort((a, b) => b.minutes - a.minutes);
 }
 
-// ─── "Worked before phone-on?" ───────────────────────────────────────────────
+// ─── Retro Focus ─────────────────────────────────────────────────────────────
 
 /**
- * When to ask "Phone was off until …. Worked before this?": the phone-on time, or null when
- * there's nothing to ask. Not asked once First chill is decided, once any focus session
- * (timer, retro or past) overlaps the night's phone-off window, or after "No, not today".
+ * When to offer Retro Focus ("Phone off until 13:40 · log focus before it"): the wake time
+ * (the end of the night's idle stretch), or null when there's nothing to ask. Not asked once
+ * First Junk is decided, once any focus session (timer, retro or past) overlaps the night, or
+ * after "Skip today".
  */
 export function retroPromptAt({
   night,
@@ -399,7 +547,7 @@ export function retroPromptAt({
   dayStart,
   now,
 }: {
-  night: OffWindow | null;
+  night: Interval | null;
   focus: FocusSession[];
   chill: FirstChill;
   dismissed: boolean;

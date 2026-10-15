@@ -3,9 +3,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { HabitDayState } from '@/habits/model';
 import { isDone, isScheduledOn, streakOf, targetOf, weekDoneCount } from '@/habits/progress';
 import { dayConfig, type Settings } from '@/settings/model';
+import { confirmedFocus, dayTypeOf, decisionsInForce } from '@/tracking/focus';
 import { addDays, type Day } from '@/time';
 
+import { loadConfirmations, loadDayMarks } from './answers';
 import { listHabits } from './habits';
+import { listFocusSessions } from './sessions';
 
 /** History window for streaks; matches the streak lookback. */
 const HISTORY_DAYS = 400;
@@ -47,6 +50,37 @@ async function loadLastLogTs(db: SQLiteDatabase, day: Day) {
   return new Map(rows.map((row) => [row.habit_id, row.ts]));
 }
 
+/**
+ * Minutes from answered Unconfirmed windows per day (the same confirmed focus the Timeline and
+ * stats read), for the focus habit's quota and streak.
+ */
+async function loadConfirmedMinutes(db: SQLiteDatabase, from: Day, to: Day, now: number) {
+  const answers = decisionsInForce(await loadConfirmations(db, from, to)).filter(
+    (c) => c.decision !== 'not',
+  );
+  const byDay = new Map<Day, number>();
+  if (answers.length === 0) return byDay;
+  const sessions = await listFocusSessions(
+    db,
+    Math.min(...answers.map((a) => a.start)),
+    Math.max(...answers.map((a) => a.end)),
+    now,
+  );
+  for (const answer of answers) {
+    const minutes = confirmedFocus([answer], sessions).reduce((sum, f) => sum + f.minutes, 0);
+    byDay.set(answer.day, (byDay.get(answer.day) ?? 0) + minutes);
+  }
+  return byDay;
+}
+
+/** Sick, leave and rest days in [from, to]: skipped by streaks, quotas paused. */
+export async function loadSkippedDays(db: SQLiteDatabase, from: Day, to: Day) {
+  const marks = await loadDayMarks(db, from, to);
+  return new Set(
+    [...new Set(marks.map((m) => m.day))].filter((d) => dayTypeOf(marks, d) !== 'normal'),
+  );
+}
+
 /** Total logged for one habit on one day. */
 export async function getDayValue(db: SQLiteDatabase, habitId: number, day: Day) {
   const row = await db.getFirstAsync<{ total: number | null }>(
@@ -64,11 +98,23 @@ export async function getHabitsForDay(
   settings: Settings,
 ): Promise<HabitDayState[]> {
   const { weekStartsOn } = settings;
-  const [habits, totals, lastLogTs] = await Promise.all([
+  const from = addDays(day, -HISTORY_DAYS);
+  const [habits, totals, lastLogTs, confirmed, skipped] = await Promise.all([
     listHabits(db, dayConfig(settings)),
-    loadTotals(db, addDays(day, -HISTORY_DAYS), day),
+    loadTotals(db, from, day),
     loadLastLogTs(db, day),
+    loadConfirmedMinutes(db, from, day, Date.now()),
+    loadSkippedDays(db, from, day),
   ]);
+  // Confirmed focus counts for the focus habit, like the minutes a session logs.
+  const focusHabit = habits
+    .filter((h) => h.isFocus && !h.archived)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)[0];
+  if (focusHabit && confirmed.size > 0) {
+    const byDay = new Map(totals.get(focusHabit.id) ?? []);
+    for (const [d, minutes] of confirmed) byDay.set(d, (byDay.get(d) ?? 0) + minutes);
+    totals.set(focusHabit.id, byDay);
+  }
 
   return habits
     .filter((habit) => habit.createdDay <= day && isScheduledOn(habit, day))
@@ -84,7 +130,7 @@ export async function getHabitsForDay(
         missed: habit.type === 'avoid' && value <= -1,
         lastLogTs: lastLogTs.get(habit.id) ?? null,
         recent: recentDays(byDay, day),
-        streak: weekly ? null : streakOf(habit, byDay, day, weekStartsOn),
+        streak: weekly ? null : streakOf(habit, byDay, day, weekStartsOn, skipped),
         week:
           habit.schedule.kind === 'weekly'
             ? {

@@ -77,7 +77,7 @@ async function utilityChanges(
 /**
  * Auto-checks protocols from tracking for the last week, writing source 'auto'. A day that
  * already has any log for the habit (a manual mark, even one undone since) is left alone, so a
- * manual mark always wins.
+ * manual mark always wins. Sick, leave and rest days are skipped.
  */
 async function runAutoChecks(
   db: SQLiteDatabase,
@@ -96,14 +96,16 @@ async function runAutoChecks(
   const inputs = await loadTrackingDays(db, source, settings, days, now);
   let written = 0;
   for (const [index, day] of days.entries()) {
-    const due = habits.filter((h) => h.createdDay <= day && isScheduledOn(h, day));
     const input = inputs[index];
+    // A sick, leave or rest day is never judged, protocols included.
+    if ((input.dayType ?? 'normal') !== 'normal') continue;
+    const due = habits.filter((h) => h.createdDay <= day && isScheduledOn(h, day));
     for (const habit of due) {
       const verdict: Verdict =
         habit.autoCheck === 'bedtime_off'
           ? bedtimeVerdict(input.events, day, config, {
+              ...settings,
               bedtime: settings.bedtimeProtocol,
-              overnightMinMinutes: settings.overnightMinMinutes,
               now,
             })
           : offUntilWorkVerdict(firstChill(input, settings), now >= dayWindow(day, config).end);

@@ -3,7 +3,7 @@
 // these results, never hardcoded.
 
 import type { FocusSession } from '@/db/repos/sessions';
-import { minuteOfDay, minutesSinceDayStart, parseTimeOfDay } from '@/time';
+import { minuteOfDay, minutesSinceDayStart } from '@/time';
 
 import { classOf } from './apps';
 import {
@@ -16,8 +16,12 @@ import {
   type Interval,
   appUses,
   normalizeEvents,
+  tailUses,
   utilityWindows,
+  type Wake,
+  wakeFor,
 } from './derive';
+import type { DayType } from './focus';
 import type { AppClass } from './types';
 
 const MINUTE = 60_000;
@@ -91,14 +95,32 @@ export function appSessions(uses: AppUse[]): AppUse[] {
 
 // ─── Minutes per hour ────────────────────────────────────────────────────────
 
-export type HourBar = { utility: number; focus: number; other: number; junk: number };
-const BAR_PRIORITY = ['junk', 'focus', 'utility', 'other'] as const;
+/**
+ * Minutes per category; `tail` is the part of `junk` that came before waking. `unconfirmed`:
+ * idle work-block time with no answer yet; `off`: answered "not focus" (or the rest of a
+ * partial). Neither counts as anything.
+ */
+export type HourBar = {
+  utility: number;
+  focus: number;
+  other: number;
+  junk: number;
+  tail: number;
+  unconfirmed: number;
+  off: number;
+};
+const BAR_PRIORITY = ['junk', 'focus', 'utility', 'other', 'unconfirmed', 'off'] as const;
 
 /**
  * 24 hours from the day's start, each with minutes of Junk, focus, calls/hotspot and other
- * apps. Every moment counts once, in that order of priority, so a bar never passes 60.
+ * apps, then Unconfirmed and Off windows. Every moment counts once, in that order of priority,
+ * so a bar never passes 60. Junk before `wakeAt` is also counted as `tail`.
  */
-export function hourBars(input: DayInput): HourBar[] {
+export function hourBars(
+  input: DayInput,
+  wakeAt: number | null = null,
+  windows: { unconfirmed: Interval[]; off: Interval[] } = { unconfirmed: [], off: [] },
+): HourBar[] {
   const span = elapsed(input);
   const uses = dayUses(input);
   const layers: Record<(typeof BAR_PRIORITY)[number], Interval[]> = {
@@ -106,12 +128,17 @@ export function hourBars(input: DayInput): HourBar[] {
     focus: dayFocus(input),
     utility: utilityWindows(input.events, input.now),
     other: uses.filter((u) => classOf(u.app, input.rules) !== 'junk'),
+    unconfirmed: windows.unconfirmed,
+    off: windows.off,
   };
   const bars: HourBar[] = Array.from({ length: 24 }, () => ({
     utility: 0,
     focus: 0,
     other: 0,
     junk: 0,
+    tail: 0,
+    unconfirmed: 0,
+    off: 0,
   }));
 
   const cuts = new Set([span.start, span.end]);
@@ -136,9 +163,11 @@ export function hourBars(input: DayInput): HourBar[] {
     if (!kind) continue;
     const hour = Math.min(23, Math.floor((start - span.start) / HOUR));
     bars[hour][kind] += (end - start) / MINUTE;
+    if (kind === 'junk' && wakeAt !== null && mid < wakeAt)
+      bars[hour].tail += (end - start) / MINUTE;
   }
   for (const bar of bars) {
-    for (const key of BAR_PRIORITY) bar[key] = Math.round(bar[key] * 10) / 10;
+    for (const key of [...BAR_PRIORITY, 'tail'] as const) bar[key] = Math.round(bar[key] * 10) / 10;
   }
   return bars;
 }
@@ -152,6 +181,11 @@ export type DayStats = {
   firstJunk: { at: number; app: string } | null;
   /** Minutes after the day's start (4 AM = 0), for averaging times of day. */
   firstJunkMinute: number | null;
+  /** Minutes from waking to the first Junk (from the wake target on a sleepless day). */
+  firstJunkAfterWake: number | null;
+  wake: Wake;
+  /** Junk minutes between the day's start and waking: last night's tail, inside `junk`. */
+  tail: number;
   /** Focus that ended before the first Junk; with no Junk yet, all focus so far. */
   focusBefore: number;
   focus: number;
@@ -160,6 +194,8 @@ export type DayStats = {
   /** Junk + other apps. */
   screen: number;
   pickups: number;
+  /** Sick, leave or rest days are left out of averages and comparisons. */
+  dayType: DayType;
 };
 
 export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
@@ -169,8 +205,13 @@ export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
   const focusList = dayFocus(input);
   const focus = focusList.reduce((sum, f) => sum + f.minutes, 0);
   const chill = firstChill(input, settings);
+  const wake = wakeFor(input, settings);
   const firstJunk =
-    chill.status === 'earned' || chill.status === 'slip' ? { at: chill.at, app: chill.app } : null;
+    chill.status === 'earned' || chill.status === 'slip'
+      ? { at: chill.at, app: chill.app }
+      : chill.status === 'excused' && chill.at !== null && chill.app !== null
+        ? { at: chill.at, app: chill.app }
+        : null;
   const focusBefore = firstJunk
     ? focusList.filter((f) => f.end <= firstJunk.at).reduce((sum, f) => sum + f.minutes, 0)
     : focus;
@@ -187,12 +228,19 @@ export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
           input.config.boundaryHour,
         )
       : null,
+    firstJunkAfterWake:
+      firstJunk && wake.status !== 'pending'
+        ? Math.max(0, toMinutes(firstJunk.at - wake.at))
+        : null,
+    wake,
+    tail: toMinutes(tailUses(input, settings).reduce((sum, u) => sum + ms(u), 0)),
     focusBefore,
     focus,
     junk: junkMinutes,
     other: otherMinutes,
     screen: junkMinutes + otherMinutes,
     pickups: pickups(input),
+    dayType: input.dayType ?? 'normal',
   };
 }
 
@@ -242,9 +290,12 @@ export type Averages = {
   pickups: number;
 };
 
-/** Means over days with data; the first-junk time over days that had one. */
+/**
+ * Means over normal days with data; the first-junk time over days that had one. Sick, leave
+ * and rest days are left out.
+ */
 export function averages(stats: DayStats[]): Averages {
-  const withData = stats.filter((s) => s.hasData);
+  const withData = stats.filter((s) => s.hasData && s.dayType === 'normal');
   const mean = (values: number[]) =>
     values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
   const firsts = withData.map((s) => s.firstJunkMinute).filter((m): m is number => m !== null);
@@ -370,14 +421,17 @@ export function junkCluster(rows: number[][], hours = 4) {
 }
 
 /**
- * Junk totals on days whose first Junk came before vs at/after `cutoff` ('13:00'). Null until
- * there are MIN_DAYS_PER_SIDE days on each side.
+ * Junk totals on days whose first Junk came sooner than `afterWakeMin` after waking vs later.
+ * Sleepless days are left out (their wake is a guess), and so are sick, leave and rest days.
+ * Null until there are MIN_DAYS_PER_SIDE
+ * days on each side.
  */
-export function earlyJunkCost(stats: DayStats[], cutoff: string, boundaryHour: number) {
-  const cut = minutesSinceDayStart(parseTimeOfDay(cutoff), boundaryHour);
-  const days = stats.filter((s) => s.firstJunkMinute !== null);
-  const before = days.filter((s) => s.firstJunkMinute! < cut);
-  const after = days.filter((s) => s.firstJunkMinute! >= cut);
+export function earlyJunkCost(stats: DayStats[], afterWakeMin: number) {
+  const days = stats.filter(
+    (s) => s.firstJunkAfterWake !== null && s.wake.status === 'awake' && s.dayType === 'normal',
+  );
+  const before = days.filter((s) => s.firstJunkAfterWake! < afterWakeMin);
+  const after = days.filter((s) => s.firstJunkAfterWake! >= afterWakeMin);
   if (before.length < MIN_DAYS_PER_SIDE || after.length < MIN_DAYS_PER_SIDE) return null;
   const mean = (list: DayStats[]) =>
     Math.round(list.reduce((sum, s) => sum + s.junk, 0) / list.length);

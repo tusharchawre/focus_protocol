@@ -16,6 +16,7 @@ export type Settings = {
   dayBoundaryHour: number;
   /** IANA timezone used for all day math. */
   timeZone: string;
+  /** Assumed wake time on a sleepless day. */
   wakeTarget: TimeOfDay;
   /** The wake-up routine stays open on Habits for this many hours after wakeTarget. */
   wakeRoutineOpenHours: number;
@@ -30,16 +31,31 @@ export type Settings = {
   freeBlock: TimeRange;
   /** Phone off by this time. */
   bedtimeProtocol: TimeOfDay;
+  /** PriceLabs work block. Idle time inside a work block is Unconfirmed until answered. */
+  priceLabsBlock: TimeRange;
+  /** Vessify work block (capped). */
   vessifyCap: TimeRange;
   weekStartsOn: WeekStartsOn;
   /** Automatic daily backups kept in the app's documents folder. */
   dailyBackupsToKeep: number;
-  /** First chill is EARNED after this many minutes of focus that day (timer or retro log). */
+  /** First Junk is EARNED after this many minutes of focus that day (timer or retro log). */
   focusMinutesBeforeChill: number;
-  /** No focus logged at all that day: First chill is EARNED if it's at or after this time. */
-  earnedAfterTime: TimeOfDay;
-  /** With no shutdown events, a screen-off gap this long around the boundary counts as the night. */
+  /** No focus logged at all that day: First Junk is EARNED this many minutes after waking or later. */
+  earnedAfterWakeMin: number;
+  /** An idle stretch this long that overlaps the sleep window is the night; its end is waking. */
   overnightMinMinutes: number;
+  /** Phone use shorter than this doesn't break the night's idle stretch (glances at notifications). */
+  glanceMaxMinutes: number;
+  /** The night's idle stretch has to overlap this window, so an afternoon nap isn't a new day. */
+  sleepWindow: TimeRange;
+  /** No phone use for at least this long inside a work block: an Unconfirmed window. */
+  unconfirmedMinMin: number;
+  /** From this time, a day with no focus and a lot of idle time suggests a rest day. */
+  suggestRestAfter: TimeOfDay;
+  /** Idle minutes (after waking) that make the rest-day suggestion show. */
+  suggestRestIdleMin: number;
+  /** The rest-day suggestion was dismissed for this day. */
+  restSuggestDismissedDay: string | null;
   /** The "Worked before this?" card was dismissed for this day. */
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
@@ -63,15 +79,27 @@ export function defaultSettings(): Settings {
     chillCreditPerFocusHour: 15,
     freeBlock: { start: '00:00', end: '02:00' },
     bedtimeProtocol: '04:00',
+    priceLabsBlock: { start: '12:00', end: '18:00' },
     vessifyCap: { start: '19:00', end: '22:00' },
     weekStartsOn: 1,
     dailyBackupsToKeep: 7,
     focusMinutesBeforeChill: 60,
-    earnedAfterTime: '13:00',
+    earnedAfterWakeMin: 120,
     overnightMinMinutes: 180,
+    glanceMaxMinutes: 2,
+    sleepWindow: { start: '00:00', end: '08:00' },
+    unconfirmedMinMin: 30,
+    suggestRestAfter: '15:00',
+    suggestRestIdleMin: 240,
+    restSuggestDismissedDay: null,
     retroPromptDismissedDay: null,
     trackingLastSync: {},
   };
+}
+
+/** The work blocks, in order: idle time inside them needs an answer before it counts. */
+export function workBlocks(settings: Pick<Settings, 'priceLabsBlock' | 'vessifyCap'>): TimeRange[] {
+  return [settings.priceLabsBlock, settings.vessifyCap];
 }
 
 export function dayConfig(settings: Pick<Settings, 'dayBoundaryHour' | 'timeZone'>): DayConfig {
