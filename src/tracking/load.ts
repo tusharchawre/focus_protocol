@@ -1,8 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { loadConfirmations, loadDayMarks } from '@/db/repos/answers';
+import { loadJunkOverrides } from '@/db/repos/junk';
 import { listFocusSessions } from '@/db/repos/sessions';
-import { getAppRules, loadEvents } from '@/db/repos/tracking';
+import { getAppRules, getBrowserApps, loadEvents } from '@/db/repos/tracking';
 import { dayConfig, type Settings } from '@/settings/model';
 import type { Day } from '@/time';
 
@@ -37,6 +38,14 @@ function sameEvents(key: string, events: TrackingEvent[]) {
   return events;
 }
 
+let stableBrowsers: Set<string> | null = null;
+function sameBrowsers(browsers: Set<string>) {
+  const last = stableBrowsers;
+  if (last && last.size === browsers.size && [...browsers].every((b) => last.has(b))) return last;
+  stableBrowsers = browsers;
+  return browsers;
+}
+
 function sameRules(rules: Map<string, AppClass>) {
   const last = stableRules;
   if (last && last.size === rules.size && [...rules].every(([app, c]) => last.get(app) === c)) {
@@ -68,15 +77,18 @@ export async function loadTrackingDays(
   const from = Math.min(...starts);
   const to = Math.min(Math.max(...windows.map((w) => w.end)) + 14 * HOUR, now + 1);
   const sorted = [...days].sort();
-  const [events, rules, focus, answers, marks] = await Promise.all([
+  const [events, rules, focus, answers, marks, browsers, overrides] = await Promise.all([
     loadEvents(db, source.device, from, to),
     getAppRules(db),
     listFocusSessions(db, from, to, now),
     loadConfirmations(db, sorted[0], sorted[sorted.length - 1]),
     loadDayMarks(db, sorted[0], sorted[sorted.length - 1]),
+    getBrowserApps(db),
+    loadJunkOverrides(db, sorted[0], sorted[sorted.length - 1]),
   ]);
   const inForce = decisionsInForce(answers);
   const tags = sameRules(rules);
+  const browserSet = sameBrowsers(browsers);
   return days.map((day, i) => {
     const w = windows[i];
     const demo = isMockSource(source) ? source.focusFor(day, now) : [];
@@ -98,6 +110,9 @@ export async function loadTrackingDays(
       now: Math.min(now, w.end + 14 * HOUR),
       confirmations,
       dayType: dayTypeOf(marks, day),
+      browsers: browserSet,
+      junkGraceMin: settings.junkGraceMin,
+      overrides: overrides.filter((o) => o.day === day).map(({ app, start }) => ({ app, start })),
     };
   });
 }

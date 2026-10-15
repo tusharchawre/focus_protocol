@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { DEFAULT_JUNK_APPS } from '@/tracking/apps';
+import { DEFAULT_JUNK_APPS, KNOWN_BROWSERS } from '@/tracking/apps';
 import type { AppClass, AppInfo, TrackingEvent, TrackingSource } from '@/tracking/types';
 
 import { notifyDbChanged } from '../events';
@@ -45,8 +45,8 @@ export async function loadEvents(
 export async function ensureDefaultAppRules(db: SQLiteDatabase) {
   if (DEFAULT_JUNK_APPS.length === 0) return;
   await db.runAsync(
-    `INSERT OR IGNORE INTO app_rule (app_or_domain, class) VALUES ${DEFAULT_JUNK_APPS.map(() => "(?, 'junk')").join(', ')}`,
-    ...DEFAULT_JUNK_APPS,
+    `INSERT OR IGNORE INTO app_rule (app_or_domain, class, is_browser) VALUES ${DEFAULT_JUNK_APPS.map(() => "(?, 'junk', ?)").join(', ')}`,
+    ...DEFAULT_JUNK_APPS.flatMap((app) => [app, KNOWN_BROWSERS.includes(app) ? 1 : 0]),
   );
 }
 
@@ -61,17 +61,27 @@ export async function getAppRules(db: SQLiteDatabase): Promise<Map<string, AppCl
  * Tags an app. `notify: false` leaves telling the screens to the caller, so a run of quick
  * re-tags reloads Today (and its two weeks of history) once, not once per tap.
  */
+/** Apps flagged as browsers (Junk only after the grace minutes). */
+export async function getBrowserApps(db: SQLiteDatabase): Promise<Set<string>> {
+  const rows = await db.getAllAsync<{ app_or_domain: string }>(
+    'SELECT app_or_domain FROM app_rule WHERE is_browser = 1',
+  );
+  return new Set(rows.map((r) => r.app_or_domain));
+}
+
 export async function setAppRule(
   db: SQLiteDatabase,
   app: string,
   appClass: AppClass,
   { notify = true }: { notify?: boolean } = {},
 ) {
+  // A known browser is flagged when it's first tagged; an existing flag is kept.
   await db.runAsync(
-    `INSERT INTO app_rule (app_or_domain, class) VALUES (?, ?)
+    `INSERT INTO app_rule (app_or_domain, class, is_browser) VALUES (?, ?, ?)
      ON CONFLICT (app_or_domain) DO UPDATE SET class = excluded.class`,
     app,
     appClass,
+    KNOWN_BROWSERS.includes(app) ? 1 : 0,
   );
   if (notify) notifyDbChanged('tracking');
 }

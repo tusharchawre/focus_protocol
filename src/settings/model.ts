@@ -7,6 +7,11 @@ export type TimeOfDay = string;
 
 export type TimeRange = { start: TimeOfDay; end: TimeOfDay };
 
+/** Why the phone came out before work was done (phone-on check). */
+export type PhoneOnReason = 'groggy' | 'habit' | 'bored' | 'real';
+/** What the check offers instead. */
+export type Replacement = 'wake_routine' | 'walk' | 'session' | 'not_junk';
+
 export type Settings = {
   /** Shown in the greeting on Today ("Afternoon, Tushar"). Empty: no name. */
   name: string;
@@ -56,6 +61,14 @@ export type Settings = {
   suggestRestIdleMin: number;
   /** The rest-day suggestion was dismissed for this day. */
   restSuggestDismissedDay: string | null;
+  /** The First-Junk watcher looks at the app in front this often (seconds), screen on only. */
+  firstJunkPollSec: number;
+  /** A browser session counts as Junk only after this many continuous minutes. */
+  junkGraceMin: number;
+  /** The First-Junk nudge and the phone-on check. */
+  phoneOnCheckEnabled: boolean;
+  /** What the phone-on check offers for each reason. */
+  phoneOnReplacements: Record<PhoneOnReason, Replacement>;
   /** The "Worked before this?" card was dismissed for this day. */
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
@@ -92,6 +105,15 @@ export function defaultSettings(): Settings {
     suggestRestAfter: '15:00',
     suggestRestIdleMin: 240,
     restSuggestDismissedDay: null,
+    firstJunkPollSec: 10,
+    junkGraceMin: 3,
+    phoneOnCheckEnabled: true,
+    phoneOnReplacements: {
+      groggy: 'wake_routine',
+      habit: 'walk',
+      bored: 'session',
+      real: 'not_junk',
+    },
     retroPromptDismissedDay: null,
     trackingLastSync: {},
   };

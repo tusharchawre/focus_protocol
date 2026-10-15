@@ -150,7 +150,13 @@ type DayDerived = { stats: DayStats; unconfirmed: Interval[]; heat: number[] };
 /** Per earlier day, keyed on its events (the same array across reloads while unchanged). */
 const dayCache = new WeakMap<
   TrackingEvent[],
-  { sig: string; settings: Settings; rules: DayInput['rules']; value: DayDerived }
+  {
+    sig: string;
+    settings: Settings;
+    rules: DayInput['rules'];
+    browsers: DayInput['browsers'];
+    value: DayDerived;
+  }
 >();
 
 /**
@@ -164,9 +170,16 @@ function deriveDay(input: DayInput, settings: Settings): DayDerived {
     input.dayType ?? 'normal',
     ...input.focus.map((f) => `${f.start}-${f.end}-${f.minutes}-${f.source}`),
     ...(input.confirmations ?? []).map((c) => c.id),
+    input.junkGraceMin ?? 0,
+    ...(input.overrides ?? []).map((o) => `${o.app}@${o.start}`),
   ].join('|');
   const cached = dayCache.get(input.events);
-  if (cached?.sig === sig && cached.settings === settings && cached.rules === input.rules) {
+  if (
+    cached?.sig === sig &&
+    cached.settings === settings &&
+    cached.rules === input.rules &&
+    cached.browsers === input.browsers
+  ) {
     return cached.value;
   }
   const value = {
@@ -174,7 +187,13 @@ function deriveDay(input: DayInput, settings: Settings): DayDerived {
     unconfirmed: focusWindows(input, settings).unconfirmed,
     heat: hourBars(input).map((b) => b.junk),
   };
-  dayCache.set(input.events, { sig, settings, rules: input.rules, value });
+  dayCache.set(input.events, {
+    sig,
+    settings,
+    rules: input.rules,
+    browsers: input.browsers,
+    value,
+  });
   return value;
 }
 

@@ -364,7 +364,15 @@ export type DayInput = {
   confirmations?: Confirmation[];
   /** Sick, leave or rest: nothing is judged. Normal when absent. */
   dayType?: DayType;
+  /** Browsers (app_rule.is_browser): Junk only after `junkGraceMin` continuous minutes. */
+  browsers?: ReadonlySet<string>;
+  junkGraceMin?: number;
+  /** Sessions marked "Not Junk" (junk_override), by app and session start. */
+  overrides?: JunkOverride[];
 };
+
+/** One Junk session marked Not Junk. */
+export type JunkOverride = { app: string; start: number };
 
 export type ChillSettings = SleepSettings & {
   focusMinutesBeforeChill: number;
@@ -372,11 +380,71 @@ export type ChillSettings = SleepSettings & {
   earnedAfterWakeMin: number;
 };
 
+// ─── What counts as Junk ─────────────────────────────────────────────────────
+
+/** Same-app uses under a minute apart are one session (switching screens inside an app). */
+const SAME_SESSION_GAP = MINUTE;
+
+/** Same-app uses under a minute apart, merged: what a person would call one session. */
+export function mergeSessions(uses: AppUse[]): AppUse[] {
+  const sorted = [...uses].sort((a, b) => a.start - b.start);
+  const sessions: AppUse[] = [];
+  for (const use of sorted) {
+    const last = sessions[sessions.length - 1];
+    if (last && last.app === use.app && use.start - last.end < SAME_SESSION_GAP) {
+      last.end = Math.max(last.end, use.end);
+    } else {
+      sessions.push({ ...use });
+    }
+  }
+  return sessions;
+}
+
+const junkTests = new WeakMap<DayInput, (use: AppUse) => boolean>();
+
+/**
+ * Whether an app use counts as Junk: its app is tagged Junk, unless it's a browser session
+ * shorter than `junkGraceMin` (a quick lookup: Other apps) or a session marked Not Junk. A
+ * browser session that reaches the grace counts as Junk from its start. Session = uses of the
+ * same app under a minute apart (other apps in between don't split it), so a use is judged by
+ * the whole session it belongs to.
+ */
+export function junkTest(input: DayInput): (use: AppUse) => boolean {
+  const cached = junkTests.get(input);
+  if (cached) return cached;
+  const { rules, browsers, overrides = [] } = input;
+  const grace = (input.junkGraceMin ?? 0) * MINUTE;
+  // Per app, so a quick detour (a reply in WhatsApp) doesn't split a Brave session.
+  const usesByApp = new Map<string, AppUse[]>();
+  for (const u of appUses(input.events, input.now)) {
+    if (classOf(u.app, rules) !== 'junk') continue;
+    const list = usesByApp.get(u.app) ?? [];
+    list.push(u);
+    usesByApp.set(u.app, list);
+  }
+  const sessionsByApp = new Map([...usesByApp].map(([app, uses]) => [app, mergeSessions(uses)]));
+  const test = (use: AppUse) => {
+    if (classOf(use.app, rules) !== 'junk') return false;
+    const session = sessionsByApp
+      .get(use.app)
+      ?.find((s) => s.start <= use.start && use.start < Math.max(s.end, s.start + 1));
+    if (!session) return true;
+    if (browsers?.has(use.app) && session.end - session.start < grace) return false;
+    const overridden = overrides.some(
+      (o) => o.app === use.app && o.start >= session.start - MINUTE && o.start < session.end,
+    );
+    return !overridden;
+  };
+  junkTests.set(input, test);
+  return test;
+}
+
 /** Junk app use that started inside the day (a use from 3:59 AM belongs to yesterday). */
-export function junkUses({ day, config, events, rules, now }: DayInput): AppUse[] {
-  const { start, end } = dayWindow(day, config);
-  return appUses(events, now).filter(
-    (u) => classOf(u.app, rules) === 'junk' && u.start >= start && u.start < end,
+export function junkUses(input: DayInput): AppUse[] {
+  const { start, end } = dayWindow(input.day, input.config);
+  const isJunk = junkTest(input);
+  return appUses(input.events, input.now).filter(
+    (u) => u.start >= start && u.start < end && isJunk(u),
   );
 }
 

@@ -15,6 +15,8 @@ import {
   type FirstChill,
   type Interval,
   appUses,
+  junkTest,
+  mergeSessions,
   normalizeEvents,
   tailUses,
   utilityWindows,
@@ -26,9 +28,6 @@ import type { AppClass } from './types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-
-/** Uses of the same app less than this apart are one session (switching screens inside it). */
-const SAME_SESSION_GAP = MINUTE;
 
 /** Days needed on each side of the cutoff before comparing them. */
 export const MIN_DAYS_PER_SIDE = 5;
@@ -79,19 +78,7 @@ export function asOfSameTime(input: DayInput, reference: DayInput): DayInput {
 }
 
 /** Same-app uses under a minute apart, merged: what a person would call one session. */
-export function appSessions(uses: AppUse[]): AppUse[] {
-  const sorted = [...uses].sort((a, b) => a.start - b.start);
-  const sessions: AppUse[] = [];
-  for (const use of sorted) {
-    const last = sessions[sessions.length - 1];
-    if (last && last.app === use.app && use.start - last.end < SAME_SESSION_GAP) {
-      last.end = Math.max(last.end, use.end);
-    } else {
-      sessions.push({ ...use });
-    }
-  }
-  return sessions;
-}
+export const appSessions = mergeSessions;
 
 // ─── Minutes per hour ────────────────────────────────────────────────────────
 
@@ -123,11 +110,12 @@ export function hourBars(
 ): HourBar[] {
   const span = elapsed(input);
   const uses = dayUses(input);
+  const isJunk = junkTest(input);
   const layers: Record<(typeof BAR_PRIORITY)[number], Interval[]> = {
-    junk: uses.filter((u) => classOf(u.app, input.rules) === 'junk'),
+    junk: uses.filter(isJunk),
     focus: dayFocus(input),
     utility: utilityWindows(input.events, input.now),
-    other: uses.filter((u) => classOf(u.app, input.rules) !== 'junk'),
+    other: uses.filter((u) => !isJunk(u)),
     unconfirmed: windows.unconfirmed,
     off: windows.off,
   };
@@ -200,8 +188,9 @@ export type DayStats = {
 
 export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
   const uses = dayUses(input);
-  const junk = uses.filter((u) => classOf(u.app, input.rules) === 'junk');
-  const other = uses.filter((u) => classOf(u.app, input.rules) !== 'junk');
+  const isJunk = junkTest(input);
+  const junk = uses.filter(isJunk);
+  const other = uses.filter((u) => !isJunk(u));
   const focusList = dayFocus(input);
   const focus = focusList.reduce((sum, f) => sum + f.minutes, 0);
   const chill = firstChill(input, settings);
@@ -323,9 +312,7 @@ export type JunkBucket = { label: string; count: number; minutes: number };
 
 /** Junk sessions grouped by length. */
 export function junkBuckets(input: DayInput): JunkBucket[] {
-  const sessions = appSessions(
-    dayUses(input).filter((u) => classOf(u.app, input.rules) === 'junk'),
-  );
+  const sessions = appSessions(dayUses(input).filter(junkTest(input)));
   return JUNK_BUCKETS.map((bucket, i) => {
     const from = i === 0 ? 0 : JUNK_BUCKETS[i - 1].upTo;
     const inBucket = sessions.filter((s) => {
@@ -350,13 +337,14 @@ export const FRESH_UNLOCK = 'fresh';
  * unlock when the screen came on and Junk was the first app. Most frequent first.
  */
 export function leadIns(input: DayInput): { app: string; count: number }[] {
+  const isJunk = junkTest(input);
   const sessions = appSessions(dayUses(input)).filter((s) => !isLauncher(s.app));
   const screenOns = normalizeEvents(input.events)
     .filter((e) => e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup')
     .map((e) => e.ts);
   const counts = new Map<string, number>();
   for (const [index, session] of sessions.entries()) {
-    if (classOf(session.app, input.rules) !== 'junk') continue;
+    if (!isJunk(session)) continue;
     const previous = sessions[index - 1];
     const lastOn = screenOns.filter((t) => t <= session.start).at(-1) ?? -Infinity;
     const lead = previous && previous.end > lastOn ? previous.app : FRESH_UNLOCK;
