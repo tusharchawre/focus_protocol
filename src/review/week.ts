@@ -4,7 +4,7 @@
 import { isDone, isScheduledOn } from '@/habits/progress';
 import type { AutoCheck, Habit } from '@/habits/model';
 import { habitOn, type QuotaChange, quotaOn } from '@/habits/quota';
-import { addDays, type Day, weekStart, type WeekStartsOn } from '@/time';
+import { addDays, type Day, formatDayLabel, weekStart, type WeekStartsOn } from '@/time';
 import type { DayStats } from '@/tracking/report';
 
 export type HabitWeekInput = {
@@ -278,7 +278,7 @@ export function oneChange({
         to,
         why: `${habit.name} · kept ${kept.kept} of ${kept.scheduled} days`.toUpperCase(),
         text: `${habit.name} ${fmtQuota(habit, from)} → ${fmtQuota(habit, to)}`,
-        rule: `${habit.name} · ${fmtQuota(habit, to)} a day from ${nextWeek}`,
+        rule: `${habit.name} · ${fmtQuota(habit, to)} a day from ${formatDayLabel(nextWeek).replace(',', '')}`,
       };
     }
   }

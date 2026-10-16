@@ -187,7 +187,7 @@ describe('quota totals and the one change', () => {
       to: 20,
       why: 'READING · KEPT 2 OF 7 DAYS',
       text: 'Reading 30m → 20m',
-      rule: 'Reading · 20m a day from 2026-10-19',
+      rule: 'Reading · 20m a day from Mon 19 Oct',
     });
     expect(lowerQuota(read, 10)).toBe(5);
     expect(lowerQuota(read, 5)).toBe(5);

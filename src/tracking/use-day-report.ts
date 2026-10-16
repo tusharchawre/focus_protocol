@@ -6,7 +6,7 @@ import { useDbQuery } from '@/db/use-db-query';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
-import type { Settings } from '@/settings/model';
+import { sameForDerivation, type Settings } from '@/settings/model';
 import { addDays, type Day } from '@/time';
 
 import {
@@ -189,7 +189,7 @@ function deriveDay(input: DayInput, settings: Settings): DayDerived {
   const cached = dayCache.get(input.events);
   if (
     cached?.sig === sig &&
-    cached.settings === settings &&
+    sameForDerivation(cached.settings, settings) &&
     cached.rules === input.rules &&
     cached.browsers === input.browsers
   ) {
@@ -233,7 +233,7 @@ function joinDays(recent: DayInput[] | undefined, older: DayInput[] | undefined)
 
 function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {
   const cached = historyCache.get(days);
-  if (cached?.settings === settings) return cached.value;
+  if (cached && sameForDerivation(cached.settings, settings)) return cached.value;
   return timed('deriveHistory', () => computeHistory(days, settings));
 }
 
@@ -266,7 +266,7 @@ const soFarCache = new WeakMap<
 function averageSoFar(derived: HistoryDerived, today: DayInput, settings: Settings): Averages {
   const key = `${today.day}|${Math.floor(today.now / 60_000)}`;
   const cached = soFarCache.get(derived);
-  if (cached?.key === key && cached.settings === settings) return cached.value;
+  if (cached?.key === key && sameForDerivation(cached.settings, settings)) return cached.value;
   const value = averages(
     derived.history
       .slice(0, AVERAGE_DAYS)

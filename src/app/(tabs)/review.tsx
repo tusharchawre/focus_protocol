@@ -28,7 +28,7 @@ import {
   weekKept,
   weekNumber,
 } from '@/review/week';
-import type { Settings } from '@/settings/model';
+import { sameForDerivation, type Settings } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { addDays, type Day, formatMinutes, formatWeekRange, weekStart } from '@/time';
 import { loadTrackingDays } from '@/tracking/load';
@@ -58,7 +58,7 @@ const loadDaysNow = (
 const statsCache = new WeakMap<DayInput[], { settings: Settings; stats: DayStats[] }>();
 function statsOf(days: DayInput[], settings: Settings) {
   const cached = statsCache.get(days);
-  if (cached?.settings === settings) return cached.stats;
+  if (cached && sameForDerivation(cached.settings, settings)) return cached.stats;
   const stats = days.map((d) => dayStats(d, settings));
   statsCache.set(days, { settings, stats });
   return stats;
@@ -529,15 +529,38 @@ function QuotaStepper({
   const step = habit.type === 'timed' ? 5 : 1;
   const min = habit.type === 'timed' ? 5 : 1;
 
-  // Saves once the taps settle, so a run of taps writes one change.
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  // Saves once the taps settle, so a run of taps writes one change; leaving the screen first
+  // saves it then, rather than dropping it.
+  const pending = useRef<number | null>(null);
+  // Sent to the database, waiting for the reload: the draft shows until then (no flash back).
+  const [sent, setSent] = useState<number | null>(null);
+  const save = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const next = pending.current;
+    pending.current = null;
+    if (next === null) return;
+    if (next === quota) {
+      setDraft(null);
+      return;
+    }
+    setSent(next);
+    void setQuotaFrom(db, habit.id, nextWeek, next);
+  };
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => () => saveRef.current(), []);
+  if (sent !== null && quota === sent) {
+    setSent(null);
+    if (draft === sent) setDraft(null);
+  }
   const set = (next: number) => {
     setDraft(next);
+    pending.current = next;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      if (next !== quota) await setQuotaFrom(db, habit.id, nextWeek, next);
-      setDraft(null);
-    }, SAVE_AFTER_MS);
+    timer.current = setTimeout(save, SAVE_AFTER_MS);
   };
   const per = habit.schedule.kind === 'weekly' ? `${habit.schedule.timesPerWeek}× A WEEK` : null;
 

@@ -187,9 +187,7 @@ function JournalScreenContent() {
       {filter === null && !loading ? (
         <>
           <PurposeCard item={purpose} onPress={() => open(purpose, 'purpose')} />
-          {rules.length > 0 ? (
-            <RulesCard rules={rules} onPress={(rule) => (rule.editable ? open(rule) : undefined)} />
-          ) : null}
+          {rules.length > 0 ? <RulesCard rules={rules} onPress={(rule) => open(rule)} /> : null}
         </>
       ) : null}
       {/* v3: PATTERN SPOTTED · LOCAL MODEL goes here (Ollama on the Mac, not built yet). */}
@@ -207,7 +205,7 @@ function JournalScreenContent() {
             today={today}
             items={group.items}
             clock={clock}
-            onPress={(item) => (item.editable ? open(item) : undefined)}
+            onPress={(item) => (item.rootId !== null ? open(item) : undefined)}
           />
         )}
         ListHeaderComponent={header}
@@ -347,8 +345,7 @@ function RulesCard({
         <PressableScale
           key={rule.key}
           onPress={() => onPress(rule)}
-          disabled={!rule.editable}
-          accessibilityRole={rule.editable ? 'button' : undefined}
+          accessibilityRole="button"
           style={styles.ruleRow}>
           <Text serif size={22} color={colors.action} style={styles.ruleNumber}>
             {i + 1}
@@ -406,7 +403,7 @@ function DayGroup({
                 onPress={onPress}
               />
             );
-          if (!item.editable) {
+          if (item.rootId === null) {
             // Data drops (sessions, checks, a recovery's causes): one quiet line.
             return (
               <View key={item.key} style={[styles.dropRow, divider]}>
@@ -460,7 +457,7 @@ function ProblemBlock({
   return (
     <PressableScale
       onPress={() => onPress(item)}
-      disabled={!item.editable}
+      accessibilityRole="button"
       style={[styles.problem, style]}>
       <Text size={11} color={colors.offTask} weight={600} style={styles.caps} tabular>
         {`PROBLEM · MISSED ${shortDate(card.missedDay)} · ${clock(item.ts)}`}
@@ -533,6 +530,7 @@ function EntrySheet({
     setOpen(false);
   };
   const label = SHEET_TYPES.find((t) => t.type === type)!.label;
+  const readOnly = item !== null && !item.editable;
   return (
     <BottomSheet
       visible={open}
@@ -542,50 +540,63 @@ function EntrySheet({
         onDone();
       }}>
       <Text size={12} color={colors.muted} style={styles.caps}>
-        {item ? 'EDIT ENTRY' : 'NEW ENTRY'}
+        {readOnly
+          ? `${TYPE_LABEL[item.type]} · FROM ${item.origin}`
+          : item
+            ? 'EDIT ENTRY'
+            : 'NEW ENTRY'}
       </Text>
-      <View style={styles.tiles}>
-        {SHEET_TYPES.map(({ type: t, label: l }) => {
-          const selected = type === t;
-          return (
-            <PressableScale
-              key={t}
-              onPress={() => setType(t)}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              style={[
-                styles.tile,
-                selected && { borderColor: DOT[t], backgroundColor: colors.chip },
-              ]}>
-              <View style={[styles.dot8, { backgroundColor: DOT[t] }]} />
-              <Text
-                size={12}
-                weight={selected ? 600 : 400}
-                color={selected ? colors.text : colors.muted}>
-                {l}
-              </Text>
-            </PressableScale>
-          );
-        })}
-      </View>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        autoFocus={!item}
-        multiline
-        placeholder="One line"
-        placeholderTextColor={colors.muted}
-        selectionColor={colors.action}
-        keyboardAppearance="dark"
-        accessibilityLabel="Entry"
-        style={styles.input}
-      />
-      <Button
-        label={item ? 'Save' : `Add ${label.toLowerCase()}`}
-        size="xl"
-        disabled={text.trim() === ''}
-        onPress={() => close(() => onSave(type, text))}
-      />
+      {readOnly ? (
+        // A recovery Problem: its text mirrors the saved cause and fix, so it's shown, not edited.
+        <Text size={16} style={styles.readOnly}>
+          {item.text}
+        </Text>
+      ) : (
+        <>
+          <View style={styles.tiles}>
+            {SHEET_TYPES.map(({ type: t, label: l }) => {
+              const selected = type === t;
+              return (
+                <PressableScale
+                  key={t}
+                  onPress={() => setType(t)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.tile,
+                    selected && { borderColor: DOT[t], backgroundColor: colors.chip },
+                  ]}>
+                  <View style={[styles.dot8, { backgroundColor: DOT[t] }]} />
+                  <Text
+                    size={12}
+                    weight={selected ? 600 : 400}
+                    color={selected ? colors.text : colors.muted}>
+                    {l}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            autoFocus={!item}
+            multiline
+            placeholder="One line"
+            placeholderTextColor={colors.muted}
+            selectionColor={colors.action}
+            keyboardAppearance="dark"
+            accessibilityLabel="Entry"
+            style={styles.input}
+          />
+          <Button
+            label={item ? 'Save' : `Add ${label.toLowerCase()}`}
+            size="xl"
+            disabled={text.trim() === ''}
+            onPress={() => close(() => onSave(type, text))}
+          />
+        </>
+      )}
       {onDelete ? (
         <Button label="Delete" variant="ghost" size="lg" onPress={() => close(onDelete)} />
       ) : null}
@@ -781,6 +792,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.chipBorder,
     backgroundColor: colors.background,
+  },
+  readOnly: {
+    lineHeight: 23,
   },
   input: {
     minHeight: 110,

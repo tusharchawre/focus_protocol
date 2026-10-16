@@ -149,6 +149,41 @@ export function sameSettings(a: Settings, b: Settings) {
   );
 }
 
+/**
+ * Settings no derivation reads (app state and display): changing one shouldn't throw away
+ * days of derived tracking (an Apply in Review, a dismissed hint, a new script).
+ */
+const NOT_DERIVED = new Set<SettingKey>([
+  'name',
+  'anchor',
+  'dailyBackupsToKeep',
+  'recoveryScript',
+  'reviewChoices',
+  'retroPromptDismissedDay',
+  'restSuggestDismissedDay',
+  'trackingLastSync',
+]);
+const derivedKeys = new WeakMap<Settings, string>();
+
+/** Whether two settings derive the same tracking numbers (caches keyed on settings use this). */
+export function sameForDerivation(a: Settings, b: Settings) {
+  if (a === b) return true;
+  const key = (s: Settings) => {
+    let k = derivedKeys.get(s);
+    if (k === undefined) {
+      k = JSON.stringify(
+        (Object.keys(s) as SettingKey[])
+          .filter((x) => !NOT_DERIVED.has(x))
+          .sort()
+          .map((x) => [x, s[x]]),
+      );
+      derivedKeys.set(s, k);
+    }
+    return k;
+  };
+  return key(a) === key(b);
+}
+
 export function dayConfig(settings: Pick<Settings, 'dayBoundaryHour' | 'timeZone'>): DayConfig {
   return { boundaryHour: settings.dayBoundaryHour, timeZone: settings.timeZone };
 }

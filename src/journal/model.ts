@@ -46,7 +46,10 @@ export type JournalItem = {
   day: Day;
   /** Where it came from ('PHONE-ON CHECK', 'SESSION', 'RECOVERY', 'REVIEW'); null if typed. */
   origin: string | null;
-  /** Typed entries can be edited and deleted; derived ones can't. */
+  /**
+   * Its text can be changed: typed entries and Rules from the review. A recovery Problem's text
+   * mirrors its saved cause and fix, so it can only be deleted. Derived data drops neither.
+   */
   editable: boolean;
   /** The entry's first row (what revisions and the delete point at). */
   rootId: number | null;
@@ -83,7 +86,7 @@ export function standingEntries(rows: EntryRow[]): JournalItem[] {
       ts: first.ts,
       day: first.day,
       origin: row.source === 'recovery' ? 'RECOVERY' : row.source === 'review' ? 'REVIEW' : null,
-      editable: row.source === 'typed',
+      editable: row.source !== 'recovery',
       rootId: root,
       alsoDataDrop: row.source === 'recovery',
       meta: row.meta,
