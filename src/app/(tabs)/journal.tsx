@@ -1,14 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import {
-  FlatList,
-  Platform,
-  type StyleProp,
-  StyleSheet,
-  TextInput,
-  View,
-  type ViewStyle,
-} from 'react-native';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { loadPhoneOnChecks } from '@/db/repos/junk';
@@ -24,14 +17,12 @@ import { useToday } from '@/hooks/use-today';
 import { useVisited } from '@/hooks/use-visited';
 import {
   checkDrops,
-  countByType,
   type EntryType,
   filterJournal,
   groupByDay,
   type JournalItem,
   PINNED_TYPES,
   problemCard,
-  type ProblemCard,
   sessionDrops,
   standingEntries,
 } from '@/journal/model';
@@ -40,18 +31,18 @@ import { useSettings } from '@/settings/provider';
 import { useAppNames } from '@/tracking/use-day-report';
 import { addDays, dayOf, formatClock, formatDayLabel } from '@/time';
 import {
-  ArrowRightIcon,
   BottomSheet,
   Button,
-  Chip,
   colors,
   fonts,
   IconButton,
   layout,
+  motion,
   PlusIcon,
   PressableScale,
   radius,
   Text,
+  UnderlineTabs,
   UndoToast,
 } from '@/ui';
 
@@ -64,6 +55,22 @@ const TYPE_LABEL: Record<EntryType, string> = {
   problem: 'PROBLEM',
   purpose: 'PURPOSE',
 };
+
+type Filter = EntryType | 'all';
+const TABS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'rule', label: 'Rules' },
+  { value: 'learning', label: 'Learnings' },
+  { value: 'data_drop', label: 'Drops' },
+  { value: 'problem', label: 'Problems' },
+  { value: 'purpose', label: 'Purpose' },
+];
+
+/** The list's rows: the pinned bits (on All), then one card per day. */
+type Row =
+  | { kind: 'purpose'; key: string; item: JournalItem | null }
+  | { kind: 'rules'; key: string; rules: JournalItem[] }
+  | { kind: 'day'; key: string; day: string; items: JournalItem[] };
 
 /**
  * Journal (design/screens/08, restyled): Rules, Learnings, Data drops, Problems, Purpose, newest
@@ -85,7 +92,8 @@ function JournalScreenContent() {
   const settings = useSettings();
   const config = dayConfig(settings);
   const today = useToday();
-  const [filter, setFilter] = useState<EntryType | null>(null);
+  const [tab, setTab] = useState<Filter>('all');
+  const filter = tab === 'all' ? null : tab;
   const [editing, setEditing] = useState<{
     item: JournalItem | null;
     type?: EntryType;
@@ -140,24 +148,35 @@ function JournalScreenContent() {
     ),
     ...sessionDrops(sessions ?? [], (ts) => dayOf(ts, config)),
   ];
-  const counts = countByType(items);
   const visible = removed ? items.filter((i) => i.key !== removed.key) : items;
-  // All: Rules and Purpose pinned above, the rest by day. A type: just that type, by day.
+  // All: Purpose and Rules on top (they stand), then the rest by day. A type: that type, by day.
   const rules = filterJournal(visible, 'rule');
   const purpose = filterJournal(visible, 'purpose')[0] ?? null;
   const feed =
     filter === null
       ? visible.filter((i) => !PINNED_TYPES.includes(i.type))
       : filterJournal(visible, filter);
-  const days = groupByDay(feed);
   const loading = rows === undefined || checks === undefined || sessions === undefined;
+  const list: Row[] = loading
+    ? []
+    : [
+        ...(filter === null
+          ? [
+              { kind: 'purpose' as const, key: 'purpose', item: purpose },
+              ...(rules.length > 0 ? [{ kind: 'rules' as const, key: 'rules', rules }] : []),
+            ]
+          : []),
+        ...groupByDay(feed).map((g) => ({
+          kind: 'day' as const,
+          key: `day:${g.day}`,
+          day: g.day,
+          items: g.items,
+        })),
+      ];
   const total = items.length;
-  const firstDay = items.reduce<string | null>(
-    (min, i) => (min === null || i.day < min ? i.day : min),
-    null,
-  );
   const open = (item: JournalItem | null, type?: EntryType) =>
     setEditing((e) => ({ item, type, key: (e?.key ?? 0) + 1 }));
+  const openItem = (item: JournalItem) => (item.rootId !== null ? open(item) : undefined);
   const clock = (ts: number) => formatClock(ts, settings.timeZone);
 
   const header = (
@@ -167,53 +186,50 @@ function JournalScreenContent() {
           <Text serif size={34} style={styles.title}>
             Journal
           </Text>
-          <Text size={13} color={colors.muted}>
+          <Text size={13} color={colors.muted} tabular>
             {loading
               ? ' '
               : total === 0
-                ? 'No entries yet'
-                : `${total} ${total === 1 ? 'entry' : 'entries'}${firstDay ? ` · since ${formatDayLabel(firstDay).split(', ')[1]}` : ''}`}
+                ? 'Nothing yet'
+                : `${total} ${total === 1 ? 'entry' : 'entries'}`}
           </Text>
         </View>
         <IconButton accessibilityLabel="New entry" onPress={() => open(null, filter ?? undefined)}>
           <PlusIcon color={colors.onLight} />
         </IconButton>
       </View>
-      <TypeRail
-        counts={counts}
-        filter={filter}
-        onPick={(t) => setFilter((f) => (f === t ? null : t))}
-      />
-      {filter === null && !loading ? (
-        <>
-          <PurposeCard item={purpose} onPress={() => open(purpose, 'purpose')} />
-          {rules.length > 0 ? <RulesCard rules={rules} onPress={(rule) => open(rule)} /> : null}
-        </>
-      ) : null}
+      <UnderlineTabs tabs={TABS} value={tab} onChange={setTab} accessibilityLabel="Show" />
       {/* v3: PATTERN SPOTTED · LOCAL MODEL goes here (Ollama on the Mac, not built yet). */}
     </View>
   );
 
   return (
     <View style={styles.root}>
-      <FlatList
-        data={days}
-        keyExtractor={(group) => group.day}
-        renderItem={({ item: group }) => (
-          <DayGroup
-            day={group.day}
-            today={today}
-            items={group.items}
-            clock={clock}
-            onPress={(item) => (item.rootId !== null ? open(item) : undefined)}
-          />
+      <Animated.FlatList
+        // A new list per tab: it fades in rather than reshuffling under the finger.
+        key={tab}
+        data={list}
+        keyExtractor={(row) => row.key}
+        itemLayoutAnimation={motion.layout}
+        renderItem={({ item: row, index }) => (
+          <Animated.View entering={motion.enterItem(Math.min(index, 6))}>
+            {row.kind === 'purpose' ? (
+              <Purpose item={row.item} onPress={() => open(row.item, 'purpose')} />
+            ) : row.kind === 'rules' ? (
+              <Rules rules={row.rules} onPress={openItem} />
+            ) : (
+              <Day day={row.day} today={today} items={row.items} clock={clock} onPress={openItem} />
+            )}
+          </Animated.View>
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={
           loading ? null : (
-            <Text size={13} color={colors.muted} style={styles.empty}>
-              {filter ? `NO ${RAIL.find((r) => r.type === filter)!.label} YET` : 'NOTHING ELSE YET'}
-            </Text>
+            <Animated.View entering={FadeIn.duration(motion.durations.slow)}>
+              <Text size={13} color={colors.muted} style={styles.empty}>
+                Nothing here yet
+              </Text>
+            </Animated.View>
           )
         }
         contentInsetAdjustmentBehavior="automatic"
@@ -223,7 +239,6 @@ function JournalScreenContent() {
         ]}
         initialNumToRender={6}
         windowSize={7}
-        removeClippedSubviews
       />
       {editing ? (
         <EntrySheet
@@ -248,7 +263,7 @@ function JournalScreenContent() {
         <UndoToast
           key={removed.key}
           durationMs={UNDO_MS}
-          message={`Deleted · ${TYPE_LABEL[removed.type]}`}
+          message={`Deleted · ${TYPE_LABEL[removed.type].toLowerCase()}`}
           onUndo={undoRemove}
           onDismiss={() => {
             commitDelete();
@@ -260,114 +275,58 @@ function JournalScreenContent() {
   );
 }
 
-/** The five types: a count over a caps label, each with its colour dot; tap to filter. */
-const RAIL: { type: EntryType; label: string; dot: string }[] = [
-  { type: 'rule', label: 'RULES', dot: colors.action },
-  { type: 'learning', label: 'LEARN', dot: colors.good },
-  { type: 'data_drop', label: 'DROPS', dot: colors.muted },
-  { type: 'problem', label: 'PROBLEMS', dot: colors.offTask },
-  { type: 'purpose', label: 'PURPOSE', dot: colors.text },
-];
-const DOT = Object.fromEntries(RAIL.map((r) => [r.type, r.dot])) as Record<EntryType, string>;
-
-function TypeRail({
-  counts,
-  filter,
-  onPick,
-}: {
-  counts: Record<EntryType, number>;
-  filter: EntryType | null;
-  onPick: (type: EntryType) => void;
-}) {
-  return (
-    <View style={styles.rail}>
-      {RAIL.map(({ type, label, dot }) => {
-        const selected = filter === type;
-        const count = counts[type];
-        return (
-          <PressableScale
-            key={type}
-            onPress={() => onPick(type)}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            accessibilityLabel={`${label.toLowerCase()}, ${count}`}
-            style={[styles.railCell, selected && styles.railSelected]}>
-            <Text
-              serif
-              size={26}
-              color={count === 0 && !selected ? '#5A5A5E' : colors.text}
-              style={styles.railCount}>
-              {count}
-            </Text>
-            <View style={styles.railLabel}>
-              <View style={[styles.dot6, { backgroundColor: dot }]} />
-              <Text size={9} color={selected ? colors.text : colors.muted} style={styles.caps}>
-                {label}
-              </Text>
-            </View>
-          </PressableScale>
-        );
-      })}
-    </View>
-  );
-}
-
-function PurposeCard({ item, onPress }: { item: JournalItem | null; onPress: () => void }) {
+/** Purpose: one serif italic line, the way the anchor sits on Today. */
+function Purpose({ item, onPress }: { item: JournalItem | null; onPress: () => void }) {
   return (
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={item ? `Purpose: ${item.text}` : 'Write your purpose'}
-      style={[styles.card, !item && styles.cardDashed]}>
-      <Text size={12} color={colors.muted} style={styles.caps}>
+      style={styles.purpose}>
+      <Text size={11} color={colors.muted} style={styles.caps}>
         PURPOSE
       </Text>
-      <Text serif italic size={20} color={item ? colors.text : colors.muted} style={styles.purpose}>
-        {item ? item.text : 'Not written yet · tap to write'}
+      <Text
+        serif
+        italic
+        size={24}
+        color={item ? colors.text : '#5A5A5E'}
+        style={styles.purposeText}>
+        {item ? item.text : 'Unwritten'}
       </Text>
     </PressableScale>
   );
 }
 
-function RulesCard({
-  rules,
-  onPress,
-}: {
-  rules: JournalItem[];
-  onPress: (rule: JournalItem) => void;
-}) {
+/** Rules in force, numbered; one card, hairlines between. */
+function Rules({ rules, onPress }: { rules: JournalItem[]; onPress: (rule: JournalItem) => void }) {
   return (
-    <View style={styles.card}>
-      <Text size={12} color={colors.muted} style={styles.caps}>
-        {`RULES · ${rules.length}`}
+    <View style={styles.section}>
+      <Text size={11} color={colors.muted} style={[styles.caps, styles.sectionLabel]}>
+        RULES
       </Text>
-      {rules.map((rule, i) => (
-        <PressableScale
-          key={rule.key}
-          onPress={() => onPress(rule)}
-          accessibilityRole="button"
-          style={styles.ruleRow}>
-          <Text serif size={22} color={colors.action} style={styles.ruleNumber}>
-            {i + 1}
-          </Text>
-          <View style={styles.flex}>
+      <View style={styles.card}>
+        {rules.map((rule, i) => (
+          <PressableScale
+            key={rule.key}
+            onPress={() => onPress(rule)}
+            accessibilityRole="button"
+            style={[styles.ruleRow, i > 0 && styles.divider]}>
+            <Text serif size={20} color={colors.muted} style={styles.ruleNumber} tabular>
+              {String(i + 1).padStart(2, '0')}
+            </Text>
             <Text size={16} style={styles.ruleText}>
               {rule.text}
             </Text>
-            {rule.origin ? (
-              <Text size={11} color={colors.muted} style={styles.caps}>
-                {`FROM ${rule.origin}`}
-              </Text>
-            ) : null}
-          </View>
-        </PressableScale>
-      ))}
+          </PressableScale>
+        ))}
+      </View>
     </View>
   );
 }
 
-/** One day: a caps header with a hairline, then that day's entries in one card. */
-function DayGroup({
+/** One day: a quiet label, then its entries in one card. */
+function Day({
   day,
   today,
   items,
@@ -381,108 +340,74 @@ function DayGroup({
   onPress: (item: JournalItem) => void;
 }) {
   return (
-    <View style={styles.day}>
-      <View style={styles.dayHeader}>
-        <Text size={12} color={colors.muted} style={styles.caps}>
-          {dayLabel(day, today)}
-        </Text>
-        <View style={styles.hairline} />
-      </View>
-      <View style={styles.dayCard}>
-        {items.map((item, i) => {
-          const divider = i > 0 ? styles.divider : null;
-          const card = item.type === 'problem' ? problemCard(item) : null;
-          if (card)
-            return (
-              <ProblemBlock
-                key={item.key}
-                card={card}
-                item={item}
-                clock={clock}
-                style={divider}
-                onPress={onPress}
-              />
-            );
-          if (item.rootId === null) {
-            // Data drops (sessions, checks, a recovery's causes): one quiet line.
-            return (
-              <View key={item.key} style={[styles.dropRow, divider]}>
-                <View style={[styles.dot8, { backgroundColor: DOT[item.type] }]} />
-                <Text size={14} color="#C7C7CC" numberOfLines={2} style={styles.flex}>
-                  {item.text}
-                </Text>
-                <Text size={11} color={colors.muted} style={styles.caps} tabular>
-                  {[item.origin, clock(item.ts)].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            );
-          }
-          return (
-            <PressableScale
-              key={item.key}
-              onPress={() => onPress(item)}
-              accessibilityRole="button"
-              style={[styles.entryRow, divider]}>
-              <View style={[styles.dot8, styles.dotTop, { backgroundColor: DOT[item.type] }]} />
-              <View style={styles.entryBody}>
-                <Text size={15} style={styles.entryText}>
-                  {item.text}
-                </Text>
-                <Text size={11} color={colors.muted} style={styles.caps} tabular>
-                  {[TYPE_LABEL[item.type], item.origin, clock(item.ts)].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            </PressableScale>
-          );
-        })}
+    <View style={styles.section}>
+      <Text size={11} color={colors.muted} style={[styles.caps, styles.sectionLabel]}>
+        {dayLabel(day, today)}
+      </Text>
+      <View style={styles.card}>
+        {items.map((item, i) => (
+          <Animated.View
+            key={item.key}
+            layout={motion.layout}
+            exiting={motion.fadeOut}
+            style={i > 0 && styles.divider}>
+            <EntryRow item={item} clock={clock} onPress={onPress} />
+          </Animated.View>
+        ))}
       </View>
     </View>
   );
 }
 
-/** A Problem from recovery: the protocol, what it cost, the causes and the fix. */
-function ProblemBlock({
-  card,
+function EntryRow({
   item,
   clock,
-  style,
   onPress,
 }: {
-  card: ProblemCard;
   item: JournalItem;
   clock: (ts: number) => string;
-  style: StyleProp<ViewStyle>;
   onPress: (item: JournalItem) => void;
 }) {
+  const card = item.type === 'problem' ? problemCard(item) : null;
+  const stored = item.rootId !== null;
+  // A data drop says where it came from (SESSION, PHONE-ON CHECK); a typed entry, its type.
+  const meta = [card || !stored ? null : TYPE_LABEL[item.type], item.origin, clock(item.ts)]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <PressableScale
       onPress={() => onPress(item)}
-      accessibilityRole="button"
-      style={[styles.problem, style]}>
-      <Text size={11} color={colors.offTask} weight={600} style={styles.caps} tabular>
-        {`PROBLEM · MISSED ${shortDate(card.missedDay)} · ${clock(item.ts)}`}
-      </Text>
-      <Text serif size={22} style={styles.problemTitle}>
-        {card.protocol}
-      </Text>
-      {card.damage ? (
-        <Text size={13} color={colors.muted} tabular>
-          {card.damage}
-        </Text>
-      ) : null}
-      {card.causes.length > 0 ? (
-        <View style={styles.chips}>
-          {card.causes.map((cause) => (
-            <Chip key={cause} label={cause} size="sm" />
-          ))}
-        </View>
-      ) : null}
-      <View style={styles.fix}>
-        <ArrowRightIcon size={16} color={colors.goodSoftText} />
-        <Text size={15} style={styles.flex}>
-          {card.fix}
-        </Text>
-      </View>
+      disabled={!stored}
+      accessibilityRole={stored ? 'button' : undefined}
+      style={styles.row}>
+      {card ? (
+        <>
+          <Text size={11} color={colors.offTask} style={styles.caps} tabular>
+            {`MISSED ${shortDate(card.missedDay)} · ${clock(item.ts)}`}
+          </Text>
+          <Text serif size={21} style={styles.problemTitle}>
+            {card.protocol}
+          </Text>
+          <Text size={13} color={colors.muted} tabular>
+            {[card.damage, card.causes.join(', ')].filter(Boolean).join(' · ')}
+          </Text>
+          <Text size={15} color={colors.good} style={styles.fix}>
+            {`→ ${card.fix}`}
+          </Text>
+        </>
+      ) : (
+        <>
+          <Text
+            size={stored ? 16 : 14}
+            color={stored ? colors.text : colors.muted}
+            style={stored ? styles.text : undefined}>
+            {item.text}
+          </Text>
+          <Text size={11} color={stored ? colors.muted : '#5A5A5E'} style={styles.caps} tabular>
+            {meta}
+          </Text>
+        </>
+      )}
     </PressableScale>
   );
 }
@@ -499,15 +424,15 @@ function shortDate(day: string) {
   return formatDayLabel(day).split(', ')[1].toUpperCase();
 }
 
-const SHEET_TYPES: { type: EntryType; label: string }[] = [
-  { type: 'rule', label: 'Rule' },
-  { type: 'learning', label: 'Learning' },
-  { type: 'data_drop', label: 'Drop' },
-  { type: 'problem', label: 'Problem' },
-  { type: 'purpose', label: 'Purpose' },
+const SHEET_TABS: { value: EntryType; label: string }[] = [
+  { value: 'learning', label: 'Learning' },
+  { value: 'rule', label: 'Rule' },
+  { value: 'problem', label: 'Problem' },
+  { value: 'data_drop', label: 'Drop' },
+  { value: 'purpose', label: 'Purpose' },
 ];
 
-/** Add or edit an entry: pick a type, write it, one tap to save. */
+/** Add or edit an entry: what kind, the words, save. */
 function EntrySheet({
   item,
   initialType,
@@ -529,7 +454,8 @@ function EntrySheet({
     if (then) setAfter(() => then);
     setOpen(false);
   };
-  const label = SHEET_TYPES.find((t) => t.type === type)!.label;
+  const label = SHEET_TABS.find((t) => t.value === type)!.label;
+  // A recovery Problem's text mirrors its saved cause and fix: shown, deleted, not edited.
   const readOnly = item !== null && !item.editable;
   return (
     <BottomSheet
@@ -539,61 +465,38 @@ function EntrySheet({
         after?.();
         onDone();
       }}>
-      <Text size={12} color={colors.muted} style={styles.caps}>
-        {readOnly
-          ? `${TYPE_LABEL[item.type]} · FROM ${item.origin}`
-          : item
-            ? 'EDIT ENTRY'
-            : 'NEW ENTRY'}
-      </Text>
       {readOnly ? (
-        // A recovery Problem: its text mirrors the saved cause and fix, so it's shown, not edited.
-        <Text size={16} style={styles.readOnly}>
-          {item.text}
-        </Text>
+        <>
+          <Text size={11} color={colors.muted} style={styles.caps}>
+            {`${TYPE_LABEL[item.type]} · FROM ${item.origin}`}
+          </Text>
+          <Text size={16} style={styles.text}>
+            {item.text}
+          </Text>
+        </>
       ) : (
         <>
-          <View style={styles.tiles}>
-            {SHEET_TYPES.map(({ type: t, label: l }) => {
-              const selected = type === t;
-              return (
-                <PressableScale
-                  key={t}
-                  onPress={() => setType(t)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={[
-                    styles.tile,
-                    selected && { borderColor: DOT[t], backgroundColor: colors.chip },
-                  ]}>
-                  <View style={[styles.dot8, { backgroundColor: DOT[t] }]} />
-                  <Text
-                    size={12}
-                    weight={selected ? 600 : 400}
-                    color={selected ? colors.text : colors.muted}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}>
-                    {l}
-                  </Text>
-                </PressableScale>
-              );
-            })}
-          </View>
+          <UnderlineTabs
+            tabs={SHEET_TABS}
+            value={type}
+            onChange={setType}
+            size={14}
+            fadeColor={colors.card}
+          />
           <TextInput
             value={text}
             onChangeText={setText}
             autoFocus={!item}
             multiline
-            placeholder="One line"
-            placeholderTextColor={colors.muted}
+            placeholder={label}
+            placeholderTextColor="#5A5A5E"
             selectionColor={colors.action}
             keyboardAppearance="dark"
-            accessibilityLabel="Entry"
+            accessibilityLabel={label}
             style={styles.input}
           />
           <Button
-            label={item ? 'Save' : `Add ${label.toLowerCase()}`}
+            label={item ? 'Save' : 'Add'}
             size="xl"
             disabled={text.trim() === ''}
             onPress={() => close(() => onSave(type, text))}
@@ -616,10 +519,10 @@ const styles = StyleSheet.create({
     paddingTop: layout.screenPaddingTop,
     paddingHorizontal: layout.screenPaddingX,
     paddingBottom: 120,
-    gap: 16,
+    gap: 22,
   },
   header: {
-    gap: 12,
+    gap: 6,
   },
   titleRow: {
     flexDirection: 'row',
@@ -636,182 +539,73 @@ const styles = StyleSheet.create({
   caps: {
     letterSpacing: 1.2,
   },
-  flex: {
-    flex: 1,
-  },
-  rail: {
-    flexDirection: 'row',
-    gap: 4,
-    padding: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-  },
-  railCell: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  railSelected: {
-    backgroundColor: colors.chip,
-    borderColor: colors.chipBorder,
-  },
-  railCount: {
-    lineHeight: 28,
-  },
-  railLabel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  dot6: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  dot8: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  dotTop: {
-    marginTop: 7,
-  },
-  card: {
-    gap: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-  },
-  cardDashed: {
-    borderStyle: 'dashed',
-    borderColor: colors.chipBorder,
-  },
   purpose: {
-    lineHeight: 25,
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingTop: 6,
   },
-  ruleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 12,
-    minHeight: 44,
+  purposeText: {
+    lineHeight: 30,
   },
-  ruleNumber: {
-    lineHeight: 24,
-  },
-  ruleText: {
-    lineHeight: 22,
-  },
-  day: {
+  section: {
     gap: 8,
   },
-  dayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  sectionLabel: {
     paddingHorizontal: 4,
   },
-  hairline: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.cardBorder,
-  },
-  dayCard: {
-    borderRadius: 20,
+  card: {
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: colors.card,
     overflow: 'hidden',
   },
   divider: {
-    borderTopWidth: 1,
-    borderTopColor: colors.cardBorder,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.chipBorder,
   },
-  entryRow: {
+  ruleRow: {
     flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    alignItems: 'baseline',
+    gap: 14,
+    minHeight: 56,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
   },
-  entryBody: {
+  ruleNumber: {
+    lineHeight: 22,
+  },
+  ruleText: {
     flex: 1,
-    gap: 4,
+    lineHeight: 22,
   },
-  entryText: {
-    lineHeight: 21,
+  row: {
+    gap: 6,
+    minHeight: 56,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
   },
-  dropRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  problem: {
-    gap: 8,
-    padding: 16,
+  text: {
+    lineHeight: 22,
   },
   problemTitle: {
-    lineHeight: 26,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+    lineHeight: 25,
   },
   fix: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.goodSoftBg,
+    lineHeight: 21,
+    paddingTop: 2,
   },
   empty: {
     paddingHorizontal: 4,
-    letterSpacing: 1.2,
-  },
-  tiles: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  tile: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: 64,
-    paddingVertical: 10,
-    paddingHorizontal: 2,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.chipBorder,
-    backgroundColor: colors.background,
-  },
-  readOnly: {
-    lineHeight: 23,
   },
   input: {
-    minHeight: 110,
-    padding: 16,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.background,
+    minHeight: 120,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
     color: colors.text,
     fontFamily: fonts.serif,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 26,
+    lineHeight: 32,
     textAlignVertical: 'top',
   },
 });
