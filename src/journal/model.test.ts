@@ -106,5 +106,17 @@ describe('derived data drops', () => {
       () => '2026-10-16',
     );
     expect(long.text).toBe('AI course 25h 41m · energy 2/5');
+    const zero = {
+      id: 6,
+      name: 'Focus',
+      end: 1,
+      minutes: 0,
+      energy: 4,
+      note: null,
+      goal: null,
+      goalResult: null,
+    };
+    expect(sessionDrops([zero], () => '2026-10-16')).toEqual([]);
+    expect(sessionDrops([{ ...zero, note: 'Phone died' }], () => '2026-10-16')).toHaveLength(1);
   });
 });

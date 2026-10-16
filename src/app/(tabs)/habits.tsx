@@ -39,8 +39,11 @@ import {
   haptic,
 } from '@/ui';
 
-/** How long a just-finished card stays put, showing its green disc, before moving to DONE. */
-const HOLD_MS = 700;
+/**
+ * How long a just-finished card stays put, showing its green disc, before moving to DONE;
+ * counted from the last tap, so a run of quick taps never lands on a row that slid into place.
+ */
+const HOLD_MS = 1200;
 
 type Group = 'progress' | 'done' | 'later';
 
@@ -89,12 +92,17 @@ export default function HabitsScreen() {
     if (group === 'done' && before && before !== 'done' && !held[key]) justFinished[key] = before;
     return group === 'done' ? (held[key] ?? justFinished[key] ?? group) : group;
   };
+  // Bumped on every tap on a habit: restarts the hold.
+  const [lastTap, setLastTap] = useState(0);
+  const heldCount = Object.keys(held).length;
   useEffect(() => {
-    if (Object.keys(held).length === 0) return;
-    haptic.success();
+    if (heldCount > 0) haptic.success();
+  }, [heldCount]);
+  useEffect(() => {
+    if (heldCount === 0) return;
     const timer = setTimeout(() => setHeld({}), HOLD_MS);
     return () => clearTimeout(timer);
-  }, [held]);
+  }, [heldCount, lastTap]);
 
   // The count keypad sheet lives on the screen so a row moving groups can't unmount it open.
   const [countSheet, setCountSheet] = useState<{
@@ -105,10 +113,12 @@ export default function HabitsScreen() {
 
   const actions: HabitActions = {
     toggle: (habit) => {
+      setLastTap((n) => n + 1);
       expectDayTotal(habit.id, today, habit.done ? 0 : 1);
       toggleCheckHabit(db, habit.id, today, habit.done);
     },
     add: (habit, amount) => {
+      setLastTap((n) => n + 1);
       const closesIt = !habit.done && habit.value + amount >= habit.target;
       if (closesIt) haptic.success();
       expectDayTotal(habit.id, today, habit.value + amount);

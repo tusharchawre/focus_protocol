@@ -191,23 +191,26 @@ const GOAL_LABEL = { done: 'goal done', partly: 'goal partly', not_yet: 'goal no
 
 /** Sessions ended with a note or a rating ("Reading 45m · energy 4/5 · goal done · note"). */
 export function sessionDrops(sessions: SessionForDrop[], dayOf: (ts: number) => Day) {
-  return sessions.map((s): JournalItem => ({
-    key: `session:${s.id}`,
-    type: 'data_drop',
-    text: [
-      `${s.name} ${formatMinutes(s.minutes)}`,
-      s.energy !== null ? `energy ${s.energy}/5` : null,
-      s.goalResult ? GOAL_LABEL[s.goalResult] : null,
-      s.note,
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    ts: s.end,
-    day: dayOf(s.end),
-    origin: 'SESSION',
-    editable: false,
-    rootId: null,
-    alsoDataDrop: false,
-    meta: null,
-  }));
+  // A session started and stopped straight away (0m) says nothing, unless it has a note.
+  return sessions
+    .filter((s) => s.minutes >= 1 || (s.note ?? '').trim() !== '')
+    .map((s): JournalItem => ({
+      key: `session:${s.id}`,
+      type: 'data_drop',
+      text: [
+        `${s.name} ${formatMinutes(s.minutes)}`,
+        s.energy !== null ? `energy ${s.energy}/5` : null,
+        s.goalResult ? GOAL_LABEL[s.goalResult] : null,
+        s.note,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      ts: s.end,
+      day: dayOf(s.end),
+      origin: 'SESSION',
+      editable: false,
+      rootId: null,
+      alsoDataDrop: false,
+      meta: null,
+    }));
 }
