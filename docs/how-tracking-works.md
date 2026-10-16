@@ -141,7 +141,8 @@ First, real use is separated from noise:
 - A **timer session** counts its worked minutes, placed from its start. A timer left paused all afternoon is its few minutes, not the afternoon. This was the 15 Oct green Timeline: the bars used start→end, the stat used worked minutes.
 - **Unconfirmed window** (derived, never stored): no phone use inside a work block (`priceLabsBlock`, `vessifyCap`), after waking, minus sessions, at least `unconfirmedMinMin` (20) long. Downtime (the night) is never a window.
   - Not phone use here: glances under `glanceMaxMinutes`, time in Focus Protocol itself, and the system shell on the way (launcher, status bar, permission prompts). A long look at the lock screen still counts.
-  - Asked once, whole: a stretch still going (phone not picked up, block not over) isn't shown until it ends, so it's never asked and then asked again as it grows.
+  - Asked once, whole: a stretch still going isn't shown until it ends. Picking the phone up ends it, even to open this app (so it can be answered there); so does the block ending. In hand over 5 minutes with nothing but this app open means it was put down with the screen on (dev builds keep it awake): the stretch then runs to now.
+  - Answered time splits a stretch: answered 12:24–12:51 and the phone stayed down until 14:07, only 12:51–14:07 is asked.
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
 

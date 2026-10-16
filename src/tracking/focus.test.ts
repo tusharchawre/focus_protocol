@@ -389,6 +389,25 @@ describe('a stretch is asked once, when it ends', () => {
     ]);
   });
 
+  test('this app left open with the screen on for long: asked up to now', () => {
+    const base = [
+      ...inApp(CHAT, '03:30', '03:40'),
+      ev('shutdown', '03:50'),
+      ev('startup', '11:20'),
+      ...inApp(CHAT, '11:20', '11:30'),
+      ev('screen_on', '12:51'),
+      ev('app_fg', '12:51', 'com.tushar.focusprotocol'),
+    ];
+    // 3 minutes in: still in hand, asked up to the pick-up.
+    expect(focusWindows(day({ events: base, now: '12:54' }), settings).unconfirmed).toEqual([
+      { start: at('12:00'), end: at('12:51') },
+    ]);
+    // 70 minutes on: it was put down; the whole stretch to now.
+    expect(focusWindows(day({ events: base, now: '14:01' }), settings).unconfirmed).toEqual([
+      { start: at('12:00'), end: at('14:01') },
+    ]);
+  });
+
   test('20 minutes is enough; 19 is not', () => {
     const base = [...inApp(CHAT, '11:20', '12:00')];
     const twenty = [...base, ...inApp(CHAT, '12:20', '12:25')];
@@ -400,6 +419,26 @@ describe('a stretch is asked once, when it ends', () => {
       ).unconfirmed;
     expect(w(twenty)).toEqual([{ start: at('12:00'), end: at('12:20') }]);
     expect(w(nineteen)).toEqual([]);
+  });
+});
+
+describe('answered time splits a stretch', () => {
+  test('answered 12:00–12:40, idle went on to 14:00: only 12:40–14:00 is asked', () => {
+    const events = [
+      ...inApp(CHAT, '03:30', '03:40'),
+      ev('shutdown', '03:50'),
+      ev('startup', '11:20'),
+      ...inApp(CHAT, '11:20', '11:30'),
+      ...inApp(CHAT, '14:00', '14:05'),
+    ];
+    const result = focusWindows(
+      day({ events, now: '14:10', answers: [answer('focus', '12:00', '12:40')] }),
+      settings,
+    );
+    expect(result.answered.map((a) => a.window)).toEqual([
+      { start: at('12:00'), end: at('12:40') },
+    ]);
+    expect(result.unconfirmed).toEqual([{ start: at('12:40'), end: at('14:00') }]);
   });
 });
 

@@ -178,6 +178,9 @@ export function idleSinceWake(input: DayInput, settings: SleepSettings): Interva
   return subtract([{ start: from, end: to }], busy);
 }
 
+/** Longer than any screen timeout: in hand this long with only this app open, it was put down. */
+const IN_HAND_MAX_MS = 5 * MINUTE;
+
 /**
  * Idle time inside a work block, minus what sessions cover, in pieces of at least
  * `unconfirmedMinMin`, once each has ended. Answered or not; `focusWindows` sorts them out.
@@ -190,16 +193,21 @@ export function idleWorkWindows(input: DayInput, settings: WindowSettings): Inte
   );
   // Picking the phone up ends the stretch, even to open this app (whose use doesn't count as
   // phone use): otherwise opening the app to answer would keep the question from ever showing.
+  // In hand for over IN_HAND_MAX_MS with nothing but this app means it was put down with the
+  // screen on (a dev build keeps it awake, a screen left on): the stretch runs to now, askable.
   const pickup = pickedUpAt(input.events, input.now);
+  const putDown = pickup !== null && input.now - pickup > IN_HAND_MAX_MS;
   return (
     subtract(intersect(idle, blocks), sessions)
       .map((w) =>
-        pickup !== null && w.end >= input.now && pickup > w.start ? { ...w, end: pickup } : w,
+        pickup !== null && !putDown && w.end >= input.now && pickup > w.start
+          ? { ...w, end: pickup }
+          : w,
       )
       .filter((w) => w.end - w.start >= settings.unconfirmedMinMin * MINUTE)
       // Asked once, whole: a stretch still going (phone not picked up yet, block not over) is
       // left until it ends, rather than asked now and again as it grows.
-      .filter((w) => w.end < input.now)
+      .filter((w) => w.end < input.now || putDown)
   );
 }
 
@@ -218,12 +226,30 @@ export type FocusWindows = {
  */
 export function focusWindows(input: DayInput, settings: WindowSettings): FocusWindows {
   const answers = input.confirmations ?? [];
+  const normal = (input.dayType ?? 'normal') === 'normal';
+  const minMs = settings.unconfirmedMinMin * MINUTE;
   const unconfirmed: Interval[] = [];
   const answered: FocusWindows['answered'] = [];
   for (const window of idleWorkWindows(input, settings)) {
     const answer = answers.find((a) => sameWindow(a, window));
-    if (answer) answered.push({ window, answer });
-    else if ((input.dayType ?? 'normal') === 'normal') unconfirmed.push(window);
+    if (answer) {
+      answered.push({ window, answer });
+      continue;
+    }
+    // Part of this stretch was answered earlier and the idle went on (answered, then the phone
+    // stayed down): those parts keep their answers; only the rest is asked.
+    const within = answers.filter((a) => {
+      const overlap = Math.min(a.end, window.end) - Math.max(a.start, window.start);
+      return overlap > 0 && overlap >= SAME_WINDOW_OVERLAP * (a.end - a.start);
+    });
+    for (const a of within) {
+      answered.push({
+        window: { start: Math.max(a.start, window.start), end: Math.min(a.end, window.end) },
+        answer: a,
+      });
+    }
+    if (!normal) continue;
+    unconfirmed.push(...subtract([window], within).filter((w) => w.end - w.start >= minMs));
   }
   const confirmed = input.focus.filter((f) => f.source === 'confirmed');
   const off = subtract(
