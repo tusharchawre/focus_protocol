@@ -139,20 +139,34 @@ export default function ReviewScreen() {
     });
   };
 
-  const stat = (s: StatProps) => <Stat key={s.label} {...s} />;
+  // Phone tracking stats only where there is phone tracking (not on iOS).
+  const tracked = source.available;
+  const stat = (s: StatProps & { phone?: boolean }) =>
+    s.phone && !tracked ? null : <Stat key={s.label} {...s} />;
   const cards: React.ReactNode[] = input
     ? [
         stat({
+          phone: true,
           label: 'FIRST JUNK EARNED',
           value: String(track.earned),
           unit: `/${track.earned + track.slips}`,
-          line: [`${track.slips} SLIP`, delta(track.earned, trackLast.earned, 'up', String)],
+          line: [
+            `${track.slips} SLIP`,
+            delta(track.earned, trackLast.earned, 'up', String, trackLast.days),
+          ],
         }),
         stat({
-          label: 'FIRST JUNK AFTER WAKE',
+          phone: true,
+          label: 'AFTER WAKE',
           value: track.firstJunkAfterWake === null ? '–' : formatMinutes(track.firstJunkAfterWake),
           line: [
-            delta(track.firstJunkAfterWake, trackLast.firstJunkAfterWake, 'up', formatMinutes),
+            delta(
+              track.firstJunkAfterWake,
+              trackLast.firstJunkAfterWake,
+              'up',
+              formatMinutes,
+              trackLast.days,
+            ),
           ],
         }),
         stat({
@@ -161,17 +175,19 @@ export default function ReviewScreen() {
           line: [delta(track.focus, trackLast.focus, 'up', formatMinutes, lastStats.length)],
         }),
         stat({
+          phone: true,
           label: 'JUNK',
           value: formatMinutes(track.junk),
           color: colors.offTask,
-          line: [delta(track.junk, trackLast.junk, 'down', formatMinutes, lastStats.length)],
+          line: [delta(track.junk, trackLast.junk, 'down', formatMinutes, trackLast.days)],
         }),
         ...quotas.map((q) => {
           const last = quotasLast.find((l) => l.habit.id === q.habit.id);
           const fmt = (n: number) => amount(q.habit, n);
+          const bare = (n: number) => (q.habit.type === 'timed' ? formatMinutes(n) : String(n));
           return stat({
             label: q.habit.name.toUpperCase(),
-            value: fmt(q.total),
+            value: bare(q.total),
             unit: `/${fmt(q.target)}`,
             color: q.total >= q.target ? colors.good : undefined,
             line: [delta(q.total, last ? last.total : null, 'up', fmt)],
@@ -188,6 +204,7 @@ export default function ReviewScreen() {
             ]
           : []),
         stat({
+          phone: true,
           label: 'TOP TRIGGER',
           value: track.topTrigger ? appLabel(track.topTrigger) : '–',
           small: true,
@@ -201,6 +218,11 @@ export default function ReviewScreen() {
         }),
       ]
     : [];
+  // Two to a row; a lone last card keeps half the width.
+  const shown = cards.filter(Boolean);
+  const rows = Array.from({ length: Math.ceil(shown.length / 2) }, (_, i) =>
+    shown.slice(i * 2, i * 2 + 2),
+  );
 
   return (
     <Screen contentStyle={styles.content}>
@@ -263,7 +285,14 @@ export default function ReviewScreen() {
             </Text>
           </Card>
 
-          <View style={styles.grid}>{cards}</View>
+          <View style={styles.grid}>
+            {rows.map((row, i) => (
+              <View key={i} style={styles.gridRow}>
+                {row}
+                {row.length === 1 ? <View style={styles.flex} /> : null}
+              </View>
+            ))}
+          </View>
 
           <ChangeCard
             change={change}
@@ -399,6 +428,11 @@ function ChangeCard({
       <Text size={12} color={titleColor} weight={600} style={styles.caps}>
         {title}
       </Text>
+      {change ? (
+        <Text size={12} color={colors.muted} style={styles.caps} tabular>
+          {change.why}
+        </Text>
+      ) : null}
       <Text size={17} style={styles.changeText}>
         {change ? change.text : 'None · the week held'}
       </Text>
@@ -479,7 +513,7 @@ function QuotaStepper({
       setDraft(null);
     }, SAVE_AFTER_MS);
   };
-  const per = habit.schedule.kind === 'weekly' ? ` · ${habit.schedule.timesPerWeek}× A WEEK` : '';
+  const per = habit.schedule.kind === 'weekly' ? `${habit.schedule.timesPerWeek}× A WEEK` : null;
 
   return (
     <View style={styles.stepperRow}>
@@ -487,9 +521,13 @@ function QuotaStepper({
         <Text size={15} numberOfLines={1}>
           {habit.name}
         </Text>
-        <Text size={12} color={colors.muted} style={styles.caps} tabular>
-          {value === current ? `SAME${per}` : `NOW ${amount(habit, current)}${per}`}
-        </Text>
+        {value !== current || per ? (
+          <Text size={12} color={colors.muted} style={styles.caps} tabular>
+            {[value !== current ? `NOW ${amount(habit, current)}` : null, per]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        ) : null}
       </View>
       <StepButton
         label={`Less ${habit.name}`}
@@ -497,7 +535,7 @@ function QuotaStepper({
         onPress={() => set(Math.max(min, value - step))}>
         <MinusIcon color={colors.text} size={16} />
       </StepButton>
-      <Text size={16} tabular style={styles.stepValue}>
+      <Text size={16} tabular numberOfLines={1} style={styles.stepValue}>
         {amount(habit, value)}
       </Text>
       <StepButton label={`More ${habit.name}`} disabled={false} onPress={() => set(value + step)}>
@@ -580,13 +618,14 @@ const styles = StyleSheet.create({
     lineHeight: 44,
   },
   grid: {
+    gap: 12,
+  },
+  gridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 12,
   },
   stat: {
-    flexBasis: '47%',
-    flexGrow: 1,
+    flex: 1,
     gap: 2,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -627,7 +666,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
   },
   stepValue: {
-    minWidth: 56,
+    width: 84,
     textAlign: 'center',
   },
 });

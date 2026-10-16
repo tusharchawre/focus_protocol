@@ -180,7 +180,8 @@ describe('quota totals and the one change', () => {
       habitId: read.id,
       from: 30,
       to: 20,
-      text: 'Reading · kept 2 of 7 days · 30m → 20m',
+      why: 'READING · KEPT 2 OF 7 DAYS',
+      text: 'Reading 30m → 20m',
       rule: 'Reading · 20m a day from 2026-10-19',
     });
     expect(lowerQuota(read, 10)).toBe(5);

@@ -214,12 +214,14 @@ export type OneChange =
       habitId: number;
       from: number;
       to: number;
-      /** "Reading · kept 2 of 6 days · 30m → 20m". */
+      /** The evidence, a caps stat line: "READING · KEPT 2 OF 6 DAYS". */
+      why: string;
+      /** The change itself: "Reading 30m → 20m". */
       text: string;
       /** The Rule written on Apply. */
       rule: string;
     }
-  | { kind: 'rule'; text: string; rule: string };
+  | { kind: 'rule'; why: string; text: string; rule: string };
 
 const fmtQuota = (habit: Habit, quota: number) =>
   habit.type === 'timed' ? `${quota}m` : `${quota}${habit.unit ? ` ${habit.unit}` : ''}`;
@@ -270,7 +272,8 @@ export function oneChange({
         habitId: habit.id,
         from,
         to,
-        text: `${habit.name} · kept ${kept.kept} of ${kept.scheduled} days · ${fmtQuota(habit, from)} → ${fmtQuota(habit, to)}`,
+        why: `${habit.name} · kept ${kept.kept} of ${kept.scheduled} days`.toUpperCase(),
+        text: `${habit.name} ${fmtQuota(habit, from)} → ${fmtQuota(habit, to)}`,
         rule: `${habit.name} · ${fmtQuota(habit, to)} a day from ${nextWeek}`,
       };
     }
@@ -280,7 +283,8 @@ export function oneChange({
     if (rule) {
       return {
         kind: 'rule',
-        text: `${tracking.slips} Slips · top reason ${reasonLabel(topReason!)} · ${rule}`,
+        why: `${tracking.slips} Slips · top reason ${reasonLabel(topReason!)}`.toUpperCase(),
+        text: rule,
         rule,
       };
     }
@@ -289,7 +293,8 @@ export function oneChange({
       const ruleText = `No ${app} before the first focus block`;
       return {
         kind: 'rule',
-        text: `${tracking.slips} Slips · top trigger ${app} · ${ruleText}`,
+        why: `${tracking.slips} Slips · top trigger ${app}`.toUpperCase(),
+        text: ruleText,
         rule: ruleText,
       };
     }
