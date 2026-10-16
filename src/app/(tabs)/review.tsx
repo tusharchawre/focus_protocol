@@ -49,6 +49,11 @@ import {
   Text,
 } from '@/ui';
 
+/** Days of tracking as of the moment the query runs. */
+const loadDaysNow = (
+  ...args: Parameters<typeof loadTrackingDays> extends [...infer A, number] ? A : never
+) => loadTrackingDays(...args, Date.now());
+
 /** Stats per loaded week, derived once per load (the same array until the data changes). */
 const statsCache = new WeakMap<DayInput[], { settings: Settings; stats: DayStats[] }>();
 function statsOf(days: DayInput[], settings: Settings) {
@@ -78,27 +83,33 @@ function ReviewScreenContent() {
   const settings = useSettings();
   const today = useToday();
   const { source } = useTracking();
-  const latest = reviewWeek(today, settings.weekStartsOn);
-  const [picked, setPicked] = useState<Day | null>(null);
-  const week = picked && picked <= latest ? picked : latest;
-  const prev = addDays(week, -7);
-  const end = addDays(week, 6);
-  const nextWeek = addDays(weekStart(today, settings.weekStartsOn), 7);
-
   const habitsData = useDbQuery(
     `review-habits:${today}`,
     (db) => loadReviewHabits(db, settings, '0000-01-01', today),
     ['habits', 'logs', 'answers', 'sessions', 'settings'],
   );
+  const thisWeek = weekStart(today, settings.weekStartsOn);
+  const startWeek = habitsData
+    ? firstWeek({ ...habitsData, today, weekStartsOn: settings.weekStartsOn })
+    : null;
+  // From the week's last day, this week; before that, last week, unless that's before the
+  // first habit (week 1 still going): then this week so far.
+  const reviewable = reviewWeek(today, settings.weekStartsOn);
+  const latest = startWeek && reviewable < startWeek ? thisWeek : reviewable;
+  const [picked, setPicked] = useState<Day | null>(null);
+  const week = picked && picked <= latest ? picked : latest;
+  const prev = addDays(week, -7);
+  const end = addDays(week, 6);
+  const nextWeek = addDays(thisWeek, 7);
+  const soFar = week === thisWeek && end > today;
   const trackingDays = useDbQuery(
     `review-tracking:${source.device}:${week}:${today}`,
     (db) =>
-      loadTrackingDays(
+      loadDaysNow(
         db,
         source,
         settings,
         [...weekDays(prev), ...weekDays(week)].filter((d) => d <= today),
-        Date.now(),
       ),
     // A week that ended before yesterday has final events: only tag / Not Junk changes reload it.
     end < addDays(today, -1)
@@ -242,7 +253,7 @@ function ReviewScreenContent() {
       <View style={styles.header}>
         <View style={styles.flex}>
           <Text size={13} color={colors.muted}>
-            {formatWeekRange(week)}
+            {soFar ? `${formatWeekRange(week)} · so far` : formatWeekRange(week)}
           </Text>
           <Text serif size={34} style={styles.title}>
             {input ? `Week ${weekNumber(input, week)}` : ' '}
@@ -286,7 +297,9 @@ function ReviewScreenContent() {
             <Text size={12} color={colors.muted} tabular>
               {[
                 kept ? `${kept.kept} OF ${kept.scheduled} KEPT` : null,
-                startRate !== null ? `WEEK 1 · ${Math.round(startRate * 100)}%` : null,
+                startRate !== null && series.length > 1
+                  ? `WEEK 1 · ${Math.round(startRate * 100)}%`
+                  : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

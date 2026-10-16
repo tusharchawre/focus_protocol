@@ -113,28 +113,32 @@ export type QuotaTotal = {
 /** Timed and count growth habits: the week's total against its quota. */
 export function quotaTotals(input: HabitWeekInput, start: Day): QuotaTotal[] {
   const days = weekDays(start);
-  return input.habits
-    .filter(
-      (h) => !h.archived && h.category === 'growth' && (h.type === 'timed' || h.type === 'count'),
-    )
-    .map((habit) => {
-      const live = days.filter((d) => d >= habit.createdDay && !input.skipped.has(d));
-      const total = live.reduce((sum, d) => sum + Math.max(0, valueOn(input, habit, d)), 0);
-      const target =
-        habit.schedule.kind === 'weekly'
-          ? habit.schedule.timesPerWeek * (quotaOn(habit, input.changes, days[6]) ?? 1)
-          : live
-              .filter((d) => isScheduledOn(habit, d))
-              .reduce((sum, d) => sum + (quotaOn(habit, input.changes, d) ?? 1), 0);
-      const last = days[6] < input.today ? days[6] : input.today;
-      return {
-        habit,
-        total,
-        target,
-        kept: habitKept(input, habit, start),
-        quota: quotaOn(habit, input.changes, last),
-      };
-    });
+  return (
+    input.habits
+      .filter(
+        (h) => !h.archived && h.category === 'growth' && (h.type === 'timed' || h.type === 'count'),
+      )
+      .map((habit) => {
+        const live = days.filter((d) => d >= habit.createdDay && !input.skipped.has(d));
+        const total = live.reduce((sum, d) => sum + Math.max(0, valueOn(input, habit, d)), 0);
+        const target =
+          habit.schedule.kind === 'weekly'
+            ? habit.schedule.timesPerWeek * (quotaOn(habit, input.changes, days[6]) ?? 1)
+            : live
+                .filter((d) => isScheduledOn(habit, d))
+                .reduce((sum, d) => sum + (quotaOn(habit, input.changes, d) ?? 1), 0);
+        const last = days[6] < input.today ? days[6] : input.today;
+        return {
+          habit,
+          total,
+          target,
+          kept: habitKept(input, habit, start),
+          quota: quotaOn(habit, input.changes, last),
+        };
+      })
+      // Not there that week (made later) or nothing scheduled: no "0m/0m" card.
+      .filter((q) => q.target > 0)
+  );
 }
 
 /** Kept of scheduled for the protocols with this auto-check (e.g. "Phone off by 04:00"). */

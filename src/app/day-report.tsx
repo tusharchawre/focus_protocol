@@ -12,6 +12,7 @@ import {
   appName,
   duration,
   downtimeMinutes,
+  nowMinute,
   focusAmount,
   hourClock,
   dayMinuteClock,
@@ -235,6 +236,7 @@ function Report({
           downtime={downtimeMinutes(report.night, today)}
           tail={stats.tail}
           muted={!normal}
+          nowMinute={nowMinute(today)}
           onPressMinute={
             todayVisible.length > 0
               ? (minute) => {

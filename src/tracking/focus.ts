@@ -13,6 +13,7 @@ import {
   type Interval,
   isFocusNeutral,
   phoneActivity,
+  pickedUpAt,
   rangeInDay,
   type SleepSettings,
   wakeFor,
@@ -187,8 +188,14 @@ export function idleWorkWindows(input: DayInput, settings: WindowSettings): Inte
   const idle = idleSinceWake(input, settings).filter(
     (i) => i.end - i.start >= settings.unconfirmedMinMin * MINUTE,
   );
+  // Picking the phone up ends the stretch, even to open this app (whose use doesn't count as
+  // phone use): otherwise opening the app to answer would keep the question from ever showing.
+  const pickup = pickedUpAt(input.events, input.now);
   return (
     subtract(intersect(idle, blocks), sessions)
+      .map((w) =>
+        pickup !== null && w.end >= input.now && pickup > w.start ? { ...w, end: pickup } : w,
+      )
       .filter((w) => w.end - w.start >= settings.unconfirmedMinMin * MINUTE)
       // Asked once, whole: a stretch still going (phone not picked up yet, block not over) is
       // left until it ends, rather than asked now and again as it grows.

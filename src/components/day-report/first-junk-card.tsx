@@ -32,6 +32,7 @@ import {
   appName,
   dayMinuteClock,
   downtimeMinutes,
+  nowMinute,
   duration,
   focusAmount,
 } from './format';
@@ -197,6 +198,7 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
           inset={70}
           reveal="today"
           muted={!!typeLabel}
+          nowMinute={nowMinute(report.today)}
           onPressMinute={
             items.length > 0
               ? (minute) => {

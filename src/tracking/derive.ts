@@ -233,6 +233,12 @@ function screenOn(events: TrackingEvent[], now: number): Interval[] {
   return list;
 }
 
+/** When the phone in hand now was picked up (the screen came on), or null if it's off. */
+export function pickedUpAt(events: TrackingEvent[], now: number): number | null {
+  const last = screenOn(events, now).at(-1);
+  return last && last.end >= now ? last.start : null;
+}
+
 /** This app's package: time in it is logging or checking focus, not using the phone. */
 export const OWN_PACKAGE = 'com.tushar.focusprotocol';
 

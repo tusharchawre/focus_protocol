@@ -374,6 +374,21 @@ describe('a stretch is asked once, when it ends', () => {
     ]);
   });
 
+  test('opening this app ends the stretch, so it can be answered there', () => {
+    const base = [
+      ...inApp(CHAT, '03:30', '03:40'),
+      ev('shutdown', '03:50'),
+      ev('startup', '11:20'),
+      ...inApp(CHAT, '11:20', '11:30'),
+      // Picked up at 13:00, straight into Focus Protocol, still in it.
+      ev('screen_on', '13:00'),
+      ev('app_fg', '13:00', 'com.tushar.focusprotocol'),
+    ];
+    expect(focusWindows(day({ events: base, now: '13:05' }), settings).unconfirmed).toEqual([
+      { start: at('12:00'), end: at('13:00') },
+    ]);
+  });
+
   test('20 minutes is enough; 19 is not', () => {
     const base = [...inApp(CHAT, '11:20', '12:00')];
     const twenty = [...base, ...inApp(CHAT, '12:20', '12:25')];

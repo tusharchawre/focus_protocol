@@ -161,6 +161,11 @@ describe('quota totals and the one change', () => {
   const quotas = quotaTotals(week, LAST_WEEK);
   const tracking = trackingWeek([]);
 
+  test('a habit made after the week has no card for it', () => {
+    const later = habit({ type: 'timed', quota: 30, createdDay: '2026-10-13' });
+    expect(quotaTotals(input([later], {}), LAST_WEEK)).toEqual([]);
+  });
+
   test('total vs the week quota', () => {
     expect(quotas).toHaveLength(1);
     expect(quotas[0]).toMatchObject({ total: 85, target: 210, quota: 30 });

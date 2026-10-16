@@ -51,6 +51,7 @@ export function HourChart({
   inset = 36,
   reveal,
   muted = false,
+  nowMinute = null,
   onPressMinute,
 }: {
   bars: HourBar[];
@@ -68,6 +69,11 @@ export function HourChart({
   reveal?: string;
   /** Greyed (a sick, leave or rest day): still shown, not judged. */
   muted?: boolean;
+  /**
+   * Today: minutes after the day's start now. Hours still ahead get no placeholder, and a thin
+   * line marks now, so a quiet stretch reads as "nothing yet", not "stopped at 12:15".
+   */
+  nowMinute?: number | null;
   /** A tap on the chart, as minutes after the day's start. */
   onPressMinute?: (minute: number) => void;
 }) {
@@ -84,7 +90,9 @@ export function HourChart({
     const x = i * step;
     const total = [...STACK, ...OUTLINED].reduce((sum, key) => sum + bar[key], 0);
     if (total < 0.5) {
-      batch.add(EMPTY_BAR, roundedRect(x, BASE - 2, barWidth, 2, 1));
+      if (nowMinute === null || i * 60 <= nowMinute) {
+        batch.add(EMPTY_BAR, roundedRect(x, BASE - 2, barWidth, 2, 1));
+      }
       return;
     }
     let bottom = BASE - 1;
@@ -221,6 +229,17 @@ export function HourChart({
                 fill="url(#unconfirmed)"
                 stroke={OUTLINE_COLORS.unconfirmed.stroke}
                 strokeWidth={1}
+              />
+            ) : null}
+            {nowMinute !== null ? (
+              <Line
+                x1={xOf(nowMinute)}
+                x2={xOf(nowMinute)}
+                y1={TOP + 2}
+                y2={BASE}
+                stroke={colors.action}
+                strokeWidth={1.5}
+                strokeLinecap="round"
               />
             ) : null}
             {markers.map((m) => {

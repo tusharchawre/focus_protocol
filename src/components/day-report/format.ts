@@ -49,3 +49,10 @@ export function downtimeMinutes(
   if (night.end <= start) return null;
   return { from: Math.max(night.start - start, 0) / 60_000, to: (night.end - start) / 60_000 };
 }
+
+/** Where the day is now, in minutes after its start (for the Timeline's now line). */
+export function nowMinute(day: { day: string; config: DayConfig; now: number }) {
+  const { start, end } = dayWindow(day.day, day.config);
+  if (day.now >= end) return null;
+  return Math.max(day.now - start, 0) / 60_000;
+}
