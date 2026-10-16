@@ -129,30 +129,40 @@ export function hourBars(
     off: 0,
   }));
 
-  const cuts = new Set([span.start, span.end]);
-  for (const list of Object.values(layers)) {
-    for (const i of list) {
+  // One sweep over every interval's edges (plus the hour marks), keeping a count of open
+  // intervals per layer: each stretch between two edges goes to the highest-priority open layer.
+  // Linear in the number of intervals, where checking every layer at every edge was quadratic.
+  const edges: { t: number; layer: number; delta: number }[] = [];
+  BAR_PRIORITY.forEach((kind, layer) => {
+    for (const i of layers[kind]) {
       const c = clip(i, span);
-      if (c) {
-        cuts.add(c.start);
-        cuts.add(c.end);
+      if (c && c.end > c.start) {
+        edges.push({ t: c.start, layer, delta: 1 });
+        edges.push({ t: c.end, layer, delta: -1 });
       }
     }
-  }
+  });
   for (let h = 1; h < 24; h++) {
     const t = span.start + h * HOUR;
-    if (t < span.end) cuts.add(t);
+    if (t < span.end) edges.push({ t, layer: -1, delta: 0 });
   }
-  const points = [...cuts].sort((a, b) => a - b);
-  for (let k = 0; k < points.length - 1; k++) {
-    const [start, end] = [points[k], points[k + 1]];
-    const mid = (start + end) / 2;
-    const kind = BAR_PRIORITY.find((p) => layers[p].some((i) => i.start <= mid && i.end > mid));
-    if (!kind) continue;
-    const hour = Math.min(23, Math.floor((start - span.start) / HOUR));
-    bars[hour][kind] += (end - start) / MINUTE;
-    if (kind === 'junk' && wakeAt !== null && mid < wakeAt)
-      bars[hour].tail += (end - start) / MINUTE;
+  edges.sort((x, y) => x.t - y.t);
+  const open = BAR_PRIORITY.map(() => 0);
+  let from = span.start;
+  for (let k = 0; k <= edges.length; k++) {
+    const t = k < edges.length ? edges[k].t : span.end;
+    if (t > from) {
+      const layer = open.findIndex((n) => n > 0);
+      if (layer >= 0) {
+        const kind = BAR_PRIORITY[layer];
+        const hour = Math.min(23, Math.floor((from - span.start) / HOUR));
+        bars[hour][kind] += (t - from) / MINUTE;
+        if (kind === 'junk' && wakeAt !== null && (from + t) / 2 < wakeAt)
+          bars[hour].tail += (t - from) / MINUTE;
+      }
+      from = t;
+    }
+    if (k < edges.length && edges[k].layer >= 0) open[edges[k].layer] += edges[k].delta;
   }
   for (const bar of bars) {
     for (const key of [...BAR_PRIORITY, 'tail'] as const) bar[key] = Math.round(bar[key] * 10) / 10;

@@ -289,9 +289,20 @@ export function nightBefore(
   return { window, longest, ongoing: ongoing && overlaps(ongoing) ? ongoing : null };
 }
 
+/** Per input (inputs are never changed): First Junk, the tail and the stats all ask. */
+const wakes = new WeakMap<DayInput, { settings: SleepSettings; wake: Wake }>();
+
 /** When `day` really started; see `Wake`. A wake locked in by the caller is used as is. */
 export function wakeFor(input: DayInput, settings: SleepSettings): Wake {
   if (input.wake) return input.wake;
+  const cached = wakes.get(input);
+  if (cached?.settings === settings) return cached.wake;
+  const wake = findWake(input, settings);
+  wakes.set(input, { settings, wake });
+  return wake;
+}
+
+function findWake(input: DayInput, settings: SleepSettings): Wake {
   const { window, longest, ongoing } = nightBefore(
     input.events,
     input.day,
