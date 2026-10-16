@@ -119,7 +119,7 @@ First, real use is separated from noise:
 ```
 
 - **Junk total, Screen time, Session profile, App usage** count every second of the logical day, Tail included.
-- **Chill Credit:** +15 min per focus hour, minus Junk outside the Free block (00:00–02:00). It can go negative.
+- **Chill Credit:** +15 min per focus hour, minus Junk outside the Free block (00:00–02:00). It can go negative. It reads the same clipped minutes as the stats: a session or a Junk use across 04:00 is split between the two days, never counted whole on both (or on the day it started).
 - **First-Junk Impact (14D):** each dot is one day. x = minutes from waking to the first Junk, y = that day's Junk total. Sleepless days are hollow and left out of the averages. The stat line appears once there are at least 5 days on each side of +2h.
 
 ## 6a. Focus needs evidence
@@ -136,6 +136,8 @@ First, real use is separated from noise:
 ```
 
 - **Focus** comes only from the live timer, logged sessions (past, Retro Focus) and answered windows. Every number reads the same list (`DayInput.focus`, built in `load.ts`): Timeline, FOCUS, Chill Credit, the verdict, quotas, streaks.
+- **Overlaps count once.** A timer and a logged session over the same hour, or a Retro Focus log inside a session, are merged (`unionFocus`) when the list is built, so a minute is never focus twice.
+- **Invariants** (`src/tracking/invariants.test.ts`, 300 random days): focus ≤ the day so far and ≤ the focus intervals' union; the Timeline's hours add up to the stats (Junk wins a minute that is also focus); credit = earned − the Junk counted outside the Free block.
 - A **timer session** counts its worked minutes, placed from its start. A timer left paused all afternoon is its few minutes, not the afternoon. This was the 15 Oct green Timeline: the bars used start→end, the stat used worked minutes.
 - **Unconfirmed window** (derived, never stored): no phone use (glances under `glanceMaxMinutes` ignored) inside a work block (`priceLabsBlock`, `vessifyCap`), after waking, minus sessions, at least `unconfirmedMinMin` long. Downtime (the night) is never a window.
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
@@ -162,8 +164,10 @@ Only Junk is judged; the phone being on means nothing.
 
 - **Nudge:** once a day, only on a Slip. Never on Tail, in the Free block, during a call, or on a sick, leave or rest day. A browser nudges at the grace mark.
   - Text: "FIRST JUNK · Instagram · 13:40 · 20m focus", with Open and Not Junk.
-  - If JS hasn't run since the day began, the watcher assumes the wake target and judges nothing before it.
-- **Parity:** `src/tracking/slip-rule.ts` and `SlipRule.kt` are checked against the same `modules/usage-tracker/slip-cases.json`.
+  - If JS hasn't run since the day began, the watcher works out waking itself (`WakeRule.kt`, the same rule as §3: longest idle stretch, events from about 20:00 the evening before). It recomputes at most every 5 minutes until the wake settles. While the night isn't over (pending), it assumes the wake target and judges nothing before it.
+- **Parity:** `src/tracking/slip-rule.ts` and `SlipRule.kt`, and `wakeFor` and `WakeRule.kt`, are checked against the same `modules/usage-tracker/slip-cases.json` (sections `wouldSlip`, `nudgeDecision`, `wake`).
+- **Not Junk on the nudge** with the app closed waits in a list on the phone. JS reads it, saves each tap as a `junk_override`, then acknowledges what it saved. Taps that arrive meanwhile stay, and a failure halfway loses nothing.
+- **Battery:** the watcher reuses one event object per poll, caches its config (refreshed when JS pushes a new one), and counts polls in memory (saved every 30, logged in debug builds).
 - **Phone-on check** (`phone_on_check`, append-only) records:
   - the reason (or null, if skipped);
   - what was done: session, not_junk or continue;
@@ -177,7 +181,19 @@ Only Junk is judged; the phone being on means nothing.
 | **Phone off by bedtime** (04:00) | The night (as found in §3) began by bedtime | The night began later, or the phone was really used (not glanced at) after bedtime | From bedtime on |
 | **No Junk until work is done** | First Junk was Earned, or no Junk all day | First Junk was a Slip | As soon as it's known; a clean day at 04:00 |
 
-Auto-marks only go on untouched days, on or after the habit's creation day. A manual mark always wins.
+Auto-marks only go on untouched days, on or after the habit's creation day. A manual mark always wins. The write is one statement (`INSERT … WHERE NOT EXISTS`), so even the background task's connection can't slip an auto-mark in next to a tap.
+
+**Mess-up recovery** (5B): a missed protocol (an auto-marked Slip, past bedtime, or marked missed by hand) can be repaired from its Protocols row, or the day after from Today ("MISSED · <protocol>" + Repair). The damage line is derived (`src/journal/recovery.ts`):
+- No Junk until work: the Slip's time and app, and that day's Junk.
+- Phone off by bedtime: how long the phone stayed in use past bedtime (until the next night began, or the last use), and the Junk in it.
+- Anything else: the day's Junk.
+
+The saved Problem (`journal_entry`, source `recovery`) carries the causes and the fix. A missed protocol stops showing on Today once its Problem exists. Nothing is offered on sick, leave or rest days.
+
+**Weekly review** (5D, `src/review/week.ts`):
+- **Success rate:** growth quotas and protocols kept, of those scheduled. Days after today aren't judged, and today only once it's kept. A "3 times a week" habit counts its target once the week is over, and until then only what's done. Sick, leave and rest days are left out.
+- **Quotas over time:** each day is judged by the quota in force that day. `habit_quota_change` (append-only) holds every change from its day on: editing a habit writes one from today, and the review's NEXT WEEK writes one from next week's first day.
+- **Week stats** come from the same day stats as the Activity sheet.
 
 **Retro Focus** ("Phone off until 13:40 · log focus before it") is offered at wake time. It isn't offered once First Junk is decided, once any focus overlaps the night, or after "Skip today".
 
@@ -220,6 +236,10 @@ These are all in `src/tracking/derive.test.ts`.
 | Up at 14:00, Junk at 15:00 | 14:00 | 15:00 | **Slip** (+1h) |
 | No events at all | – | – | No data |
 
+## 9a. Day math
+
+`timestampAt` (and so `dayWindow`) handles DST: a time that happens twice is its first occurrence, and a time the clocks skip is the moment just after the jump (like `java.time` on the watcher's side). `src/day-math.test.ts` checks a year in six zones, including 30- and 45-minute offsets and boundaries 04:00, 02:00 and 00:00: day windows tile with no gap or overlap, and `dayOf` agrees with them at every edge.
+
 ## 10. Why it's fast
 
 ```
@@ -254,6 +274,8 @@ These are all in `src/tracking/derive.test.ts`.
 
 Dev builds warn in the console when a query takes over 150ms or a derivation over 30ms.
 
+`bun scripts/bench.ts [--heavy]` seeds 90 days (about 25k phone events, or 87k with `--heavy`) and times every load and derivation the screens run against those budgets. `timestampAt` is memoised: it's pure and asked for the same day windows over and over.
+
 **Code map**
 - `src/tracking/derive.ts`: night, wake, First Junk, credit, auto-checks.
 - `src/tracking/focus.ts`: Unconfirmed windows, answers, confirmed focus, day type.
@@ -261,5 +283,7 @@ Dev builds warn in the console when a query takes over 150ms or a derivation ove
 - `modules/usage-tracker/android/…`: FirstJunkService, SlipRule.kt, the nudge.
 - `src/tracking/report.ts`: day stats, hour bars, Impact, heatmap, apps.
 - `src/tracking/use-day-report.ts`: wiring and caches.
-- `src/tracking/load.ts`: which events each day reads.
+- `src/tracking/load.ts`: which events each day reads, and the one focus list.
+- `src/journal/`: journal entries and derived data drops; recovery damage.
+- `src/review/week.ts`: success rate, week stats, the one change.
 - `src/db/use-db-query.ts`: the shared query cache.
