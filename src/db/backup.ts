@@ -5,8 +5,10 @@ import * as Sharing from 'expo-sharing';
 import type { Day } from '@/time';
 
 import { notifyDbChanged } from './events';
+import { checkBackup } from './backup-check';
 import { migrate } from './migrate';
-import { migrations } from './schema';
+
+export { InvalidBackupError } from './backup-check';
 
 const DAILY_PREFIX = 'daily-';
 const PRE_RESTORE_PREFIX = 'pre-restore-';
@@ -74,8 +76,6 @@ export function listDailyBackups(): BackupInfo[] {
   }));
 }
 
-export class InvalidBackupError extends Error {}
-
 /**
  * Replaces all data with the backup at `uri`. The file is checked first, the current data is
  * saved to Documents/backups/pre-restore-*.db, then the backup is copied into the open
@@ -100,22 +100,4 @@ export async function restoreFromFile(db: SQLiteDatabase, uri: string) {
   }
   await migrate(db);
   notifyDbChanged();
-}
-
-async function checkBackup(db: SQLiteDatabase) {
-  try {
-    const tables = await db.getAllAsync<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table'",
-    );
-    const names = new Set(tables.map((t) => t.name));
-    const version = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))
-      ?.user_version;
-    if (!names.has('habit') || !names.has('habit_log') || !version) throw new Error();
-    if (version > migrations.length) {
-      throw new InvalidBackupError('This backup is from a newer version of the app.');
-    }
-  } catch (error) {
-    if (error instanceof InvalidBackupError) throw error;
-    throw new InvalidBackupError("That file isn't a Focus Protocol backup.");
-  }
 }

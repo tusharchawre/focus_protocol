@@ -38,30 +38,16 @@ export async function logHabit(
  * Returns false if the log doesn't exist, is itself a reversal, or was already undone.
  */
 export async function undoLog(db: SQLiteDatabase, logId: number, ts = Date.now()) {
-  const log = await db.getFirstAsync<{
-    habit_id: number;
-    day: Day;
-    value: number;
-    source: LogSource;
-    reverts_id: number | null;
-    reverted: number;
-  }>(
-    `SELECT l.habit_id, l.day, l.value, l.source, l.reverts_id,
-       EXISTS (SELECT 1 FROM habit_log r WHERE r.reverts_id = l.id) AS reverted
-     FROM habit_log l WHERE l.id = ?`,
-    logId,
-  );
-  if (!log || log.reverts_id !== null || log.reverted) return false;
-
-  await db.runAsync(
-    'INSERT INTO habit_log (habit_id, day, value, source, ts, reverts_id) VALUES (?, ?, ?, ?, ?, ?)',
-    log.habit_id,
-    log.day,
-    -log.value,
-    log.source,
+  // One statement, so two undos at once (a double tap, the background sync) write one reversal:
+  // the second is ignored by the UNIQUE reverts_id instead of failing.
+  const result = await db.runAsync(
+    `INSERT OR IGNORE INTO habit_log (habit_id, day, value, source, ts, reverts_id)
+     SELECT habit_id, day, -value, source, ?, id FROM habit_log
+     WHERE id = ? AND reverts_id IS NULL`,
     ts,
     logId,
   );
+  if (result.changes === 0) return false;
   notifyDbChanged('logs');
   return true;
 }
