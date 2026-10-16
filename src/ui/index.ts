@@ -12,6 +12,7 @@ export { COLLAPSE_MS, Collapse } from './collapse';
 export { haptic } from './haptics';
 export { IconButton } from './icon-button';
 export {
+  ArrowRightIcon,
   BackspaceIcon,
   CheckIcon,
   ChevronLeftIcon,

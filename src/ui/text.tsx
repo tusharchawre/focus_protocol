@@ -8,6 +8,8 @@ export type TextProps = RNTextProps & {
   size?: number;
   weight?: TextWeight;
   serif?: boolean;
+  /** Serif italic (Instrument Serif has its own italic face). */
+  italic?: boolean;
   color?: string;
   /** Equal-width digits, so a changing number doesn't jiggle (sans only). */
   tabular?: boolean;
@@ -35,6 +37,7 @@ export function Text({
   size = 15,
   weight = 400,
   serif = false,
+  italic = false,
   color = colors.text,
   tabular = false,
   style,
@@ -46,7 +49,11 @@ export function Text({
       maxFontSizeMultiplier={MAX_SCALE}
       {...props}
       style={[
-        { fontFamily: fontFamily(weight, serif), fontSize: size, color },
+        {
+          fontFamily: serif && italic ? fonts.serifItalic : fontFamily(weight, serif),
+          fontSize: size,
+          color,
+        },
         tabular && { fontVariant: ['tabular-nums'] },
         style,
       ]}

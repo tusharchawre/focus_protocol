@@ -5,6 +5,8 @@ import {
   countByType,
   type EntryRow,
   filterJournal,
+  groupByDay,
+  problemCard,
   sessionDrops,
   standingEntries,
 } from './model';
@@ -118,5 +120,57 @@ describe('derived data drops', () => {
     };
     expect(sessionDrops([zero], () => '2026-10-16')).toEqual([]);
     expect(sessionDrops([{ ...zero, note: 'Phone died' }], () => '2026-10-16')).toHaveLength(1);
+  });
+});
+
+describe('layout helpers', () => {
+  const item = (key: string, day: string, ts: number) =>
+    ({
+      key,
+      day,
+      ts,
+      type: 'learning',
+      text: key,
+      origin: null,
+      editable: true,
+      rootId: 1,
+      alsoDataDrop: false,
+      meta: null,
+    }) as const;
+
+  test('groupByDay: newest day first, newest first within a day', () => {
+    const groups = groupByDay([
+      item('a', '2026-10-14', 1),
+      item('b', '2026-10-16', 5),
+      item('c', '2026-10-16', 9),
+    ]);
+    expect(groups.map((g) => [g.day, g.items.map((i) => i.key)])).toEqual([
+      ['2026-10-16', ['c', 'b']],
+      ['2026-10-14', ['a']],
+    ]);
+  });
+
+  test('problemCard reads a recovery Problem', () => {
+    const meta = JSON.stringify({
+      habitId: 3,
+      missedDay: '2026-10-15',
+      causes: ['Groggy'],
+      causeNote: '',
+      fix: 'Phone charges in the hall',
+      checks: { longTerm: true, doable: true, satisfying: true },
+    });
+    expect(
+      problemCard({
+        text: 'No Junk until work · Slip · 11:40 · Instagram · 1h Junk · Groggy → Phone charges in the hall',
+        meta,
+      }),
+    ).toEqual({
+      protocol: 'No Junk until work',
+      damage: 'Slip · 11:40 · Instagram · 1h Junk',
+      causes: ['Groggy'],
+      fix: 'Phone charges in the hall',
+      missedDay: '2026-10-15',
+    });
+    expect(problemCard({ text: 'typed', meta: null })).toBeNull();
   });
 });

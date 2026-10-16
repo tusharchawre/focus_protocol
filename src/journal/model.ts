@@ -214,3 +214,51 @@ export function sessionDrops(sessions: SessionForDrop[], dayOf: (ts: number) => 
       meta: null,
     }));
 }
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+/** Rules and Purpose are standing: pinned above the feed instead of scrolling away in it. */
+export const PINNED_TYPES: readonly EntryType[] = ['rule', 'purpose'];
+
+/** Items per day, newest day first; each day's items newest first. */
+export function groupByDay(items: JournalItem[]): { day: Day; items: JournalItem[] }[] {
+  const days = new Map<Day, JournalItem[]>();
+  for (const item of [...items].sort((a, b) => b.ts - a.ts || a.key.localeCompare(b.key))) {
+    const list = days.get(item.day);
+    if (list) list.push(item);
+    else days.set(item.day, [item]);
+  }
+  return [...days.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([day, list]) => ({ day, items: list }));
+}
+
+/** A recovery Problem's parts for its card: protocol, what it cost, causes, the fix. */
+export type ProblemCard = {
+  protocol: string;
+  damage: string | null;
+  causes: string[];
+  fix: string;
+  missedDay: Day;
+};
+
+/**
+ * Reads a recovery Problem (text "<protocol> · <damage…> · <cause> → <fix>", meta with causes
+ * and fix); null for a typed problem, which shows as plain text.
+ */
+export function problemCard(item: Pick<JournalItem, 'text' | 'meta'>): ProblemCard | null {
+  const meta = problemMeta(item);
+  if (!meta || !meta.fix) return null;
+  const [head] = item.text.split(' → ');
+  const parts = head.split(' · ');
+  const protocol = parts[0].replace(/ missed$/, '');
+  const cause = [...meta.causes, meta.causeNote].filter(Boolean).join(', ');
+  const rest = parts.slice(1).filter((p) => p !== cause && !p.startsWith('cause: '));
+  return {
+    protocol,
+    damage: rest.length > 0 ? rest.join(' · ') : null,
+    causes: [...meta.causes, ...(meta.causeNote ? [meta.causeNote] : [])],
+    fix: meta.fix,
+    missedDay: meta.missedDay,
+  };
+}
