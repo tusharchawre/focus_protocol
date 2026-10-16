@@ -1,7 +1,7 @@
 // The journal: typed entries (stored, append-only) and data drops derived from what the app
 // already records (phone-on checks, session notes). Pure, so it can be tested.
 
-import type { Day } from '@/time';
+import { type Day, formatMinutes } from '@/time';
 
 export type EntryType = 'rule' | 'learning' | 'data_drop' | 'problem' | 'purpose';
 
@@ -195,7 +195,7 @@ export function sessionDrops(sessions: SessionForDrop[], dayOf: (ts: number) => 
     key: `session:${s.id}`,
     type: 'data_drop',
     text: [
-      `${s.name} ${s.minutes}m`,
+      `${s.name} ${formatMinutes(s.minutes)}`,
       s.energy !== null ? `energy ${s.energy}/5` : null,
       s.goalResult ? GOAL_LABEL[s.goalResult] : null,
       s.note,

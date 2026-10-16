@@ -90,5 +90,21 @@ describe('derived data drops', () => {
     );
     expect(drop.text).toBe('Reading 45m · energy 4/5 · goal done · Good chapter');
     expect(drop.key).toBe('session:4');
+    const [long] = sessionDrops(
+      [
+        {
+          id: 5,
+          name: 'AI course',
+          end: 1,
+          minutes: 1541,
+          energy: 2,
+          note: null,
+          goal: null,
+          goalResult: null,
+        },
+      ],
+      () => '2026-10-16',
+    );
+    expect(long.text).toBe('AI course 25h 41m · energy 2/5');
   });
 });

@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,7 +39,10 @@ import {
   PressableScale,
   radius,
   Text,
+  UndoToast,
 } from '@/ui';
+
+const UNDO_MS = 4000;
 
 const TYPE_LABEL: Record<EntryType, string> = {
   rule: 'RULE',
@@ -62,6 +65,36 @@ export default function JournalScreen() {
   const today = useToday();
   const [filter, setFilter] = useState<EntryType | null>(null);
   const [editing, setEditing] = useState<{ item: JournalItem | null; key: number } | null>(null);
+  // A deleted entry goes at once; its reversal row is written when the Undo toast times out.
+  const [removed, setRemoved] = useState<JournalItem | null>(null);
+  const pending = useRef<{ rootId: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const commitDelete = () => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    void deleteEntry(db, p.rootId);
+  };
+  // Leaving the screen (or the app reloading it) still deletes what was deleted.
+  useEffect(() => commitDelete, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove = (item: JournalItem) => {
+    commitDelete();
+    if (!item.rootId) return;
+    const rootId = item.rootId;
+    pending.current = {
+      rootId,
+      timer: setTimeout(() => {
+        commitDelete();
+        setRemoved(null);
+      }, UNDO_MS),
+    };
+    setRemoved(item);
+  };
+  const undoRemove = () => {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
+    setRemoved(null);
+  };
 
   const rows = useDbQuery('journal-rows', loadJournalRows, ['journal']);
   const checks = useDbQuery(
@@ -82,7 +115,7 @@ export default function JournalScreen() {
     ...sessionDrops(sessions ?? [], (ts) => dayOf(ts, config)),
   ];
   const counts = countByType(items);
-  const shown = filterJournal(items, filter);
+  const shown = filterJournal(removed ? items.filter((i) => i.key !== removed.key) : items, filter);
   const loading = rows === undefined || checks === undefined || sessions === undefined;
 
   const header = (
@@ -162,7 +195,25 @@ export default function JournalScreen() {
             if (editing.item?.rootId) await reviseEntry(db, editing.item.rootId, { type, text });
             else await addEntry(db, { type, text, day: today });
           }}
-          onDelete={editing.item?.rootId ? () => deleteEntry(db, editing.item!.rootId!) : undefined}
+          onDelete={
+            editing.item?.rootId
+              ? async () => {
+                  remove(editing.item!);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {removed ? (
+        <UndoToast
+          key={removed.key}
+          durationMs={UNDO_MS}
+          message={`Deleted · ${TYPE_LABEL[removed.type]}`}
+          onUndo={undoRemove}
+          onDismiss={() => {
+            commitDelete();
+            setRemoved(null);
+          }}
         />
       ) : null}
     </View>
