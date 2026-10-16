@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { getHabitsForDay } from '@/db/repos/day';
 import { getHabit } from '@/db/repos/habits';
@@ -17,7 +18,7 @@ import { loadTrackingDays } from '@/tracking/load';
 import { useTracking } from '@/tracking/provider';
 import { useAppNames } from '@/tracking/use-day-report';
 import { formatClock } from '@/time';
-import { Button, CheckIcon, Chip, colors, fontFamily, PressableScale, Screen, Text } from '@/ui';
+import { Button, CheckIcon, Chip, colors, fontFamily, layout, PressableScale, Text } from '@/ui';
 
 const CHECKS = [
   { key: 'longTerm', label: 'Long-term' },
@@ -111,7 +112,13 @@ export default function RecoveryScreen() {
   };
 
   return (
-    <Screen underHeader contentStyle={styles.content}>
+    <KeyboardAwareScrollView
+      style={styles.root}
+      // Keeps the cause and fix inputs above the keyboard.
+      bottomOffset={24}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.content}>
       <View style={styles.head}>
         <Text size={12} color={colors.offTask} weight={600} style={styles.caps}>
           PROTOCOL MISSED · {day === today ? 'TODAY' : day}
@@ -150,7 +157,7 @@ export default function RecoveryScreen() {
           </PressableScale>
 
           <Step n={1} title="ACCEPT" done={accepted}>
-            <Text size={14} color="#C7C7CC" tabular>
+            <Text size={14} tabular>
               {damageLine}
             </Text>
             {!accepted ? (
@@ -216,7 +223,7 @@ export default function RecoveryScreen() {
           <Button label="Save to Problems" size="xl" disabled={!ready} onPress={save} />
         </>
       )}
-    </Screen>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -253,8 +260,14 @@ function Step({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
   content: {
     gap: 18,
+    paddingTop: layout.screenPaddingTop,
+    paddingHorizontal: layout.screenPaddingX,
     paddingBottom: 40,
   },
   head: {
