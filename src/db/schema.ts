@@ -454,6 +454,12 @@ export const migrations: Migration[] = [
   CREATE TRIGGER habit_quota_change_no_delete BEFORE DELETE ON habit_quota_change
     BEGIN SELECT RAISE(ABORT, 'habit_quota_change is append-only'); END;
   `,
+
+  // v16: Unconfirmed windows from 20 minutes idle (was 30), asked once each has ended. A value
+  // someone changed from the old default is kept.
+  `
+  UPDATE settings SET value = '20' WHERE key = 'unconfirmedMinMin' AND value = '30';
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

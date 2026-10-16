@@ -105,7 +105,7 @@ export function defaultSettings(): Settings {
     overnightMinMinutes: 180,
     glanceMaxMinutes: 2,
     sleepWindow: { start: '00:00', end: '08:00' },
-    unconfirmedMinMin: 30,
+    unconfirmedMinMin: 20,
     suggestRestAfter: '15:00',
     suggestRestIdleMin: 240,
     restSuggestDismissedDay: null,

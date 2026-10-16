@@ -222,8 +222,8 @@ describe('focus needs evidence', () => {
   });
 
   test('a window that shifts after a sync still matches its answer (≥ 80% overlap)', () => {
-    // Answered as 12:00–18:00; a late event now makes the window 12:25–18:00 (93%).
-    const shifted = [...sickDayEvents, ...inApp(CHAT, '12:20', '12:25')];
+    // Answered as 12:00–18:00; a late event now makes the window 12:15–18:00 (96%).
+    const shifted = [...sickDayEvents, ...inApp(CHAT, '12:10', '12:15')];
     const matched = everything(
       day({ events: shifted, answers: [answer('focus', '12:00', '18:00')] }),
     );
@@ -244,8 +244,8 @@ describe('focus needs evidence', () => {
       ev('startup', '13:40'),
       ...inApp(CHAT, '13:40', '14:00'),
     ];
-    const { windows } = everything(day({ events, now: '17:00' }));
-    expect(windows.unconfirmed).toEqual([{ start: at('14:00'), end: at('17:00') }]);
+    const { windows } = everything(day({ events, now: '19:00' }));
+    expect(windows.unconfirmed).toEqual([{ start: at('14:00'), end: at('18:00') }]);
   });
 
   test('a timer inside an idle window is not counted twice', () => {
@@ -359,6 +359,35 @@ describe('day type', () => {
   });
 });
 
+describe('a stretch is asked once, when it ends', () => {
+  test('still idle now: nothing yet; picked up: the whole stretch', () => {
+    const base = [
+      ...inApp(CHAT, '03:30', '03:40'),
+      ev('shutdown', '03:50'),
+      ev('startup', '11:20'),
+      ...inApp(CHAT, '11:20', '11:30'),
+    ];
+    expect(focusWindows(day({ events: base, now: '13:30' }), settings).unconfirmed).toEqual([]);
+    const pickedUp = [...base, ...inApp(CHAT, '13:30', '13:35')];
+    expect(focusWindows(day({ events: pickedUp, now: '13:40' }), settings).unconfirmed).toEqual([
+      { start: at('12:00'), end: at('13:30') },
+    ]);
+  });
+
+  test('20 minutes is enough; 19 is not', () => {
+    const base = [...inApp(CHAT, '11:20', '12:00')];
+    const twenty = [...base, ...inApp(CHAT, '12:20', '12:25')];
+    const nineteen = [...base, ...inApp(CHAT, '12:19', '12:25')];
+    const w = (events: TrackingEvent[]) =>
+      focusWindows(
+        day({ events: [...sickDayEvents.slice(0, 4), ...events], now: '12:30' }),
+        settings,
+      ).unconfirmed;
+    expect(w(twenty)).toEqual([{ start: at('12:00'), end: at('12:20') }]);
+    expect(w(nineteen)).toEqual([]);
+  });
+});
+
 describe('time in this app is not phone use', () => {
   const FOCUS_APP = 'com.tushar.focusprotocol';
   const LAUNCHER = 'com.android.launcher3';
@@ -369,8 +398,12 @@ describe('time in this app is not phone use', () => {
     ev('startup', '11:20'),
     ...inApp(CHAT, '11:20', '11:30'),
   ];
+  // The phone picked up at 13:30 ends the stretch, so it's asked.
   const windows = (events: TrackingEvent[]) =>
-    focusWindows(day({ events, now: '13:30' }), settings).unconfirmed;
+    focusWindows(
+      day({ events: [...events, ...inApp(CHAT, '13:30', '13:35')], now: '13:40' }),
+      settings,
+    ).unconfirmed;
 
   test('logging in the app mid-block keeps the window whole', () => {
     const events = [

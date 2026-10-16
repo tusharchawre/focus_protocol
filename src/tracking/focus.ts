@@ -179,7 +179,7 @@ export function idleSinceWake(input: DayInput, settings: SleepSettings): Interva
 
 /**
  * Idle time inside a work block, minus what sessions cover, in pieces of at least
- * `unconfirmedMinMin`. Answered or not; `focusWindows` sorts them out.
+ * `unconfirmedMinMin`, once each has ended. Answered or not; `focusWindows` sorts them out.
  */
 export function idleWorkWindows(input: DayInput, settings: WindowSettings): Interval[] {
   const blocks = workBlocks(settings).flatMap((b) => rangeInDay(input.day, b, input.config));
@@ -187,8 +187,12 @@ export function idleWorkWindows(input: DayInput, settings: WindowSettings): Inte
   const idle = idleSinceWake(input, settings).filter(
     (i) => i.end - i.start >= settings.unconfirmedMinMin * MINUTE,
   );
-  return subtract(intersect(idle, blocks), sessions).filter(
-    (w) => w.end - w.start >= settings.unconfirmedMinMin * MINUTE,
+  return (
+    subtract(intersect(idle, blocks), sessions)
+      .filter((w) => w.end - w.start >= settings.unconfirmedMinMin * MINUTE)
+      // Asked once, whole: a stretch still going (phone not picked up yet, block not over) is
+      // left until it ends, rather than asked now and again as it grows.
+      .filter((w) => w.end < input.now)
   );
 }
 

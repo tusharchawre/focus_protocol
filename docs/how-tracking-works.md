@@ -139,7 +139,9 @@ First, real use is separated from noise:
 - **Overlaps count once.** A timer and a logged session over the same hour, or a Retro Focus log inside a session, are merged (`unionFocus`) when the list is built, so a minute is never focus twice.
 - **Invariants** (`src/tracking/invariants.test.ts`, 300 random days): focus ≤ the day so far and ≤ the focus intervals' union; the Timeline's hours add up to the stats (Junk wins a minute that is also focus); credit = earned − the Junk counted outside the Free block.
 - A **timer session** counts its worked minutes, placed from its start. A timer left paused all afternoon is its few minutes, not the afternoon. This was the 15 Oct green Timeline: the bars used start→end, the stat used worked minutes.
-- **Unconfirmed window** (derived, never stored): no phone use (glances under `glanceMaxMinutes` ignored) inside a work block (`priceLabsBlock`, `vessifyCap`), after waking, minus sessions, at least `unconfirmedMinMin` long. Downtime (the night) is never a window.
+- **Unconfirmed window** (derived, never stored): no phone use inside a work block (`priceLabsBlock`, `vessifyCap`), after waking, minus sessions, at least `unconfirmedMinMin` (20) long. Downtime (the night) is never a window.
+  - Not phone use here: glances under `glanceMaxMinutes`, time in Focus Protocol itself, and the system shell on the way (launcher, status bar, permission prompts). A long look at the lock screen still counts.
+  - Asked once, whole: a stretch still going (phone not picked up, block not over) isn't shown until it ends, so it's never asked and then asked again as it grows.
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
 
@@ -214,7 +216,7 @@ All of these are in `settings` (shown on the Settings screen).
 | `freeBlock` | 00:00–02:00 | Junk here costs no credit |
 | `bedtimeProtocol` | 04:00 | "Phone off by" time |
 | `priceLabsBlock` · `vessifyCap` | 12:00–18:00 · 19:00–22:00 | Work blocks: idle time inside them is Unconfirmed |
-| `unconfirmedMinMin` | 30 | Shortest Unconfirmed window |
+| `unconfirmedMinMin` | 20 | Shortest Unconfirmed window |
 | `suggestRestAfter` · `suggestRestIdleMin` | 15:00 · 240 | When "Mark rest day" is suggested |
 | `junkGraceMin` | 3 | Browser minutes before a session is Junk |
 | `firstJunkPollSec` | 10 | Watcher look interval, screen on only |
