@@ -4,6 +4,7 @@ import {
   Pressable,
   type PressableProps,
   type StyleProp,
+  StyleSheet,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -38,9 +39,12 @@ export function PressableScale({
 }: PressableScaleProps) {
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
+  // The style's own opacity (a disabled button's 0.4) times the press dim; the animated value
+  // alone would override it and leave disabled buttons looking enabled.
+  const baseOpacity = (StyleSheet.flatten(style)?.opacity as number | undefined) ?? 1;
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
-    opacity: opacity.get(),
+    opacity: opacity.get() * baseOpacity,
   }));
 
   return (
