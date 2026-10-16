@@ -308,7 +308,9 @@ describe('day type', () => {
   });
 
   test('a sick day still earns credit for focus logged', () => {
-    const { credit } = everything(day({ dayType: 'sick', sessions: [session('20:00', '22:00')] }));
+    const { credit } = everything(
+      day({ dayType: 'sick', sessions: [session('20:00', '22:00')], now: '23:00' }),
+    );
     expect(credit.earned).toBe(30);
   });
 

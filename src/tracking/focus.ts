@@ -230,3 +230,28 @@ export function restSuggestion(
   const idle = Math.round(lengthMs(idleSinceWake(input, settings)) / MINUTE);
   return idle >= settings.suggestRestIdleMin ? idle : null;
 }
+
+/**
+ * The focus list with overlaps merged, so a minute is never focus twice (a timer and a logged
+ * session over the same hour, a retro log inside a session). Interval lengths are worked time,
+ * so a merged span's minutes are its length. Sorted by start.
+ */
+export function unionFocus(list: FocusSession[]): FocusSession[] {
+  const sorted = [...list].sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: FocusSession[] = [];
+  for (const f of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && f.start < last.end) {
+      if (f.end > last.end) {
+        merged[merged.length - 1] = {
+          ...last,
+          end: f.end,
+          minutes: Math.round((f.end - last.start) / 60_000),
+        };
+      }
+    } else {
+      merged.push(f);
+    }
+  }
+  return merged;
+}

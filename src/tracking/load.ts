@@ -8,7 +8,7 @@ import { dayConfig, type Settings } from '@/settings/model';
 import type { Day } from '@/time';
 
 import { type DayInput, dayWindow, lookbackStart } from './derive';
-import { confirmedFocus, dayTypeOf, decisionsInForce } from './focus';
+import { confirmedFocus, dayTypeOf, decisionsInForce, unionFocus } from './focus';
 import { isMockSource } from './mock';
 import type { AppClass, TrackingEvent, TrackingSource } from './types';
 
@@ -102,9 +102,8 @@ export async function loadTrackingDays(
         events.filter((e) => e.ts >= starts[i] && e.ts < w.end + 14 * HOUR),
       ),
       rules: tags,
-      focus: [...sessions, ...confirmedFocus(confirmations, sessions)].sort(
-        (a, b) => a.start - b.start,
-      ),
+      // Overlaps merged (a timer and a logged session over the same hour count once).
+      focus: unionFocus([...sessions, ...confirmedFocus(confirmations, sessions)]),
       // A finished day's events end 14h after it, so its `now` stops there: the same input
       // on every reload (and the same cache hits), whatever the clock says.
       now: Math.min(now, w.end + 14 * HOUR),

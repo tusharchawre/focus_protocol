@@ -529,17 +529,36 @@ function overlapMs(a: Interval, list: Interval[]) {
  * Minutes of entertainment credit: +`perFocusHour` per hour of focus, minus Junk time outside
  * the Free block. Shown, never enforced, and it can go negative, except on a sick, leave or
  * rest day: no debt then (it floors at 0), though focus still earns.
+ *
+ * Focus and Junk are the day's elapsed part only, clipped like the day's stats (a session or a
+ * use across 04:00 is split between the two days), so credit = earned − the Junk the stats
+ * count outside the Free block.
  */
 export function chillCredit(
   input: DayInput,
   { perFocusHour, freeBlock }: { perFocusHour: number; freeBlock: { start: string; end: string } },
 ): ChillCredit {
   const window = dayWindow(input.day, input.config);
+  const span = {
+    start: window.start,
+    end: Math.min(Math.max(input.now, window.start), window.end),
+  };
+  const clip = (i: Interval) => ({
+    start: Math.max(i.start, span.start),
+    end: Math.min(i.end, span.end),
+  });
   const focusMinutes = input.focus
-    .filter((f) => f.end > window.start && f.start < window.end)
-    .reduce((sum, f) => sum + f.minutes, 0);
+    .filter((f) => f.end > span.start && f.start < span.end)
+    .reduce((sum, f) => {
+      const c = clip(f);
+      const share = f.end > f.start ? (c.end - c.start) / (f.end - f.start) : 1;
+      return sum + (share >= 1 ? f.minutes : Math.round(f.minutes * share));
+    }, 0);
   const free = rangeInDay(input.day, freeBlock, input.config);
-  const junk = junkUses(input);
+  const isJunk = junkTest(input);
+  const junk = appUses(input.events, input.now)
+    .filter((u) => u.end > span.start && u.start < span.end && isJunk(u))
+    .map(clip);
   const freeMs = junk.reduce((sum, u) => sum + overlapMs(u, free), 0);
   const spentMs = junk.reduce((sum, u) => sum + (u.end - u.start), 0) - freeMs;
   const earned = Math.round((focusMinutes * perFocusHour) / 60);
