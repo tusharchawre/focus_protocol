@@ -1,6 +1,7 @@
 package expo.modules.usagetracker
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,6 +19,8 @@ data class WatcherConfig(
   val freeBlockEnd: String,
   val focusMinutesBeforeChill: Int,
   val earnedAfterWakeMin: Int,
+  /** For working out waking natively when JS hasn't run since the boundary. */
+  val wake: WakeSettings,
 )
 
 /** What JS knows about today: waking, focus, the day's type, and whether First Junk is decided. */
@@ -37,7 +40,8 @@ data class PendingNotJunk(val day: String, val app: String, val sessionStart: Lo
  * app closed: the config and today's state from JS, and what it did today.
  */
 class WatcherStore(context: Context) {
-  private val prefs = context.getSharedPreferences("focus_protocol_watcher", Context.MODE_PRIVATE)
+  val prefs: SharedPreferences =
+    context.getSharedPreferences("focus_protocol_watcher", Context.MODE_PRIVATE)
 
   fun setConfig(json: String) = prefs.edit().putString(KEY_CONFIG, json).apply()
 
@@ -59,6 +63,13 @@ class WatcherStore(context: Context) {
         freeBlockEnd = o.optJSONObject("freeBlock")?.optString("end") ?: "02:00",
         focusMinutesBeforeChill = o.optInt("focusMinutesBeforeChill", 60),
         earnedAfterWakeMin = o.optInt("earnedAfterWakeMin", 120),
+        wake = WakeSettings(
+          overnightMinMinutes = o.optInt("overnightMinMinutes", 180),
+          glanceMaxMinutes = o.optInt("glanceMaxMinutes", 2),
+          sleepWindowStart = o.optJSONObject("sleepWindow")?.optString("start") ?: "00:00",
+          sleepWindowEnd = o.optJSONObject("sleepWindow")?.optString("end") ?: "08:00",
+          wakeTarget = o.optString("wakeTarget", "11:00"),
+        ),
       )
     } catch (e: Exception) {
       null
@@ -89,12 +100,9 @@ class WatcherStore(context: Context) {
     get() = prefs.getString(KEY_IDLE_DAY, null)
     set(value) = prefs.edit().putString(KEY_IDLE_DAY, value).apply()
 
-  /** Polls today, for the battery check in debug builds. */
-  fun countPoll(day: String): Int {
-    val count = if (prefs.getString(KEY_POLL_DAY, null) == day) prefs.getInt(KEY_POLLS, 0) + 1 else 1
+  /** Polls so far on `day` (saved now and then by the service, for the battery check). */
+  fun savePolls(day: String, count: Int) =
     prefs.edit().putString(KEY_POLL_DAY, day).putInt(KEY_POLLS, count).apply()
-    return count
-  }
 
   fun pollsToday(day: String): Int =
     if (prefs.getString(KEY_POLL_DAY, null) == day) prefs.getInt(KEY_POLLS, 0) else 0

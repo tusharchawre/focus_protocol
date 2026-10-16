@@ -21,6 +21,10 @@ export type WatcherConfig = {
   freeBlock: { start: string; end: string };
   focusMinutesBeforeChill: number;
   earnedAfterWakeMin: number;
+  /** For working out waking natively when JS hasn't run since the boundary (WakeRule.kt). */
+  overnightMinMinutes: number;
+  glanceMaxMinutes: number;
+  sleepWindow: { start: string; end: string };
 };
 
 /** What's known about today, as WatcherStore.kt reads it. */
@@ -57,6 +61,9 @@ export function watcherConfig(
     freeBlock: settings.freeBlock,
     focusMinutesBeforeChill: settings.focusMinutesBeforeChill,
     earnedAfterWakeMin: settings.earnedAfterWakeMin,
+    overnightMinMinutes: settings.overnightMinMinutes,
+    glanceMaxMinutes: settings.glanceMaxMinutes,
+    sleepWindow: settings.sleepWindow,
   };
 }
 

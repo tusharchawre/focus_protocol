@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
@@ -35,6 +36,19 @@ class FirstJunkService : Service() {
   private var tracker: ForegroundTracker? = null
   private var polling = false
 
+  // Parsed once and kept until JS writes new ones, so a poll doesn't parse JSON.
+  private var config: WatcherConfig? = null
+  private var clock: DayClock? = null
+  private var today: WatcherDay? = null
+  private var stale = true
+  private val onPrefs = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> stale = true }
+
+  // Waking worked out here when JS hasn't run since the boundary: per day, recomputed at most
+  // every few minutes until it settles.
+  private var nativeWakeDay: String? = null
+  private var nativeWake: Wake? = null
+  private var nativeWakeAt = 0L
+
   private val screen = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
       when (intent.action) {
@@ -57,6 +71,7 @@ class FirstJunkService : Service() {
   override fun onCreate() {
     super.onCreate()
     store = WatcherStore(this)
+    store.prefs.registerOnSharedPreferenceChangeListener(onPrefs)
     createChannels(this)
     val notification = trackingNotification()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -91,6 +106,8 @@ class FirstJunkService : Service() {
 
   override fun onDestroy() {
     stopPolling()
+    store.prefs.unregisterOnSharedPreferenceChangeListener(onPrefs)
+    pollDay?.let { store.savePolls(it, polls) }
     try {
       unregisterReceiver(screen)
     } catch (e: IllegalArgumentException) {
@@ -110,30 +127,42 @@ class FirstJunkService : Service() {
     handler.removeCallbacks(poll)
   }
 
+  private fun refresh() {
+    if (!stale) return
+    stale = false
+    val next = store.config()
+    if (next != config) clock = next?.let { DayClock(it.timeZone, it.boundaryHour) }
+    config = next
+    today = store.day()
+  }
+
   /** One look at the app in front. Returns the delay until the next look. */
   private fun tick(): Long {
-    val config = store.config()
-    if (config == null || !config.enabled) {
+    refresh()
+    val config = config
+    val clock = clock
+    if (config == null || clock == null || !config.enabled) {
       stopPolling()
       stopSelf()
       return 0
     }
     val delay = config.pollSec * 1000L
     val now = System.currentTimeMillis()
-    val clock = DayClock(config.timeZone, config.boundaryHour)
     val day = clock.dayOf(now)
     if (store.idleDay == day) {
       // Decided for today; the next screen-on after the boundary starts again.
       stopPolling()
       return delay
     }
-    val polls = store.countPoll(day)
-    if (isDebuggable() && polls % 60 == 0) Log.d(TAG, "polls today: $polls")
+    countPoll(day)
 
     val manager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val front = (tracker ?: ForegroundTracker(manager).also { tracker = it }).front(now)
       ?: return delay
-    val today = store.day()?.takeIf { it.day == day }
+    // Most looks end here: nothing else is worth working out unless a Junk app is in front.
+    if (front.app !in config.junkApps) return delay
+    val today = today?.takeIf { it.day == day }
+    val wakeAt = today?.wakeAt ?: nativeWake(manager, day, clock, config, now)
     val input = NudgeInput(
       now = now,
       isJunk = front.app in config.junkApps,
@@ -142,8 +171,8 @@ class FirstJunkService : Service() {
       graceMin = config.graceMin,
       dayStart = clock.dayStart(day),
       dayEnd = clock.dayEnd(day),
-      // JS hasn't run since the day began: assume the wake target, judge nothing before it.
-      wakeAt = today?.wakeAt,
+      // Known from JS or worked out here; still asleep (pending): the wake target stands in.
+      wakeAt = wakeAt,
       assumedWakeAt = clock.timeOn(day, config.wakeTarget),
       freeBlocks = clock.rangeInDay(day, config.freeBlockStart, config.freeBlockEnd),
       inCall = inCall(),
@@ -162,6 +191,66 @@ class FirstJunkService : Service() {
     store.idleDay = day
     stopPolling()
     return delay
+  }
+
+  // Counted in memory; written every few dozen polls (and when the service stops), not each one.
+  private var pollDay: String? = null
+  private var polls = 0
+
+  private fun countPoll(day: String) {
+    if (pollDay != day) {
+      pollDay = day
+      polls = store.pollsToday(day)
+    }
+    polls++
+    if (polls % 30 == 0) {
+      store.savePolls(day, polls)
+      if (isDebuggable()) Log.d(TAG, "polls today: $polls")
+    }
+  }
+
+  /**
+   * Waking from this phone's own usage events, when JS hasn't said (it hasn't run since the
+   * boundary). The same rule as the app (WakeRule). Null while the night may not be over.
+   */
+  private fun nativeWake(
+    manager: UsageStatsManager,
+    day: String,
+    clock: DayClock,
+    config: WatcherConfig,
+    now: Long,
+  ): Long? {
+    val cached = nativeWake
+    if (nativeWakeDay == day && cached != null &&
+      (cached.settled || now - nativeWakeAt < NATIVE_WAKE_EVERY_MS)
+    ) {
+      return cached.at.takeIf { cached.status != "pending" }
+    }
+    val from = WakeRule.lookbackStart(day, clock, config.wake, config.boundaryHour)
+    val events = ArrayList<WakeEvent>()
+    val read = manager.queryEvents(from, now)
+    val event = android.app.usage.UsageEvents.Event()
+    while (read.hasNextEvent()) {
+      read.getNextEvent(event)
+      val kind = when (event.eventType) {
+        1 -> "app_fg"
+        2 -> "app_bg"
+        15 -> "screen_on"
+        16 -> "screen_off"
+        18 -> "unlock"
+        26 -> "shutdown"
+        27 -> "startup"
+        else -> null
+      } ?: continue
+      val isApp = kind == "app_fg" || kind == "app_bg"
+      events.add(WakeEvent(kind, event.timeStamp, if (isApp) event.packageName else null))
+    }
+    val wake = WakeRule.wake(events, day, clock, config.wake, config.boundaryHour, now)
+    nativeWakeDay = day
+    nativeWake = wake
+    nativeWakeAt = now
+    Log.d(TAG, "native wake for $day: ${wake.status} ${wake.at}")
+    return wake.at.takeIf { wake.status != "pending" }
   }
 
   private fun nudge(front: FrontApp, day: String, clock: DayClock, input: NudgeInput) {
@@ -240,6 +329,7 @@ class FirstJunkService : Service() {
     const val TRACKING_CHANNEL = "tracking"
     const val NUDGE_CHANNEL = "first_junk"
     const val TRACKING_ID = 4100
+    private const val NATIVE_WAKE_EVERY_MS = 5 * 60_000L
     const val NUDGE_ID = 4101
 
     /** The silent ongoing channel and the nudge channel. */

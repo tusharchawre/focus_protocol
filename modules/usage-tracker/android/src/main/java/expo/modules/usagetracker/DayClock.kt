@@ -31,6 +31,19 @@ class DayClock(timeZone: String, private val boundaryHour: Int) {
     return at(day, minutes, nextDate = minutes < boundaryHour * 60)
   }
 
+  /** "13:40" on the day `offset` days from `day` (timestampAt(addDays(day, offset), time)). */
+  fun timeOnDate(day: String, offset: Int, time: String): Long = timeOn(addDays(day, offset), time)
+
+  fun addDays(day: String, days: Int): String {
+    val (y, m, d) = day.split("-").map { it.toInt() }
+    val c = calendar().apply {
+      clear()
+      set(y, m - 1, d, 12, 0, 0)
+      add(Calendar.DAY_OF_MONTH, days)
+    }
+    return format(c)
+  }
+
   /** A daily range as pieces inside `day`, like rangeInDay in derive.ts. */
   fun rangeInDay(day: String, start: String, end: String): List<Block> {
     val dayStart = dayStart(day)

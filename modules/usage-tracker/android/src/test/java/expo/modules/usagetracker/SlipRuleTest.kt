@@ -66,6 +66,39 @@ class SlipRuleTest {
   }
 
   @Test
+  fun wakeMatchesJs() {
+    val list = cases.getJSONArray("wake")
+    for (i in 0 until list.length()) {
+      val c = list.getJSONObject(i)
+      val s = c.getJSONObject("settings")
+      val window = s.getJSONObject("sleepWindow")
+      val events = c.getJSONArray("events")
+      val boundary = c.getInt("boundaryHour")
+      val wake = WakeRule.wake(
+        events = (0 until events.length()).map {
+          val e = events.getJSONObject(it)
+          WakeEvent(e.getString("kind"), e.getLong("ts"), if (e.isNull("app")) null else e.getString("app"))
+        },
+        day = c.getString("day"),
+        clock = DayClock(c.getString("timeZone"), boundary),
+        s = WakeSettings(
+          overnightMinMinutes = s.getInt("overnightMinMinutes"),
+          glanceMaxMinutes = s.getInt("glanceMaxMinutes"),
+          sleepWindowStart = window.getString("start"),
+          sleepWindowEnd = window.getString("end"),
+          wakeTarget = s.getString("wakeTarget"),
+        ),
+        boundaryHour = boundary,
+        now = c.getLong("now"),
+      )
+      val expected = c.getJSONObject("expected")
+      val name = c.getString("name")
+      assertEquals(name, expected.getString("status"), wake.status)
+      assertEquals(name, if (expected.isNull("at")) null else expected.getLong("at"), wake.at)
+    }
+  }
+
+  @Test
   fun dayClockMatchesTheAppsDay() {
     val clock = DayClock("UTC", 4)
     assertEquals("2026-10-15", clock.dayOf(java.time.Instant.parse("2026-10-16T03:59:00Z").toEpochMilli()))

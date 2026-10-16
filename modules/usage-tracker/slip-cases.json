@@ -554,5 +554,977 @@
       },
       "expected": "earned"
     }
+  ],
+  "wake": [
+    {
+      "name": "phone off overnight: waking is the first real use",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792155600000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792121400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792121400000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792122000000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792122000000,
+          "app": null
+        },
+        {
+          "kind": "shutdown",
+          "ts": 1792122600000,
+          "app": null
+        },
+        {
+          "kind": "startup",
+          "ts": 1792149600000,
+          "app": null
+        },
+        {
+          "kind": "unlock",
+          "ts": 1792149600000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "awake",
+        "at": 1792149600000
+      }
+    },
+    {
+      "name": "bed 23:30, up 09:00",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792152000000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792105200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792105200000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792107000000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792107000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792141200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792141200000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792142400000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792142400000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "awake",
+        "at": 1792141200000
+      }
+    },
+    {
+      "name": "two sleeps: the longer one wins",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792152000000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792108800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792108800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792110600000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792110600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792124100000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792124100000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792124400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792124400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792144800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792144800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792145400000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792145400000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "awake",
+        "at": 1792144800000
+      }
+    },
+    {
+      "name": "a 90-second glance mid-night is ignored",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792152000000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792107000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792107000000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792109400000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792109400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792125000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792125000000,
+          "app": "com.instagram.android"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792125060000,
+          "app": "com.instagram.android"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792125060000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792144800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792144800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792145400000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792145400000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "awake",
+        "at": 1792144800000
+      }
+    },
+    {
+      "name": "on the phone all night: sleepless, the wake target stands in",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792155600000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792094400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792094400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792095600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792095600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792096800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792096800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792098000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792098000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792099200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792099200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792100400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792100400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792101600000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792101600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792102800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792102800000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792104000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792104000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792105200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792105200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792106400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792106400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792107600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792107600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792108800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792108800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792110000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792110000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792111200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792111200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792112400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792112400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792113600000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792113600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792114800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792114800000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792116000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792116000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792117200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792117200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792118400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792118400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792119600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792119600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792120800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792120800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792122000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792122000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792123200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792123200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792124400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792124400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792125600000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792125600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792126800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792126800000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792128000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792128000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792129200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792129200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792130400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792130400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792131600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792131600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792132800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792132800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792134000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792134000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792135200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792135200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792136400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792136400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792137600000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792137600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792138800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792138800000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792140000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792140000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792141200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792141200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792142400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792142400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792143600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792143600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792144800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792144800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792146000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792146000000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792147200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792147200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792148400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792148400000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792149600000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792149600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792150800000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792150800000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792152000000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792152000000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792153200000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792153200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792154400000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792154400000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792155600000,
+          "app": "com.google.android.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792155600000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "sleepless",
+        "at": 1792148400000
+      }
+    },
+    {
+      "name": "still asleep at 06:00: pending",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792130400000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792108800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792108800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792110600000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792110600000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "pending",
+        "at": null
+      }
+    },
+    {
+      "name": "up at 05:00, back to sleep 06:30–11:30: the later, longer sleep",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792155600000,
+      "events": [
+        {
+          "kind": "screen_on",
+          "ts": 1792108800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792108800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792110600000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792110600000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792126800000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792126800000,
+          "app": "com.youtube"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792132200000,
+          "app": "com.youtube"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792132200000,
+          "app": null
+        },
+        {
+          "kind": "screen_on",
+          "ts": 1792150200000,
+          "app": null
+        },
+        {
+          "kind": "app_fg",
+          "ts": 1792150200000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "app_bg",
+          "ts": 1792150800000,
+          "app": "com.whatsapp"
+        },
+        {
+          "kind": "screen_off",
+          "ts": 1792150800000,
+          "app": null
+        }
+      ],
+      "expected": {
+        "status": "awake",
+        "at": 1792150200000
+      }
+    },
+    {
+      "name": "no events at all: pending",
+      "day": "2026-10-16",
+      "timeZone": "UTC",
+      "boundaryHour": 4,
+      "settings": {
+        "overnightMinMinutes": 180,
+        "glanceMaxMinutes": 2,
+        "sleepWindow": {
+          "start": "00:00",
+          "end": "08:00"
+        },
+        "wakeTarget": "11:00"
+      },
+      "now": 1792152000000,
+      "events": [],
+      "expected": {
+        "status": "pending",
+        "at": null
+      }
+    }
   ]
 }

@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
+import { defaultSettings } from '@/settings/model';
+
 import cases from '../../modules/usage-tracker/slip-cases.json';
+import { wakeFor } from './derive';
 import { type NudgeInput, nudgeDecision, wouldSlip } from './slip-rule';
+import type { TrackingEvent } from './types';
 
 // The same file is read by the Kotlin tests (SlipRuleTest.kt): passing both means the phone's
 // watcher and the app judge a First Junk the same way.
@@ -33,4 +37,23 @@ describe('nudge decision (shared with Kotlin)', () => {
       expect(nudgeDecision(c.input as NudgeInput)).not.toBe('slip');
     }
   });
+});
+
+describe('wake (shared with Kotlin WakeRule)', () => {
+  for (const c of cases.wake) {
+    test(c.name, () => {
+      const wake = wakeFor(
+        {
+          day: c.day,
+          config: { boundaryHour: c.boundaryHour, timeZone: c.timeZone },
+          events: c.events as TrackingEvent[],
+          rules: new Map(),
+          focus: [],
+          now: c.now,
+        },
+        { ...defaultSettings(), timeZone: c.timeZone, ...c.settings },
+      );
+      expect({ status: wake.status, at: 'at' in wake ? wake.at : null }).toEqual(c.expected);
+    });
+  }
 });

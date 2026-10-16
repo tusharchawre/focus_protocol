@@ -16,13 +16,14 @@ class ForegroundTracker(private val manager: UsageStatsManager) {
   /** Per app, the last session that ended: (start, end), to join a quick return to it. */
   private val lastSeen = HashMap<String, Pair<Long, Long>>()
   private var readUntil = 0L
+  /** One event object, reused for every read. */
+  private val event = UsageEvents.Event()
 
   fun front(now: Long): FrontApp? {
     // First read looks back far enough to know a session that was already going.
     val from = if (readUntil == 0L) now - LOOKBACK_MS else readUntil
     if (now > from) {
       val events = manager.queryEvents(from, now)
-      val event = UsageEvents.Event()
       while (events.hasNextEvent()) {
         events.getNextEvent(event)
         apply(event.eventType, event.packageName, event.timeStamp)
