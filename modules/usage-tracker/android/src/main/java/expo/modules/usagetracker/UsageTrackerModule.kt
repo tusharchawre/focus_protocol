@@ -93,7 +93,8 @@ class UsageTrackerModule : Module() {
     }
 
     /** "Not Junk" taps from nudges, as a JSON array, cleared as they're handed over. */
-    Function("takePendingNotJunk") { WatcherStore(context).takePendingNotJunk() }
+    Function("peekPendingNotJunk") { WatcherStore(context).peekPendingNotJunk() }
+    Function("ackPendingNotJunk") { count: Int -> WatcherStore(context).ackPendingNotJunk(count) }
 
     Function("watcherStats") {
       val store = WatcherStore(context)

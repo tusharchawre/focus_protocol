@@ -35,6 +35,31 @@ data class WatcherDay(
 /** One "Not Junk" tapped on a nudge, waiting for JS to save it. */
 data class PendingNotJunk(val day: String, val app: String, val sessionStart: Long)
 
+/** The pending Not Junk list as JSON: pure, so it can be unit-tested. */
+object PendingQueue {
+  fun add(json: String, item: PendingNotJunk): String {
+    val list = parse(json)
+    list.put(
+      JSONObject().put("day", item.day).put("app", item.app).put("sessionStart", item.sessionStart),
+    )
+    return list.toString()
+  }
+
+  /** Without the first `count` items. */
+  fun ack(json: String, count: Int): String {
+    val list = parse(json)
+    val rest = JSONArray()
+    for (i in count.coerceAtLeast(0) until list.length()) rest.put(list.get(i))
+    return rest.toString()
+  }
+
+  private fun parse(json: String) = try {
+    JSONArray(json)
+  } catch (e: Exception) {
+    JSONArray()
+  }
+}
+
 /**
  * The watcher's state, in SharedPreferences so the service can run after a reboot or with the
  * app closed: the config and today's state from JS, and what it did today.
@@ -107,25 +132,30 @@ class WatcherStore(context: Context) {
   fun pollsToday(day: String): Int =
     if (prefs.getString(KEY_POLL_DAY, null) == day) prefs.getInt(KEY_POLLS, 0) else 0
 
-  fun addPendingNotJunk(item: PendingNotJunk) {
-    val list = JSONArray(prefs.getString(KEY_PENDING, "[]"))
-    list.put(
-      JSONObject().put("day", item.day).put("app", item.app).put("sessionStart", item.sessionStart),
-    )
-    prefs.edit().putString(KEY_PENDING, list.toString()).apply()
+  /** A "Not Junk" tapped on the nudge, kept until JS has saved it (the app may not be running). */
+  fun addPendingNotJunk(item: PendingNotJunk) = synchronized(LOCK) {
+    val list = PendingQueue.add(prefs.getString(KEY_PENDING, "[]") ?: "[]", item)
+    prefs.edit().putString(KEY_PENDING, list).apply()
   }
 
-  /** The Not Junk taps waiting for JS, as JSON, cleared as they're handed over. */
-  fun takePendingNotJunk(): String {
-    val raw = prefs.getString(KEY_PENDING, "[]") ?: "[]"
-    prefs.edit().remove(KEY_PENDING).apply()
-    return raw
+  /** The Not Junk taps waiting for JS, as JSON. They stay until acknowledged. */
+  fun peekPendingNotJunk(): String = synchronized(LOCK) { prefs.getString(KEY_PENDING, "[]") ?: "[]" }
+
+  /**
+   * Drops the first `count` taps, the ones JS has saved. Taps added since stay, so none is lost
+   * if JS stops halfway or a tap arrives while it saves.
+   */
+  fun ackPendingNotJunk(count: Int) = synchronized(LOCK) {
+    val rest = PendingQueue.ack(prefs.getString(KEY_PENDING, "[]") ?: "[]", count)
+    prefs.edit().putString(KEY_PENDING, rest).apply()
   }
 
   private fun JSONArray?.strings(): List<String> =
     if (this == null) emptyList() else (0 until length()).map { getString(it) }
 
   companion object {
+    /** The receiver (main thread) and JS (module thread) both touch the pending list. */
+    private val LOCK = Any()
     private const val KEY_CONFIG = "config"
     private const val KEY_DAY = "day"
     private const val KEY_IDLE_DAY = "idleDay"

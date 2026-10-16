@@ -30,8 +30,10 @@ type UsageTrackerModule = {
   configureWatcher(json: string): void;
   /** JSON WatcherDay: today's wake, focus, day type and whether First Junk is decided. */
   pushWatcherDay(json: string): void;
-  /** JSON array of { day, app, sessionStart } from "Not Junk" on a nudge; cleared on read. */
-  takePendingNotJunk(): string;
+  /** JSON array of { day, app, sessionStart } from "Not Junk" on a nudge, oldest first. */
+  peekPendingNotJunk(): string;
+  /** Drops the first `count` of them once saved (taps added since stay). */
+  ackPendingNotJunk(count: number): void;
   watcherStats(): {
     enabled: boolean;
     day: string | null;

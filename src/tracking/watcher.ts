@@ -42,19 +42,38 @@ export function askForNotificationsOnce() {
   if (!UsageTracker.hasNotificationPermission()) UsageTracker.requestNotificationPermission();
 }
 
-/** Saves "Not Junk" taps made on nudges while the app wasn't running. Returns how many. */
-export async function saveNudgeNotJunk(db: SQLiteDatabase): Promise<number> {
+/**
+ * Saves "Not Junk" taps made on nudges while the app wasn't running. Returns how many. Each is
+ * acknowledged only after it's saved, so a failure halfway loses nothing (a tap saved twice is
+ * harmless); one run at a time, so two callers can't acknowledge the same taps twice.
+ */
+export function saveNudgeNotJunk(db: SQLiteDatabase): Promise<number> {
+  savingNotJunk ??= drainNotJunk(db).finally(() => {
+    savingNotJunk = null;
+  });
+  return savingNotJunk;
+}
+
+let savingNotJunk: Promise<number> | null = null;
+
+async function drainNotJunk(db: SQLiteDatabase): Promise<number> {
   if (!UsageTracker) return 0;
   let items: { day: string; app: string; sessionStart: number }[] = [];
   try {
-    items = JSON.parse(UsageTracker.takePendingNotJunk());
+    items = JSON.parse(UsageTracker.peekPendingNotJunk());
   } catch {
     return 0;
   }
-  for (const item of items) {
-    await markNotJunk(db, { day: item.day, app: item.app, sessionStart: item.sessionStart });
+  let saved = 0;
+  try {
+    for (const item of items) {
+      await markNotJunk(db, { day: item.day, app: item.app, sessionStart: item.sessionStart });
+      saved++;
+    }
+  } finally {
+    if (saved > 0) UsageTracker.ackPendingNotJunk(saved);
   }
-  return items.length;
+  return saved;
 }
 
 /** Today's logical day for the watcher (the background task has no screen state to ask). */
