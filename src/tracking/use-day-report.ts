@@ -42,8 +42,10 @@ const AVERAGE_DAYS = 7;
 
 /** Today changes with tracking, focus logs, answers, settings and focus flags on habits. */
 const TODAY_TOPICS: DbTopic[] = ['tracking', 'sessions', 'answers', 'settings', 'habits'];
-/** Earlier days change with tracking, answers or settings (and on return to the app). */
+/** Yesterday changes with tracking, answers or settings (and on return to the app). */
 const HISTORY_TOPICS: DbTopic[] = ['tracking', 'answers', 'settings', 'habits'];
+/** Days before yesterday: their events are final, so only tag or Not Junk changes ('history'). */
+const OLDER_TOPICS: DbTopic[] = ['history', 'answers', 'settings', 'habits'];
 /** Days back whose unanswered windows the Activity sheet lists. */
 const UNANSWERED_DAYS = 7;
 
@@ -98,19 +100,30 @@ export function useDayReport(): DayReport {
     (db) => loadTrackingDays(db, source, settings, [today], Date.now()),
     TODAY_TOPICS,
   );
-  // Two weeks back: bigger, and it rarely changes.
-  const historyLoaded = useDbQuery(
-    `report-history:${source.device}:${today}`,
-    (db) =>
-      loadTrackingDays(
-        db,
-        source,
-        settings,
-        Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, -(i + 1))),
-        Date.now(),
-      ),
+  // Two weeks back, in two parts. Yesterday can still get events from a sync (until 14h after
+  // it ends); older days can't, so a routine sync reloads one day, not fourteen. The older
+  // part waits for today's load, so Today's own numbers aren't queued behind it at launch.
+  const recentLoaded = useDbQuery(
+    `report-recent:${source.device}:${today}`,
+    (db) => loadTrackingDays(db, source, settings, [addDays(today, -1)], Date.now()),
     HISTORY_TOPICS,
   );
+  const olderReady = todayLoaded !== undefined;
+  const olderLoaded = useDbQuery(
+    `report-older:${source.device}:${today}:${olderReady ? 'go' : 'wait'}`,
+    (db) =>
+      olderReady
+        ? loadTrackingDays(
+            db,
+            source,
+            settings,
+            Array.from({ length: HISTORY_DAYS - 1 }, (_, i) => addDays(today, -(i + 2))),
+            Date.now(),
+          )
+        : Promise.resolve(NO_DAYS),
+    OLDER_TOPICS,
+  );
+  const historyLoaded = joinDays(recentLoaded, olderLoaded);
 
   const historyDerived = deriveHistory(historyLoaded ?? NO_DAYS, settings);
 
@@ -206,6 +219,16 @@ function timed<T>(label: string, work: () => T): T {
   const took = Date.now() - started;
   if (took > SLOW_DERIVE_MS) console.warn(`${label} took ${took}ms`);
   return value;
+}
+
+/** Yesterday + older days as one list, the same array while neither part changed. */
+let joined: { recent: DayInput[]; older: DayInput[]; days: DayInput[] } | null = null;
+function joinDays(recent: DayInput[] | undefined, older: DayInput[] | undefined) {
+  if (!recent || !older) return undefined;
+  if (joined?.recent !== recent || joined.older !== older) {
+    joined = { recent, older, days: [...recent, ...older] };
+  }
+  return joined.days;
 }
 
 function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {

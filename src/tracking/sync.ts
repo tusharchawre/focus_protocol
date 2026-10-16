@@ -50,7 +50,11 @@ export async function syncTracking(
     (await insertEvents(db, source.device, await utilityChanges(db, source, now)));
   await setSetting(db, 'trackingLastSync', { ...lastSync, [source.device]: now });
   // Show the new events first; auto-checks only touch protocols and can follow.
-  if (added > 0) notifyDbChanged('tracking');
+  if (added > 0) {
+    notifyDbChanged('tracking');
+    // Reaching back past yesterday (the first import, or after a long gap): older days too.
+    if (from < dayWindow(addDays(today, -1), config).start) notifyDbChanged('history');
+  }
   const checked = await runAutoChecks(db, source, settings, now);
   if (checked > 0) notifyDbChanged('logs');
   return true;

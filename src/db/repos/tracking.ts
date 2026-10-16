@@ -83,7 +83,10 @@ export async function setAppRule(
     appClass,
     KNOWN_BROWSERS.includes(app) ? 1 : 0,
   );
-  if (notify) notifyDbChanged('tracking');
+  if (notify) {
+    notifyDbChanged('tracking');
+    notifyDbChanged('history');
+  }
 }
 
 /** Labels and icons are looked up again after this long (apps get renamed and re-iconed). */

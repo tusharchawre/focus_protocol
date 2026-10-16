@@ -13,6 +13,7 @@ import {
 } from '@/db/repos/journal';
 import { useDbQuery } from '@/db/use-db-query';
 import { useToday } from '@/hooks/use-today';
+import { useVisited } from '@/hooks/use-visited';
 import {
   checkDrops,
   countByType,
@@ -58,6 +59,15 @@ const TYPE_LABEL: Record<EntryType, string> = {
  * notes are derived. A virtualized list, since data drops pile up.
  */
 export default function JournalScreen() {
+  // Loads on the first visit, not at launch (see useVisited).
+  return useVisited() ? (
+    <JournalScreenContent />
+  ) : (
+    <View style={{ flex: 1, backgroundColor: colors.background }} />
+  );
+}
+
+function JournalScreenContent() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const settings = useSettings();

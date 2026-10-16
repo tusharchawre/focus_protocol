@@ -127,7 +127,10 @@ const REFRESH_MS = 700;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 function refreshSoon() {
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => notifyDbChanged('tracking'), REFRESH_MS);
+  refreshTimer = setTimeout(() => {
+    notifyDbChanged('tracking');
+    notifyDbChanged('history');
+  }, REFRESH_MS);
 }
 
 function AppTagRow({ row, last }: { row: AppRow; last: boolean }) {

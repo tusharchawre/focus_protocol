@@ -11,6 +11,7 @@ import { useDbQuery } from '@/db/use-db-query';
 import type { Habit } from '@/habits/model';
 import { quotaOn } from '@/habits/quota';
 import { useToday } from '@/hooks/use-today';
+import { useVisited } from '@/hooks/use-visited';
 import {
   firstWeek,
   type HabitWeekInput,
@@ -64,6 +65,15 @@ function statsOf(days: DayInput[], settings: Settings) {
  * last week before that; earlier weeks by the arrows. Sick, leave and rest days aren't judged.
  */
 export default function ReviewScreen() {
+  // Loads on the first visit, not at launch (see useVisited).
+  return useVisited() ? (
+    <ReviewScreenContent />
+  ) : (
+    <View style={{ flex: 1, backgroundColor: colors.background }} />
+  );
+}
+
+function ReviewScreenContent() {
   const db = useSQLiteContext();
   const settings = useSettings();
   const today = useToday();
@@ -90,7 +100,10 @@ export default function ReviewScreen() {
         [...weekDays(prev), ...weekDays(week)].filter((d) => d <= today),
         Date.now(),
       ),
-    ['tracking', 'sessions', 'answers', 'settings'],
+    // A week that ended before yesterday has final events: only tag / Not Junk changes reload it.
+    end < addDays(today, -1)
+      ? ['history', 'sessions', 'answers', 'settings']
+      : ['tracking', 'history', 'sessions', 'answers', 'settings'],
   );
   const reasons = useDbQuery(`review-reasons:${week}`, (db) => loadReasons(db, prev, end), [
     'checks',

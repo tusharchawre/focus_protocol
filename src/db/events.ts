@@ -15,6 +15,11 @@ export type DbTopic =
   | 'settings'
   | 'tags'
   | 'tracking'
+  /**
+   * Tracking for days before yesterday: app tags, Not Junk, or a sync reaching that far back
+   * (first import). A routine sync only says 'tracking'.
+   */
+  | 'history'
   /** Everything may have changed (migration, restore, seed). */
   | 'all';
 

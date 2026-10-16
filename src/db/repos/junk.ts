@@ -60,6 +60,7 @@ export async function markNotJunk(
     now,
   );
   notifyDbChanged('tracking');
+  notifyDbChanged('history');
   return result.lastInsertRowId;
 }
 
@@ -72,6 +73,7 @@ export async function undoNotJunk(db: SQLiteDatabase, id: number, now = Date.now
     id,
   );
   notifyDbChanged('tracking');
+  notifyDbChanged('history');
 }
 
 export type CheckAction = 'session' | 'not_junk' | 'continue';

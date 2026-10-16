@@ -48,7 +48,7 @@ export default function RecoveryScreen() {
   const input = useDbQuery(
     `recovery-day:${source.device}:${day}`,
     async (db) => (await loadTrackingDays(db, source, settings, [day], Date.now()))[0] ?? null,
-    ['tracking', 'sessions', 'answers', 'settings'],
+    ['tracking', 'history', 'sessions', 'answers', 'settings'],
   );
   const habits = useDbQuery(`habits:${today}`, (db) => getHabitsForDay(db, today, settings), [
     'habits',
