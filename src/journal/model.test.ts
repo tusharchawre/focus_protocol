@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  checkDrops,
+  countByType,
+  type EntryRow,
+  filterJournal,
+  sessionDrops,
+  standingEntries,
+} from './model';
+
+const row = (over: Partial<EntryRow> & { id: number }): EntryRow => ({
+  type: 'rule',
+  text: 'x',
+  source: 'typed',
+  day: '2026-10-16',
+  ts: over.id,
+  meta: null,
+  revisesId: null,
+  reversesId: null,
+  ...over,
+});
+
+describe('journal entries (append-only)', () => {
+  test('an edit shows the latest text where the entry was first written', () => {
+    const rows = [
+      row({ id: 1, text: 'Phone outside the room', ts: 10 }),
+      row({ id: 2, text: 'Older', ts: 5 }),
+      row({ id: 3, text: 'Phone charges outside the room', ts: 20, revisesId: 1 }),
+    ];
+    const items = filterJournal(standingEntries(rows), null);
+    expect(items.map((i) => [i.key, i.text, i.ts])).toEqual([
+      ['entry:1', 'Phone charges outside the room', 10],
+      ['entry:2', 'Older', 5],
+    ]);
+  });
+
+  test('a delete removes the entry and every revision; deleting is final', () => {
+    const rows = [
+      row({ id: 1, ts: 10 }),
+      row({ id: 2, ts: 20, revisesId: 1, text: 'edited' }),
+      row({ id: 3, ts: 30, reversesId: 1 }),
+    ];
+    expect(standingEntries(rows)).toEqual([]);
+  });
+
+  test('a recovery Problem shows under Problems and Data drops, once each, never twice', () => {
+    const rows = [
+      row({ id: 1, type: 'problem', source: 'recovery' }),
+      row({ id: 2, type: 'rule' }),
+    ];
+    const items = standingEntries(rows);
+    expect(filterJournal(items, 'problem').map((i) => i.key)).toEqual(['entry:1']);
+    expect(filterJournal(items, 'data_drop').map((i) => i.key)).toEqual(['entry:1']);
+    expect(filterJournal(items, null)).toHaveLength(2);
+    expect(countByType(items)).toMatchObject({ problem: 1, data_drop: 1, rule: 1 });
+  });
+});
+
+describe('derived data drops', () => {
+  test('phone-on checks with a reason become drops; skipped ones do not', () => {
+    const drops = checkDrops(
+      [
+        { id: 1, day: '2026-10-16', ts: 1, app: 'ig', reason: 'groggy', action: 'session' },
+        { id: 2, day: '2026-10-16', ts: 2, app: 'ig', reason: null, action: 'continue' },
+      ],
+      () => 'Instagram',
+      () => '13:40',
+    );
+    expect(drops.map((d) => [d.key, d.text, d.editable])).toEqual([
+      ['check:1', 'Groggy · Instagram 13:40 · Started a session', false],
+    ]);
+  });
+
+  test('sessions with a note or rating become drops', () => {
+    const [drop] = sessionDrops(
+      [
+        {
+          id: 4,
+          name: 'Reading',
+          end: 100,
+          minutes: 45,
+          energy: 4,
+          note: 'Good chapter',
+          goal: null,
+          goalResult: 'done',
+        },
+      ],
+      () => '2026-10-16',
+    );
+    expect(drop.text).toBe('Reading 45m · energy 4/5 · goal done · Good chapter');
+    expect(drop.key).toBe('session:4');
+  });
+});

@@ -405,6 +405,36 @@ export const migrations: Migration[] = [
           '{"groggy":"wake_routine","habit":"walk","bored":"session","real":"not_junk"}');
     `);
   }),
+
+  // v14 (phase 5B–5D): the journal. Typed entries only (Rules, Learnings, Data drops, Problems,
+  // Purpose); automatic data drops are derived by query and never stored here. Append-only:
+  // an edit is a new row revising the entry (revises_id = the entry's first row), a delete is a
+  // row reversing it (reverses_id). meta holds what a Problem from recovery or a Rule from the
+  // weekly review carries (JSON).
+  `
+  CREATE TABLE journal_entry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL CHECK (type IN ('rule', 'learning', 'data_drop', 'problem', 'purpose')),
+    text TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('typed', 'recovery', 'review')),
+    day TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    meta TEXT,
+    suggested_by_llm INTEGER NOT NULL DEFAULT 0,
+    revises_id INTEGER REFERENCES journal_entry(id),
+    reverses_id INTEGER UNIQUE REFERENCES journal_entry(id)
+  );
+  CREATE INDEX journal_entry_ts ON journal_entry (ts);
+  CREATE TRIGGER journal_entry_no_update BEFORE UPDATE ON journal_entry
+    BEGIN SELECT RAISE(ABORT, 'journal_entry is append-only'); END;
+  CREATE TRIGGER journal_entry_no_delete BEFORE DELETE ON journal_entry
+    BEGIN SELECT RAISE(ABORT, 'journal_entry is append-only'); END;
+
+  INSERT OR IGNORE INTO settings (key, value) VALUES
+    ('recoveryScript', '""'),
+    ('reviewChoices', '{}');
+  `,
+
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

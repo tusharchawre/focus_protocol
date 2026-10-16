@@ -35,7 +35,7 @@ export { SegmentedBar, type Segment } from './segmented-bar';
 export { SegmentedControl } from './segmented-control';
 export { type DiscKind, StatusDisc } from './status-disc';
 export { TabularNumber } from './tabular-number';
-export { Text, type TextProps, type TextWeight } from './text';
+export { fontFamily, Text, type TextProps, type TextWeight } from './text';
 export { TextField } from './text-field';
 export { colors, fonts, layout, radius } from './tokens';
 export { UndoToast } from './undo-toast';

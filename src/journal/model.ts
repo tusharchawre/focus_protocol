@@ -1,0 +1,213 @@
+// The journal: typed entries (stored, append-only) and data drops derived from what the app
+// already records (phone-on checks, session notes). Pure, so it can be tested.
+
+import type { Day } from '@/time';
+
+export type EntryType = 'rule' | 'learning' | 'data_drop' | 'problem' | 'purpose';
+
+export const ENTRY_TYPES: { type: EntryType; label: string }[] = [
+  { type: 'rule', label: 'Rules' },
+  { type: 'learning', label: 'Learnings' },
+  { type: 'data_drop', label: 'Data drops' },
+  { type: 'problem', label: 'Problems' },
+  { type: 'purpose', label: 'Purpose' },
+];
+
+/** One journal_entry row. */
+export type EntryRow = {
+  id: number;
+  type: EntryType;
+  text: string;
+  source: 'typed' | 'recovery' | 'review';
+  day: Day;
+  ts: number;
+  meta: string | null;
+  revisesId: number | null;
+  reversesId: number | null;
+};
+
+/** What a Problem saved by mess-up recovery carries. */
+export type ProblemMeta = {
+  habitId: number;
+  missedDay: Day;
+  causes: string[];
+  causeNote: string;
+  fix: string;
+  checks: { longTerm: boolean; doable: boolean; satisfying: boolean };
+};
+
+/** An entry as the journal shows it. */
+export type JournalItem = {
+  /** Stable across revisions: 'entry:<first row id>', 'check:<id>' or 'session:<id>'. */
+  key: string;
+  type: EntryType;
+  text: string;
+  ts: number;
+  day: Day;
+  /** Where it came from ('PHONE-ON CHECK', 'SESSION', 'RECOVERY', 'REVIEW'); null if typed. */
+  origin: string | null;
+  /** Typed entries can be edited and deleted; derived ones can't. */
+  editable: boolean;
+  /** The entry's first row (what revisions and the delete point at). */
+  rootId: number | null;
+  /** A Problem from recovery also counts as a data drop (its cause), without a second row. */
+  alsoDataDrop: boolean;
+  meta: string | null;
+};
+
+/**
+ * Typed entries as they stand: each entry's latest revision, deleted ones left out. Rows are
+ * never changed; an edit is a row revising the first one, a delete a row reversing it.
+ */
+export function standingEntries(rows: EntryRow[]): JournalItem[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const deleted = new Set(rows.map((r) => r.reversesId).filter((id) => id !== null));
+  const latest = new Map<number, EntryRow>();
+  for (const row of rows) {
+    if (row.reversesId !== null) continue;
+    const root = row.revisesId ?? row.id;
+    const current = latest.get(root);
+    if (!current || row.ts > current.ts || (row.ts === current.ts && row.id > current.id)) {
+      latest.set(root, row);
+    }
+  }
+  const items: JournalItem[] = [];
+  for (const [root, row] of latest) {
+    if (deleted.has(root)) continue;
+    const first = byId.get(root) ?? row;
+    items.push({
+      key: `entry:${root}`,
+      type: row.type,
+      text: row.text,
+      // Placed where it was first written; an edit doesn't move it to the top.
+      ts: first.ts,
+      day: first.day,
+      origin: row.source === 'recovery' ? 'RECOVERY' : row.source === 'review' ? 'REVIEW' : null,
+      editable: row.source === 'typed',
+      rootId: root,
+      alsoDataDrop: row.source === 'recovery',
+      meta: row.meta,
+    });
+  }
+  return items;
+}
+
+/** Newest first; with a type, only that type (Problems from recovery also show as data drops). */
+export function filterJournal(items: JournalItem[], type: EntryType | null): JournalItem[] {
+  const shown = type
+    ? items.filter((i) => i.type === type || (type === 'data_drop' && i.alsoDataDrop))
+    : items;
+  return [...shown].sort((a, b) => b.ts - a.ts || a.key.localeCompare(b.key));
+}
+
+/** How many of each type (the filter chips). */
+export function countByType(items: JournalItem[]): Record<EntryType, number> {
+  const counts: Record<EntryType, number> = {
+    rule: 0,
+    learning: 0,
+    data_drop: 0,
+    problem: 0,
+    purpose: 0,
+  };
+  for (const item of items) {
+    counts[item.type]++;
+    if (item.alsoDataDrop) counts.data_drop++;
+  }
+  return counts;
+}
+
+/** The recovery's Problem meta, when the entry has it. */
+export function problemMeta(item: Pick<JournalItem, 'meta'>): ProblemMeta | null {
+  if (!item.meta) return null;
+  try {
+    const meta = JSON.parse(item.meta) as Partial<ProblemMeta>;
+    return typeof meta.habitId === 'number' && typeof meta.missedDay === 'string'
+      ? (meta as ProblemMeta)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// ─── Data drops, derived ─────────────────────────────────────────────────────
+
+/** What a phone-on check needs to become a data drop. */
+export type CheckForDrop = {
+  id: number;
+  day: Day;
+  ts: number;
+  app: string;
+  reason: string | null;
+  action: 'session' | 'not_junk' | 'continue';
+};
+
+const REASON_LABEL: Record<string, string> = {
+  groggy: 'Groggy',
+  habit: 'Habit',
+  bored: 'Bored',
+  real: 'Real need',
+};
+const ACTION_LABEL = { session: 'Started a session', not_junk: 'Not Junk', continue: 'Continued' };
+
+/** Phone-on checks with a reason, as data drops ("Groggy · Instagram 13:40 · Continued"). */
+export function checkDrops(
+  checks: CheckForDrop[],
+  appLabel: (app: string) => string,
+  clock: (ts: number) => string,
+): JournalItem[] {
+  return checks
+    .filter((c) => c.reason !== null)
+    .map((c) => ({
+      key: `check:${c.id}`,
+      type: 'data_drop' as const,
+      text: [
+        REASON_LABEL[c.reason!] ?? c.reason!,
+        `${appLabel(c.app)} ${clock(c.ts)}`,
+        ACTION_LABEL[c.action],
+      ].join(' · '),
+      ts: c.ts,
+      day: c.day,
+      origin: 'PHONE-ON CHECK',
+      editable: false,
+      rootId: null,
+      alsoDataDrop: false,
+      meta: null,
+    }));
+}
+
+/** What a finished session needs to become a data drop. */
+export type SessionForDrop = {
+  id: number;
+  name: string;
+  end: number;
+  minutes: number;
+  energy: number | null;
+  note: string | null;
+  goal: string | null;
+  goalResult: 'done' | 'partly' | 'not_yet' | null;
+};
+
+const GOAL_LABEL = { done: 'goal done', partly: 'goal partly', not_yet: 'goal not yet' };
+
+/** Sessions ended with a note or a rating ("Reading 45m · energy 4/5 · goal done · note"). */
+export function sessionDrops(sessions: SessionForDrop[], dayOf: (ts: number) => Day) {
+  return sessions.map((s): JournalItem => ({
+    key: `session:${s.id}`,
+    type: 'data_drop',
+    text: [
+      `${s.name} ${s.minutes}m`,
+      s.energy !== null ? `energy ${s.energy}/5` : null,
+      s.goalResult ? GOAL_LABEL[s.goalResult] : null,
+      s.note,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    ts: s.end,
+    day: dayOf(s.end),
+    origin: 'SESSION',
+    editable: false,
+    rootId: null,
+    alsoDataDrop: false,
+    meta: null,
+  }));
+}

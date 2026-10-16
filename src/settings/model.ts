@@ -69,6 +69,10 @@ export type Settings = {
   phoneOnCheckEnabled: boolean;
   /** What the phone-on check offers for each reason. */
   phoneOnReplacements: Record<PhoneOnReason, Replacement>;
+  /** My own lines for a missed protocol, shown on every mess-up recovery. */
+  recoveryScript: string;
+  /** The weekly review's One change, applied or skipped, per week start. */
+  reviewChoices: Record<string, 'applied' | 'skipped'>;
   /** The "Worked before this?" card was dismissed for this day. */
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
@@ -114,6 +118,8 @@ export function defaultSettings(): Settings {
       bored: 'session',
       real: 'not_junk',
     },
+    recoveryScript: '',
+    reviewChoices: {},
     retroPromptDismissedDay: null,
     trackingLastSync: {},
   };

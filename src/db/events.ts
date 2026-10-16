@@ -7,6 +7,8 @@ export type DbTopic =
   /** Phone-on checks. */
   | 'checks'
   | 'habits'
+  /** Journal entries. */
+  | 'journal'
   | 'logs'
   | 'routines'
   | 'sessions'
