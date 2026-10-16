@@ -103,14 +103,17 @@ function ReviewScreenContent() {
   const nextWeek = addDays(thisWeek, 7);
   const soFar = week === thisWeek && end > today;
   const trackingDays = useDbQuery(
-    `review-tracking:${source.device}:${week}:${today}`,
+    // Waits for the habits: until they're in, `week` may still change (week 1 opens on this week).
+    `review-tracking:${source.device}:${habitsData ? week : 'wait'}:${today}`,
     (db) =>
-      loadDaysNow(
-        db,
-        source,
-        settings,
-        [...weekDays(prev), ...weekDays(week)].filter((d) => d <= today),
-      ),
+      habitsData
+        ? loadDaysNow(
+            db,
+            source,
+            settings,
+            [...weekDays(prev), ...weekDays(week)].filter((d) => d <= today),
+          )
+        : Promise.resolve([]),
     // A week that ended before yesterday has final events: only tag / Not Junk changes reload it.
     end < addDays(today, -1)
       ? ['history', 'sessions', 'answers', 'settings']
