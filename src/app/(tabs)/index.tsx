@@ -79,6 +79,8 @@ export default function TodayScreen() {
     .filter(Boolean)
     .join(', ');
 
+  // Until habits and routines are read, show the cards empty, not "No growth habits yet".
+  const loaded = habits !== undefined && routines !== undefined;
   const quotas = (habits ?? []).filter((h) => h.category === 'growth' && h.type !== 'avoid');
   const quotasDone = quotas.filter((q) => q.done).length;
   const wakeUpRoutine = routines?.find((r) => r.trigger === 'wake_up');
@@ -163,7 +165,7 @@ export default function TodayScreen() {
             <ChillCreditCard report={report} />
             <Card style={styles.smallCard}>
               <Label>Wake-up routine</Label>
-              {wakeUp.total > 0 ? (
+              {!loaded ? null : wakeUp.total > 0 ? (
                 <>
                   <Rolling value={wakeUp.done} distance={10}>
                     <BigNumber value={wakeUp.done} unit={`/${wakeUp.total}`} />
@@ -196,15 +198,15 @@ export default function TodayScreen() {
                 <Text size={13} color={colors.muted}>
                   Paused · {dayType}
                 </Text>
-              ) : (
+              ) : loaded ? (
                 <Rolling value={quotasDone}>
                   <Text size={13} color={colors.muted} tabular>
                     {quotasDone} of {quotas.length}
                   </Text>
                 </Rolling>
-              )}
+              ) : null}
             </View>
-            {quotas.length > 0 ? (
+            {!loaded ? null : quotas.length > 0 ? (
               <View style={styles.chips}>
                 {quotas.map((q) => (
                   <Chip

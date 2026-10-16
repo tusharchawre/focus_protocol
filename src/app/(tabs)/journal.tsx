@@ -570,7 +570,10 @@ function EntrySheet({
                   <Text
                     size={12}
                     weight={selected ? 600 : 400}
-                    color={selected ? colors.text : colors.muted}>
+                    color={selected ? colors.text : colors.muted}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}>
                     {l}
                   </Text>
                 </PressableScale>
@@ -784,10 +787,12 @@ const styles = StyleSheet.create({
   },
   tile: {
     flex: 1,
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     minHeight: 64,
-    padding: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.chipBorder,
