@@ -100,7 +100,7 @@ export default function ProtocolsScreen() {
                   onRepair={() =>
                     push({
                       pathname: '/recovery',
-                      params: { habitId: habit.id },
+                      params: { habitId: habit.id, day: today },
                     })
                   }
                 />

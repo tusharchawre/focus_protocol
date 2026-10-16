@@ -104,6 +104,10 @@ export default function RootLayout() {
                       }}
                     />
                     <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen
+                      name="recovery-script"
+                      options={{ headerShown: true, title: '' }}
+                    />
                     <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="phone-on-check"

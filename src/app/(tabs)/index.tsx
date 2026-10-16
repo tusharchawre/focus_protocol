@@ -4,6 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { ChillCreditCard } from '@/components/chill-credit-card';
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
+import { MissedProtocols } from '@/components/missed-protocols';
 import { duration } from '@/components/day-report/format';
 import { dayTypeLabel, useDayType, useMarkDay } from '@/components/day-type';
 import { RetroFocusCard } from '@/components/retro-focus-card';
@@ -137,6 +138,7 @@ export default function TodayScreen() {
         <Animated.View entering={motion.enterItem(1)}>
           <FirstJunkCard report={report} answers={answers} />
         </Animated.View>
+        <MissedProtocols day={day} />
         {restIdle !== null ? (
           <Animated.View entering={motion.enterItem(1)} exiting={motion.fadeOut}>
             <Card style={styles.restCard}>
