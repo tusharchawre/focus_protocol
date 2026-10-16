@@ -233,22 +233,49 @@ function screenOn(events: TrackingEvent[], now: number): Interval[] {
   return list;
 }
 
+/** This app's package: time in it is logging or checking focus, not using the phone. */
+export const OWN_PACKAGE = 'com.tushar.focusprotocol';
+
+/**
+ * Apps that don't count against "phone idle" in a work block: this app, and the system shell
+ * you pass through to reach it (home screen, status bar, permission prompts).
+ */
+export function isFocusNeutral(app: string) {
+  return (
+    app === OWN_PACKAGE ||
+    app === 'com.android.systemui' ||
+    app.endsWith('.permissioncontroller') ||
+    /launcher/i.test(app)
+  );
+}
+
 /**
  * When the phone was really in use: screen-on and app time merged (gaps under a minute
  * joined), minus glances shorter than `glanceMs`. For finding idle time (the night, Unconfirmed
  * windows); totals still count every second.
+ *
+ * With `ignoreApp`, uses of those apps don't count, and a screen-on stretch counts only when
+ * no app was opened in it (a look at the lock screen); one with apps counts through its apps.
  */
 export function phoneActivity(
   events: TrackingEvent[],
   from: number,
   now: number,
   glanceMs: number,
+  ignoreApp?: (app: string) => boolean,
 ) {
-  const spans = [...screenOn(events, now), ...appUses(events, now)]
-    .filter((i) => i.end > from)
-    .sort((a, b) => a.start - b.start);
+  const uses = appUses(events, now);
+  const screens = screenOn(events, now);
+  const spans = ignoreApp
+    ? [
+        ...screens.filter((s) => !uses.some((u) => u.start < s.end && u.end > s.start)),
+        ...uses.filter((u) => !ignoreApp(u.app)),
+      ]
+    : [...screens, ...uses];
+  spans.sort((a, b) => a.start - b.start);
   const merged: Interval[] = [];
   for (const span of spans) {
+    if (span.end <= from) continue;
     const last = merged[merged.length - 1];
     if (last && span.start - last.end < MINUTE) last.end = Math.max(last.end, span.end);
     else merged.push({ start: span.start, end: span.end });

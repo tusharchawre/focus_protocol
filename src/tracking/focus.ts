@@ -11,6 +11,7 @@ import {
   type DayInput,
   dayWindow,
   type Interval,
+  isFocusNeutral,
   phoneActivity,
   rangeInDay,
   type SleepSettings,
@@ -155,7 +156,7 @@ export type WindowSettings = SleepSettings & {
 
 /**
  * Idle stretches after waking, up to now: no phone use (screen off or phone off), glances
- * ignored. Nothing before waking: that's Downtime, never a window. Empty until the day has
+ * and time in this app ignored. Nothing before waking: that's Downtime, never a window. Empty until the day has
  * started (wake pending).
  */
 export function idleSinceWake(input: DayInput, settings: SleepSettings): Interval[] {
@@ -165,7 +166,14 @@ export function idleSinceWake(input: DayInput, settings: SleepSettings): Interva
   const from = wake.status === 'awake' ? Math.max(wake.at, window.start) : window.start;
   const to = Math.min(input.now, window.end);
   if (to <= from) return [];
-  const busy = phoneActivity(input.events, from, input.now, settings.glanceMaxMinutes * MINUTE);
+  // Time in this app (logging, checking) and the home screen on the way doesn't end idle.
+  const busy = phoneActivity(
+    input.events,
+    from,
+    input.now,
+    settings.glanceMaxMinutes * MINUTE,
+    isFocusNeutral,
+  );
   return subtract([{ start: from, end: to }], busy);
 }
 

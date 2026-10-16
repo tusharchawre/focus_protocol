@@ -358,3 +358,43 @@ describe('day type', () => {
     expect(restSuggestion(day({ now: '16:00', dayType: 'rest' }), settings)).toBeNull();
   });
 });
+
+describe('time in this app is not phone use', () => {
+  const FOCUS_APP = 'com.tushar.focusprotocol';
+  const LAUNCHER = 'com.android.launcher3';
+  // Up at 11:20 (WhatsApp until 11:30), then nothing until the cases below.
+  const base = [
+    ...inApp(CHAT, '03:30', '03:40'),
+    ev('shutdown', '03:50'),
+    ev('startup', '11:20'),
+    ...inApp(CHAT, '11:20', '11:30'),
+  ];
+  const windows = (events: TrackingEvent[]) =>
+    focusWindows(day({ events, now: '13:30' }), settings).unconfirmed;
+
+  test('logging in the app mid-block keeps the window whole', () => {
+    const events = [
+      ...base,
+      // Home screen, then 6 minutes in Focus Protocol at 12:40.
+      ev('screen_on', '12:40'),
+      ev('app_fg', '12:40', LAUNCHER),
+      ev('app_bg', '12:40', LAUNCHER),
+      ev('app_fg', '12:40', FOCUS_APP),
+      ev('app_bg', '12:46', FOCUS_APP),
+      ev('screen_off', '12:46'),
+    ];
+    expect(windows(events)).toEqual([{ start: at('12:00'), end: at('13:30') }]);
+  });
+
+  test('another app still splits it, and a long look at the lock screen counts', () => {
+    expect(windows([...base, ...inApp(CHAT, '12:40', '12:46')])).toEqual([
+      { start: at('12:00'), end: at('12:40') },
+      { start: at('12:46'), end: at('13:30') },
+    ]);
+    const lockScreen = [...base, ev('screen_on', '12:40'), ev('screen_off', '12:46')];
+    expect(windows(lockScreen)).toEqual([
+      { start: at('12:00'), end: at('12:40') },
+      { start: at('12:46'), end: at('13:30') },
+    ]);
+  });
+});
