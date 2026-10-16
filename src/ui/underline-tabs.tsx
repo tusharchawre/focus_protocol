@@ -67,9 +67,10 @@ export function UnderlineTabs<T extends string>({
   };
 
   return (
-    <View>
+    <View onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
       <ScrollView
         horizontal
+        onContentSizeChange={(w) => setContent(w)}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
         accessibilityRole="tablist"

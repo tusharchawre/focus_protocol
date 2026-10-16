@@ -70,7 +70,13 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
           <MockModeProvider value={{ mode: mockMode, setMode: setMockMode }}>
-            <SQLiteProvider key={databaseName} databaseName={databaseName} onInit={migrate}>
+            <SQLiteProvider
+              key={databaseName}
+              databaseName={databaseName}
+              // A connection of our own: after a JS reload, the shared one expo-sqlite caches by
+              // name can belong to the old runtime and be freed under us ("already released").
+              options={{ useNewConnection: true }}
+              onInit={migrate}>
               <SettingsProvider>
                 <TrackingProvider>
                   {mockMode ? null : <DailyBackup />}

@@ -111,6 +111,7 @@ export function useDbQuery<T>(
   const [result, setResult] = useState<{ key: string; data: T }>();
   const [version, setVersion] = useState(0);
   const queryRef = useRef(query);
+  const retried = useRef(false);
 
   useEffect(() => {
     queryRef.current = query;
@@ -138,7 +139,16 @@ export function useDbQuery<T>(
         remember(db, key, { data, stamp });
         if (!cancelled) setResult({ key, data });
       },
-      (error: unknown) => console.error(`useDbQuery(${key}) failed`, error),
+      (error: unknown) => {
+        // A handle freed under the query (a reload, a connection closed elsewhere): try once
+        // more on the next tick rather than leave the screen empty.
+        if (!retried.current && /released|closed resource/i.test(String(error))) {
+          retried.current = true;
+          setTimeout(() => !cancelled && setVersion((v) => v + 1), 50);
+          return;
+        }
+        console.error(`useDbQuery(${key}) failed`, error);
+      },
     );
     return () => {
       cancelled = true;

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { DbTopic } from '@/db/events';
 import { getAppInfos, getCachedAppNames } from '@/db/repos/tracking';
@@ -108,7 +108,24 @@ export function useDayReport(): DayReport {
     (db) => loadTrackingDays(db, source, settings, [addDays(today, -1)], Date.now()),
     HISTORY_TOPICS,
   );
-  const olderReady = todayLoaded !== undefined;
+  // The older part loads once launch has settled (today in, a moment of idle), so Habits and
+  // Today's other reads aren't queued behind it on the one connection.
+  const [olderReady, setOlderReady] = useState(olderAllowed);
+  const todayIn = todayLoaded !== undefined;
+  useEffect(() => {
+    if (!todayIn || olderReady) return;
+    let idle: number | undefined;
+    const timer = setTimeout(() => {
+      idle = requestIdleCallback(() => {
+        olderAllowed = true;
+        setOlderReady(true);
+      });
+    }, OLDER_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [todayIn, olderReady]);
   const olderLoaded = useDbQuery(
     `report-older:${source.device}:${today}:${olderReady ? 'go' : 'wait'}`,
     (db) =>
@@ -125,7 +142,31 @@ export function useDayReport(): DayReport {
   );
   const historyLoaded = joinDays(recentLoaded, olderLoaded);
 
-  const historyDerived = deriveHistory(historyLoaded ?? NO_DAYS, settings);
+  // Each earlier day is derived in its own idle moment (tens of ms each on a phone), so a cold
+  // start never blocks taps for the whole two weeks; until all are in, the last complete
+  // history (or none) stands.
+  const [, setDerivedFor] = useState<DayInput[] | null>(null);
+  useEffect(() => {
+    if (!historyLoaded) return;
+    let cancelled = false;
+    let idle: number | undefined;
+    const step = () => {
+      if (cancelled) return;
+      const next = historyLoaded.find((d) => !isDayDerived(d, settings));
+      if (!next) {
+        setDerivedFor(historyLoaded);
+        return;
+      }
+      deriveDay(next, settings);
+      idle = requestIdleCallback(step);
+    };
+    idle = requestIdleCallback(step);
+    return () => {
+      cancelled = true;
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [historyLoaded, settings]);
+  const historyDerived = deriveHistory(completeHistory(historyLoaded, settings), settings);
 
   if (!todayLoaded) {
     // First frames after launch: what Today showed last time, until the database answers.
@@ -157,6 +198,11 @@ type HistoryDerived = {
 };
 
 const NO_DAYS: DayInput[] = [];
+/** Once launch has settled the older history may load: for every screen, for the session. */
+let olderAllowed = false;
+const OLDER_AFTER_MS = 600;
+/** The last history whose every day was derived (shown while a new one derives). */
+let lastCompleteHistory: DayInput[] | null = null;
 const historyCache = new WeakMap<DayInput[], { settings: Settings; value: HistoryDerived }>();
 
 type DayDerived = { stats: DayStats; unconfirmed: Interval[]; heat: number[] };
@@ -176,8 +222,26 @@ const dayCache = new WeakMap<
  * One earlier day's stats, windows and Junk per hour. A reload after an answer changes one day
  * at most; the other days come from the cache.
  */
-function deriveDay(input: DayInput, settings: Settings): DayDerived {
-  const sig = [
+/** The loaded history once every day of it is derived, else the last one that was. */
+function completeHistory(loaded: DayInput[] | undefined, settings: Settings) {
+  if (loaded && loaded.every((d) => isDayDerived(d, settings))) lastCompleteHistory = loaded;
+  return lastCompleteHistory ?? NO_DAYS;
+}
+
+/** Whether `deriveDay` has this day (as it is now) cached already. */
+function isDayDerived(input: DayInput, settings: Settings) {
+  const cached = dayCache.get(input.events);
+  return (
+    cached !== undefined &&
+    cached.sig === daySig(input) &&
+    sameForDerivation(cached.settings, settings) &&
+    cached.rules === input.rules &&
+    cached.browsers === input.browsers
+  );
+}
+
+function daySig(input: DayInput) {
+  return [
     input.day,
     input.now,
     input.dayType ?? 'normal',
@@ -186,6 +250,10 @@ function deriveDay(input: DayInput, settings: Settings): DayDerived {
     input.junkGraceMin ?? 0,
     ...(input.overrides ?? []).map((o) => `${o.app}@${o.start}`),
   ].join('|');
+}
+
+function deriveDay(input: DayInput, settings: Settings): DayDerived {
+  const sig = daySig(input);
   const cached = dayCache.get(input.events);
   if (
     cached?.sig === sig &&
