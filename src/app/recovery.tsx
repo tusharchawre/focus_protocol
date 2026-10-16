@@ -17,8 +17,8 @@ import { useSettings } from '@/settings/provider';
 import { loadTrackingDays } from '@/tracking/load';
 import { useTracking } from '@/tracking/provider';
 import { useAppNames } from '@/tracking/use-day-report';
-import { formatClock } from '@/time';
-import { Button, CheckIcon, Chip, colors, fontFamily, layout, PressableScale, Text } from '@/ui';
+import { addDays, formatClock, formatDayLabel } from '@/time';
+import { Button, Chip, colors, fontFamily, layout, PressableScale, radius, Text } from '@/ui';
 
 const CHECKS = [
   { key: 'longTerm', label: 'Long-term' },
@@ -98,18 +98,32 @@ export default function RecoveryScreen() {
       type: 'problem',
       source: 'recovery',
       day: today,
-      text: [
-        `${habit.name} missed`,
-        damageLine,
-        cause ? `cause: ${cause}` : null,
-        `fix: ${fix.trim()}`,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+      // "No YouTube before 6 PM · Slip · 11:40 · 1h Junk · Groggy → Charge it outside the room"
+      text: `${[habit.name, damageLine, cause].filter(Boolean).join(' · ')} → ${fix.trim()}`,
       meta,
     });
     goBack();
   };
+
+  // Cause is optional: once a fix is being written, step 2 counts as passed.
+  const causeGiven = causes.length > 0 || causeNote.trim() !== '';
+  const current = !accepted ? 1 : !causeGiven && fix.trim() === '' ? 2 : 3;
+  const stepState = (n: number): StepState =>
+    n === 1
+      ? accepted
+        ? 'done'
+        : 'current'
+      : n === 2
+        ? causeGiven || (accepted && current === 3)
+          ? 'done'
+          : current === 2
+            ? 'current'
+            : 'next'
+        : ready
+          ? 'done'
+          : current === 3
+            ? 'current'
+            : 'next';
 
   return (
     <KeyboardAwareScrollView
@@ -121,19 +135,21 @@ export default function RecoveryScreen() {
       contentContainerStyle={styles.content}>
       <View style={styles.head}>
         <Text size={12} color={colors.offTask} weight={600} style={styles.caps}>
-          PROTOCOL MISSED · {day === today ? 'TODAY' : day}
+          PROTOCOL MISSED ·{' '}
+          {day === today
+            ? 'TODAY'
+            : day === addDays(today, -1)
+              ? 'YESTERDAY'
+              : formatDayLabel(day).replace(',', '').toUpperCase()}
         </Text>
-        <Text serif size={30} style={styles.title}>
+        <Text serif size={34} style={styles.title}>
           {habit?.name ?? ' '}
-        </Text>
-        <Text size={13} color={colors.muted} tabular>
-          DAMAGE · {damageLine}
         </Text>
       </View>
 
       {notJudged ? (
         <Text size={14} color={colors.muted} style={styles.note}>
-          {(input?.dayType ?? '').toUpperCase()} DAY · not judged
+          {(input?.dayType ?? '').toUpperCase()} DAY · NOT JUDGED
         </Text>
       ) : saved ? (
         <View style={styles.card}>
@@ -147,79 +163,98 @@ export default function RecoveryScreen() {
           <PressableScale
             onPress={() => push('/recovery-script')}
             accessibilityRole="button"
-            style={styles.script}>
+            accessibilityLabel="Recovery script"
+            style={styles.card}>
             <Text size={12} color={colors.muted} style={styles.caps}>
               SCRIPT
             </Text>
-            <Text size={16} color={settings.recoveryScript ? colors.text : colors.muted}>
-              {settings.recoveryScript || 'No script yet · write it once'}
+            <Text
+              size={17}
+              color={settings.recoveryScript ? colors.text : colors.muted}
+              style={styles.script}>
+              {settings.recoveryScript || 'Not written yet · tap to write'}
             </Text>
           </PressableScale>
 
-          <Step n={1} title="ACCEPT" done={accepted}>
-            <Text size={14} tabular>
-              {damageLine}
-            </Text>
-            {!accepted ? (
-              <Chip label="Accept" variant="action" onPress={() => setAccepted(true)} />
-            ) : null}
-          </Step>
+          <View style={[styles.card, styles.steps]}>
+            <Step n={1} title="ACCEPT · DAMAGE" state={stepState(1)}>
+              <Text size={14} color={colors.muted} tabular>
+                {damageLine}
+              </Text>
+              {!accepted ? (
+                <Chip label="Accept" variant="action" onPress={() => setAccepted(true)} />
+              ) : null}
+            </Step>
 
-          <Step n={2} title="REPAIR · CAUSE" done={causes.length > 0 || causeNote.trim() !== ''}>
-            <View style={styles.chips}>
-              {CAUSES.map((cause) => (
-                <Chip
-                  key={cause}
-                  label={cause}
-                  variant={causes.includes(cause) ? 'selected' : 'default'}
-                  onPress={() =>
-                    setCauses((list) =>
-                      list.includes(cause) ? list.filter((c) => c !== cause) : [...list, cause],
-                    )
-                  }
-                />
-              ))}
-            </View>
-            <TextInput
-              value={causeNote}
-              onChangeText={setCauseNote}
-              placeholder="One line (optional)"
-              placeholderTextColor={colors.muted}
-              selectionColor={colors.action}
-              keyboardAppearance="dark"
-              accessibilityLabel="Cause"
-              style={styles.input}
-            />
-          </Step>
+            <Step n={2} title="REPAIR · CAUSE" state={stepState(2)}>
+              <View style={styles.chips}>
+                {CAUSES.map((cause) => (
+                  <Chip
+                    key={cause}
+                    label={cause}
+                    variant={causes.includes(cause) ? 'selected' : 'default'}
+                    onPress={() =>
+                      setCauses((list) =>
+                        list.includes(cause) ? list.filter((c) => c !== cause) : [...list, cause],
+                      )
+                    }
+                  />
+                ))}
+              </View>
+              <TextInput
+                value={causeNote}
+                onChangeText={setCauseNote}
+                placeholder="One line (optional)"
+                placeholderTextColor={colors.muted}
+                selectionColor={colors.action}
+                keyboardAppearance="dark"
+                accessibilityLabel="Cause"
+                style={styles.input}
+              />
+            </Step>
 
-          <Step n={3} title="FIX · ONE CHANGE" done={ready}>
-            <TextInput
-              value={fix}
-              onChangeText={setFix}
-              placeholder="Charge it outside the room"
-              placeholderTextColor={colors.muted}
-              selectionColor={colors.action}
-              keyboardAppearance="dark"
-              accessibilityLabel="Fix"
-              style={styles.input}
-            />
-            <View style={styles.chips}>
-              {CHECKS.map(({ key, label }) => (
-                <Chip
-                  key={key}
-                  label={label}
-                  variant={checks[key] ? 'good' : 'dashed'}
-                  onPress={() => setChecks((c) => ({ ...c, [key]: !c[key] }))}
-                />
-              ))}
-            </View>
-          </Step>
-
-          <View style={styles.footer}>
-            <Text size={13} color={colors.muted} tabular style={styles.flex}>
-              {streak !== null ? `STREAK · ${streak}d · freeze day rules unchanged` : ' '}
-            </Text>
+            <Step n={3} title="FIX · ONE CHANGE" state={stepState(3)}>
+              <TextInput
+                value={fix}
+                onChangeText={setFix}
+                placeholder="Charge it outside the room"
+                placeholderTextColor={colors.muted}
+                selectionColor={colors.action}
+                keyboardAppearance="dark"
+                accessibilityLabel="Fix"
+                style={styles.input}
+              />
+              <View style={styles.chips}>
+                {CHECKS.map(({ key, label }) => (
+                  <Chip
+                    key={key}
+                    label={label}
+                    variant={checks[key] ? 'good' : 'dashed'}
+                    onPress={() => setChecks((c) => ({ ...c, [key]: !c[key] }))}
+                  />
+                ))}
+              </View>
+            </Step>
           </View>
+
+          {streak !== null ? (
+            <View style={[styles.card, styles.streak]}>
+              <View style={styles.flex}>
+                <Text size={12} color={colors.muted} style={styles.caps}>
+                  STREAK
+                </Text>
+                <Text size={13} color={colors.muted}>
+                  One miss a week is frozen
+                </Text>
+              </View>
+              <Text serif size={42} color={streak > 0 ? colors.good : colors.muted} tabular>
+                {streak}
+                <Text size={16} color={colors.muted}>
+                  d
+                </Text>
+              </Text>
+            </View>
+          ) : null}
           <Button label="Save to Problems" size="xl" disabled={!ready} onPress={save} />
         </>
       )}
@@ -227,30 +262,33 @@ export default function RecoveryScreen() {
   );
 }
 
+type StepState = 'done' | 'current' | 'next';
+
 function Step({
   n,
   title,
-  done,
+  state,
   children,
 }: {
   n: number;
   title: string;
-  done: boolean;
+  state: StepState;
   children: React.ReactNode;
 }) {
   return (
     <View style={styles.step}>
-      <View style={[styles.stepNumber, done && styles.stepDone]}>
-        {done ? (
-          <CheckIcon size={14} color={colors.onLight} />
-        ) : (
-          <Text size={13} weight={600}>
-            {n}
-          </Text>
-        )}
+      <View
+        style={[
+          styles.stepNumber,
+          state === 'done' && styles.stepDone,
+          state === 'current' && styles.stepCurrent,
+        ]}>
+        <Text size={14} weight={600} color={state === 'next' ? colors.muted : colors.onLight}>
+          {n}
+        </Text>
       </View>
       <View style={styles.stepBody}>
-        <Text size={12} color={colors.muted} style={styles.caps}>
+        <Text size={12} weight={600} style={styles.caps}>
           {title}
         </Text>
         {children}
@@ -265,43 +303,44 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    gap: 18,
+    gap: 12,
     paddingTop: layout.screenPaddingTop,
     paddingHorizontal: layout.screenPaddingX,
     paddingBottom: 40,
   },
   head: {
-    gap: 6,
+    gap: 4,
     paddingHorizontal: 4,
+    paddingBottom: 6,
   },
   caps: {
     letterSpacing: 1.2,
   },
   title: {
-    lineHeight: 34,
+    lineHeight: 38,
   },
   note: {
     paddingHorizontal: 4,
+    letterSpacing: 1.2,
   },
   card: {
-    gap: 6,
-    padding: 16,
-    borderRadius: 20,
+    gap: 8,
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: colors.card,
   },
   script: {
-    gap: 6,
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
+    lineHeight: 24,
+  },
+  steps: {
+    gap: 22,
   },
   step: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 14,
   },
   stepNumber: {
     width: 28,
@@ -309,18 +348,21 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.chipBorder,
-    backgroundColor: colors.chip,
   },
   stepDone: {
     backgroundColor: colors.good,
     borderColor: colors.good,
   },
+  stepCurrent: {
+    backgroundColor: colors.action,
+    borderColor: colors.action,
+  },
   stepBody: {
     flex: 1,
     gap: 10,
-    paddingTop: 4,
+    paddingTop: 5,
   },
   chips: {
     flexDirection: 'row',
@@ -329,20 +371,21 @@ const styles = StyleSheet.create({
   },
   input: {
     minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
+    backgroundColor: colors.background,
     color: colors.text,
     fontFamily: fontFamily(400),
     fontSize: 15,
   },
-  footer: {
+  streak: {
     flexDirection: 'row',
-    paddingHorizontal: 4,
+    alignItems: 'center',
   },
   flex: {
     flex: 1,
+    gap: 4,
   },
 });

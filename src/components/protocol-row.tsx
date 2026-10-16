@@ -30,6 +30,8 @@ type ProtocolRowProps = {
   onRepair: () => void;
   /** Unmarked and its check time is still ahead today: "tonight" or "at 13:00". */
   pendingLabel?: string | null;
+  /** The fix saved by mess-up recovery for today's miss, if it was repaired. */
+  repairedFix?: string | null;
 };
 
 const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
@@ -39,7 +41,14 @@ const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
  * One protocol (design/screens/11-protocols.html, README-protocols.md): swipe right = kept,
  * left = missed, tap cycles kept → missed → clear. A miss adds a quiet Repair line.
  */
-export function ProtocolRow({ habit, last, onMark, onRepair, pendingLabel }: ProtocolRowProps) {
+export function ProtocolRow({
+  habit,
+  last,
+  onMark,
+  onRepair,
+  pendingLabel,
+  repairedFix,
+}: ProtocolRowProps) {
   const outcome = outcomeOf(habit);
   const width = useSharedValue(0);
   const tx = useSharedValue(0);
@@ -160,16 +169,22 @@ export function ProtocolRow({ habit, last, onMark, onRepair, pendingLabel }: Pro
         <PressableScale
           onPress={onRepair}
           accessibilityRole="link"
-          accessibilityLabel="Repair: one small fix so it doesn't repeat"
+          accessibilityLabel={
+            repairedFix ? `Repaired: ${repairedFix}` : "Repair: one small fix so it doesn't repeat"
+          }
           style={[styles.repair]}>
-          <View style={styles.repairBar} />
-          <Text size={13} color={colors.muted} style={styles.flex}>
-            One small fix so it doesn&apos;t repeat
+          <View style={[styles.repairBar, repairedFix ? { backgroundColor: colors.good } : null]} />
+          <Text size={13} color={colors.muted} numberOfLines={1} style={styles.flex}>
+            {repairedFix ? `FIX · ${repairedFix}` : "One small fix so it doesn't repeat"}
           </Text>
-          <Text size={13} weight={600} color={colors.action}>
-            Repair
+          <Text size={13} weight={600} color={repairedFix ? colors.good : colors.action}>
+            {repairedFix ? 'Repaired' : 'Repair'}
           </Text>
-          <ChevronRightIcon size={14} color={colors.action} strokeWidth={2.4} />
+          <ChevronRightIcon
+            size={14}
+            color={repairedFix ? colors.good : colors.action}
+            strokeWidth={2.4}
+          />
         </PressableScale>
       ) : null}
     </View>
