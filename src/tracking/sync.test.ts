@@ -210,7 +210,7 @@ test('a manual mark landing mid-sync from another connection always wins', async
     { kind: 'app_bg', ts: Date.parse('2026-10-14T11:30:00Z'), app: youtube },
   ];
   await syncTracking(db, new FakeSource(events), settings, NOW);
-  expect(
-    raw.query("SELECT value, source FROM habit_log WHERE day = '2026-10-14'").all(),
-  ).toEqual([{ value: 1, source: 'tap' }]);
+  expect(raw.query("SELECT value, source FROM habit_log WHERE day = '2026-10-14'").all()).toEqual([
+    { value: 1, source: 'tap' },
+  ]);
 });

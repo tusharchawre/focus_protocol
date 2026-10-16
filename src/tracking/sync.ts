@@ -9,7 +9,13 @@ import { isScheduledOn } from '@/habits/progress';
 import { dayConfig, type Settings } from '@/settings/model';
 import { addDays, type Day, dayOf } from '@/time';
 
-import { bedtimeVerdict, dayWindow, firstChill, noJunkUntilWorkVerdict, type Verdict } from './derive';
+import {
+  bedtimeVerdict,
+  dayWindow,
+  firstChill,
+  noJunkUntilWorkVerdict,
+  type Verdict,
+} from './derive';
 import { loadTrackingDays } from './load';
 import type { TrackingEvent, TrackingSource } from './types';
 
