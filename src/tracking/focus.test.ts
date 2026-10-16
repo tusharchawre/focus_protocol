@@ -422,6 +422,17 @@ describe('a stretch is asked once, when it ends', () => {
   });
 });
 
+describe('days before windows could be answered', () => {
+  test('ask nothing; answers there still count', () => {
+    const later = { ...settings, unconfirmedFromDay: '2026-10-16' };
+    const before = focusWindows(day({}), later);
+    expect(before.unconfirmed).toEqual([]);
+    expect(focusWindows(day({}), settings).unconfirmed.length).toBeGreaterThan(0);
+    const answered = focusWindows(day({ answers: [answer('focus', '12:00', '18:00')] }), later);
+    expect(answered.answered).toHaveLength(1);
+  });
+});
+
 describe('answered time splits a stretch', () => {
   test('answered 12:00–12:40, idle went on to 14:00: only 12:40–14:00 is asked', () => {
     const events = [

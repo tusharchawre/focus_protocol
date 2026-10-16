@@ -3,6 +3,8 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { dayOf, deviceTimeZone } from '@/time';
+
 export type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
 
 /**
@@ -460,6 +462,22 @@ export const migrations: Migration[] = [
   `
   UPDATE settings SET value = '20' WHERE key = 'unconfirmedMinMin' AND value = '30';
   `,
+
+  // v17: Unconfirmed windows are asked from today on (unconfirmedFromDay): the usage history
+  // imported at setup, or days before this version, don't come back as questions. A new install
+  // gets its install day.
+  async (db) => {
+    const rows = await db.getAllAsync<{ key: string; value: string }>(
+      "SELECT key, value FROM settings WHERE key IN ('timeZone', 'dayBoundaryHour')",
+    );
+    const read = (key: string) => rows.find((r) => r.key === key)?.value;
+    const timeZone = read('timeZone') ? JSON.parse(read('timeZone')!) : deviceTimeZone();
+    const boundaryHour = read('dayBoundaryHour') ? JSON.parse(read('dayBoundaryHour')!) : 4;
+    const today = dayOf(Date.now(), { timeZone, boundaryHour });
+    await db.execAsync(
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('unconfirmedFromDay', '"${today}"');`,
+    );
+  },
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

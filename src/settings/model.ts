@@ -55,6 +55,12 @@ export type Settings = {
   sleepWindow: TimeRange;
   /** No phone use for at least this long inside a work block: an Unconfirmed window. */
   unconfirmedMinMin: number;
+  /**
+   * Days before this one ask nothing (no Unconfirmed rows): set to the day the windows could
+   * first be answered, so the usage history imported at setup doesn't come back as questions.
+   * Empty: no limit.
+   */
+  unconfirmedFromDay: string;
   /** From this time, a day with no focus and a lot of idle time suggests a rest day. */
   suggestRestAfter: TimeOfDay;
   /** Idle minutes (after waking) that make the rest-day suggestion show. */
@@ -106,6 +112,7 @@ export function defaultSettings(): Settings {
     glanceMaxMinutes: 2,
     sleepWindow: { start: '00:00', end: '08:00' },
     unconfirmedMinMin: 20,
+    unconfirmedFromDay: '',
     suggestRestAfter: '15:00',
     suggestRestIdleMin: 240,
     restSuggestDismissedDay: null,

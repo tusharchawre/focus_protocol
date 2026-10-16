@@ -142,6 +142,7 @@ First, real use is separated from noise:
 - **Unconfirmed window** (derived, never stored): no phone use inside a work block (`priceLabsBlock`, `vessifyCap`), after waking, minus sessions, at least `unconfirmedMinMin` (20) long. Downtime (the night) is never a window.
   - Not phone use here: glances under `glanceMaxMinutes`, time in Focus Protocol itself, and the system shell on the way (launcher, status bar, permission prompts). A long look at the lock screen still counts.
   - Asked once, whole: a stretch still going isn't shown until it ends. Picking the phone up ends it, even to open this app (so it can be answered there); so does the block ending. In hand over 5 minutes with nothing but this app open means it was put down with the screen on (dev builds keep it awake): the stretch then runs to now.
+  - Days before `unconfirmedFromDay` (set by v17 to the day it ran, or the install day) ask nothing: the usage history imported at setup doesn't come back as questions. Answers on those days still count.
   - Answered time splits a stretch: answered 12:24–12:51 and the phone stayed down until 14:07, only 12:51–14:07 is asked.
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
@@ -218,6 +219,7 @@ All of these are in `settings` (shown on the Settings screen).
 | `bedtimeProtocol` | 04:00 | "Phone off by" time |
 | `priceLabsBlock` · `vessifyCap` | 12:00–18:00 · 19:00–22:00 | Work blocks: idle time inside them is Unconfirmed |
 | `unconfirmedMinMin` | 20 | Shortest Unconfirmed window |
+| `unconfirmedFromDay` | install day | No Unconfirmed rows for days before it |
 | `suggestRestAfter` · `suggestRestIdleMin` | 15:00 · 240 | When "Mark rest day" is suggested |
 | `junkGraceMin` | 3 | Browser minutes before a session is Junk |
 | `firstJunkPollSec` | 10 | Watcher look interval, screen on only |

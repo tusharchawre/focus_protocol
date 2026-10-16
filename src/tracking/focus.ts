@@ -151,6 +151,8 @@ export function confirmedFocus(decisions: Confirmation[], sessions: FocusSession
 
 export type WindowSettings = SleepSettings & {
   unconfirmedMinMin: number;
+  /** Days before this ask nothing (see Settings.unconfirmedFromDay). */
+  unconfirmedFromDay?: string;
   priceLabsBlock: TimeRange;
   vessifyCap: TimeRange;
 };
@@ -226,7 +228,10 @@ export type FocusWindows = {
  */
 export function focusWindows(input: DayInput, settings: WindowSettings): FocusWindows {
   const answers = input.confirmations ?? [];
-  const normal = (input.dayType ?? 'normal') === 'normal';
+  // A sick, leave or rest day, or a day before windows could be answered, asks nothing.
+  const asks =
+    (input.dayType ?? 'normal') === 'normal' &&
+    !(settings.unconfirmedFromDay && input.day < settings.unconfirmedFromDay);
   const minMs = settings.unconfirmedMinMin * MINUTE;
   const unconfirmed: Interval[] = [];
   const answered: FocusWindows['answered'] = [];
@@ -248,7 +253,7 @@ export function focusWindows(input: DayInput, settings: WindowSettings): FocusWi
         answer: a,
       });
     }
-    if (!normal) continue;
+    if (!asks) continue;
     unconfirmed.push(...subtract([window], within).filter((w) => w.end - w.start >= minMs));
   }
   const confirmed = input.focus.filter((f) => f.source === 'confirmed');
