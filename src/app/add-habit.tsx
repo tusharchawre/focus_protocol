@@ -20,6 +20,7 @@ import {
 } from '@/habits/model';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { goBack } from '@/navigation';
+import { useToday } from '@/hooks/use-today';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { formatTimeOfDay } from '@/time';
@@ -126,6 +127,7 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
     editing?.schedule.kind === 'weekly' ? editing.schedule.timesPerWeek : 3,
   );
   const { run, busy: saving } = useSingleFlight();
+  const today = useToday();
 
   const needsQuota = type === 'timed' || type === 'count';
   const quotaValue = Number.parseInt(quota, 10);
@@ -159,7 +161,7 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
           ? { kind: 'weekly', timesPerWeek }
           : { kind: 'days', days }) satisfies Schedule,
       };
-      if (editing) await updateHabit(db, editing.id, input);
+      if (editing) await updateHabit(db, editing.id, input, today);
       else await createHabit(db, input);
       goBack();
     });

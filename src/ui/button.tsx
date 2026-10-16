@@ -16,7 +16,9 @@ type ButtonVariant =
   /** No background, muted text (Discard…). */
   | 'ghost'
   /** Selected "kept": green tint with a green border. */
-  | 'good';
+  | 'good'
+  /** Dark blue, light blue text (Skip next to a primary action). */
+  | 'actionSoft';
 
 type ButtonSize = 'md' | 'tall' | 'lg' | 'xl';
 
@@ -54,6 +56,7 @@ const labels: Record<ButtonVariant, { color: string; weight: TextWeight }> = {
   tonal: { color: colors.text, weight: 400 },
   ghost: { color: colors.muted, weight: 400 },
   good: { color: colors.goodSoftText, weight: 600 },
+  actionSoft: { color: colors.actionSoftText, weight: 400 },
 };
 
 export function Button({
@@ -124,6 +127,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.goodSoftBg,
     borderWidth: 1.5,
     borderColor: colors.good,
+  },
+  actionSoft: {
+    backgroundColor: colors.actionSoftBg,
   },
   disabled: {
     opacity: 0.4,

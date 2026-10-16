@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AutoCheck, Habit, HabitCategory, HabitType, Schedule } from '@/habits/model';
-import { type DayConfig, dayOf } from '@/time';
+import { habitOn, type QuotaChange, quotaOn } from '@/habits/quota';
+import { type Day, type DayConfig, dayOf } from '@/time';
 
 import { notifyDbChanged } from '../events';
 
@@ -71,20 +72,69 @@ function scheduleColumns(schedule: Schedule) {
     : { kind: 'days', days: schedule.days, timesPerWeek: null };
 }
 
+/**
+ * Habits with the quota in force on `quotaDay` (default today); `quotaDay: null` gives the quota
+ * each was created with, for code that resolves quotas per day itself (the weekly review).
+ */
 export async function listHabits(
   db: SQLiteDatabase,
   config: DayConfig,
-  { includeArchived = false } = {},
+  { includeArchived = false, quotaDay }: { includeArchived?: boolean; quotaDay?: Day | null } = {},
 ) {
-  const rows = await db.getAllAsync<HabitRow>(
-    `SELECT * FROM habit ${includeArchived ? '' : 'WHERE archived = 0'} ORDER BY sort_order, id`,
-  );
-  return rows.map((row) => toHabit(row, config));
+  const [rows, changes] = await Promise.all([
+    db.getAllAsync<HabitRow>(
+      `SELECT * FROM habit ${includeArchived ? '' : 'WHERE archived = 0'} ORDER BY sort_order, id`,
+    ),
+    quotaDay === null ? Promise.resolve([]) : loadQuotaChanges(db),
+  ]);
+  const day = quotaDay ?? dayOf(Date.now(), config);
+  return rows.map((row) => habitOn(toHabit(row, config), changes, day));
 }
 
 export async function getHabit(db: SQLiteDatabase, id: number, config: DayConfig) {
-  const row = await db.getFirstAsync<HabitRow>('SELECT * FROM habit WHERE id = ?', id);
-  return row ? toHabit(row, config) : null;
+  const [row, changes] = await Promise.all([
+    db.getFirstAsync<HabitRow>('SELECT * FROM habit WHERE id = ?', id),
+    loadQuotaChanges(db, id),
+  ]);
+  return row ? habitOn(toHabit(row, config), changes, dayOf(Date.now(), config)) : null;
+}
+
+/** Quota changes (all habits, or one), oldest first. */
+export async function loadQuotaChanges(db: SQLiteDatabase, habitId?: number) {
+  const rows = await db.getAllAsync<{
+    id: number;
+    habit_id: number;
+    from_day: Day;
+    quota: number | null;
+  }>(
+    `SELECT id, habit_id, from_day, quota FROM habit_quota_change
+     ${habitId === undefined ? '' : 'WHERE habit_id = ?'} ORDER BY id`,
+    ...(habitId === undefined ? [] : [habitId]),
+  );
+  return rows.map((r): QuotaChange => ({
+    id: r.id,
+    habitId: r.habit_id,
+    fromDay: r.from_day,
+    quota: r.quota,
+  }));
+}
+
+/** A new quota from `fromDay` on (append-only; earlier days keep theirs). */
+export async function setQuotaFrom(
+  db: SQLiteDatabase,
+  habitId: number,
+  fromDay: Day,
+  quota: number | null,
+  ts = Date.now(),
+) {
+  await db.runAsync(
+    'INSERT INTO habit_quota_change (habit_id, from_day, quota, ts) VALUES (?, ?, ?, ?)',
+    habitId,
+    fromDay,
+    quota,
+    ts,
+  );
+  notifyDbChanged('habits');
 }
 
 /** New habits go to the end of their routine (or of the loose habits). */
@@ -121,29 +171,49 @@ export async function createHabit(db: SQLiteDatabase, input: HabitInput, created
   return result.lastInsertRowId;
 }
 
-export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitInput) {
+/**
+ * Saves an edit. A new quota applies from `day` (today) on, written as a quota change, so the
+ * days before keep the quota they were judged by.
+ */
+export async function updateHabit(db: SQLiteDatabase, id: number, input: HabitInput, day: Day) {
   const schedule = scheduleColumns(input.schedule);
-  await db.runAsync(
-    `UPDATE habit SET name = ?, type = ?, category = ?, pillar = ?, routine_id = ?,
-       schedule_kind = ?, schedule_days = ?, times_per_week = ?, quota = ?, when_then = ?,
-       unit = ?, check_at = ?, auto_check = ?, is_focus = ?
-     WHERE id = ?`,
-    input.name.trim(),
-    input.type,
-    input.category,
-    input.pillar ?? null,
-    input.routineId ?? null,
-    schedule.kind,
-    schedule.days,
-    schedule.timesPerWeek,
-    input.quota ?? null,
-    input.whenThen?.trim() || null,
-    input.unit?.trim() || null,
-    input.checkAt ?? null,
-    input.autoCheck ?? null,
-    input.isFocus ? 1 : 0,
-    id,
-  );
+  const [stored, changes] = await Promise.all([
+    db.getFirstAsync<{ quota: number | null }>('SELECT quota FROM habit WHERE id = ?', id),
+    loadQuotaChanges(db, id),
+  ]);
+  const quota = input.quota ?? null;
+  const current = stored ? quotaOn({ id, quota: stored.quota }, changes, day) : quota;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      `UPDATE habit SET name = ?, type = ?, category = ?, pillar = ?, routine_id = ?,
+         schedule_kind = ?, schedule_days = ?, times_per_week = ?, when_then = ?,
+         unit = ?, check_at = ?, auto_check = ?, is_focus = ?
+       WHERE id = ?`,
+      input.name.trim(),
+      input.type,
+      input.category,
+      input.pillar ?? null,
+      input.routineId ?? null,
+      schedule.kind,
+      schedule.days,
+      schedule.timesPerWeek,
+      input.whenThen?.trim() || null,
+      input.unit?.trim() || null,
+      input.checkAt ?? null,
+      input.autoCheck ?? null,
+      input.isFocus ? 1 : 0,
+      id,
+    );
+    if (quota !== current) {
+      await tx.runAsync(
+        'INSERT INTO habit_quota_change (habit_id, from_day, quota, ts) VALUES (?, ?, ?, ?)',
+        id,
+        day,
+        quota,
+        Date.now(),
+      );
+    }
+  });
   notifyDbChanged('habits');
 }
 

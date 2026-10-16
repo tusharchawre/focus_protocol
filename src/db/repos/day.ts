@@ -13,6 +13,26 @@ import { listFocusSessions } from './sessions';
 /** History window for streaks; matches the streak lookback. */
 const HISTORY_DAYS = 400;
 
+/**
+ * Per-habit, per-day totals in [from, to], with confirmed focus added to the focus habit (the
+ * same minutes a session would log), as quotas and streaks read them.
+ */
+export async function loadHabitTotals(db: SQLiteDatabase, from: Day, to: Day) {
+  const [focusHabit, totals, confirmed] = await Promise.all([
+    db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM habit WHERE is_focus = 1 AND archived = 0 ORDER BY sort_order, id LIMIT 1',
+    ),
+    loadTotals(db, from, to),
+    loadConfirmedMinutes(db, from, to, Date.now()),
+  ]);
+  if (focusHabit && confirmed.size > 0) {
+    const byDay = new Map(totals.get(focusHabit.id) ?? []);
+    for (const [d, minutes] of confirmed) byDay.set(d, (byDay.get(d) ?? 0) + minutes);
+    totals.set(focusHabit.id, byDay);
+  }
+  return totals;
+}
+
 /** Last 7 days' totals, oldest first, ending with `day`. */
 function recentDays(byDay: Map<Day, number>, day: Day) {
   return Array.from({ length: 7 }, (_, i) => {
@@ -99,22 +119,12 @@ export async function getHabitsForDay(
 ): Promise<HabitDayState[]> {
   const { weekStartsOn } = settings;
   const from = addDays(day, -HISTORY_DAYS);
-  const [habits, totals, lastLogTs, confirmed, skipped] = await Promise.all([
-    listHabits(db, dayConfig(settings)),
-    loadTotals(db, from, day),
+  const [habits, totals, lastLogTs, skipped] = await Promise.all([
+    listHabits(db, dayConfig(settings), { quotaDay: day }),
+    loadHabitTotals(db, from, day),
     loadLastLogTs(db, day),
-    loadConfirmedMinutes(db, from, day, Date.now()),
     loadSkippedDays(db, from, day),
   ]);
-  // Confirmed focus counts for the focus habit, like the minutes a session logs.
-  const focusHabit = habits
-    .filter((h) => h.isFocus && !h.archived)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)[0];
-  if (focusHabit && confirmed.size > 0) {
-    const byDay = new Map(totals.get(focusHabit.id) ?? []);
-    for (const [d, minutes] of confirmed) byDay.set(d, (byDay.get(d) ?? 0) + minutes);
-    totals.set(focusHabit.id, byDay);
-  }
 
   return habits
     .filter((habit) => habit.createdDay <= day && isScheduledOn(habit, day))

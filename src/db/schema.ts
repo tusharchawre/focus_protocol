@@ -435,6 +435,25 @@ export const migrations: Migration[] = [
     ('reviewChoices', '{}');
   `,
 
+  // v15 (phase 5D): quota changes, append-only, so a new quota doesn't re-judge past days.
+  // The quota on a day is the latest-written change already in force by then (from_day <= day),
+  // else habit.quota (the quota it was created with). The weekly review schedules one for next
+  // week; editing a habit writes one from today. No foreign key: a permanently deleted habit's
+  // id is never reused (AUTOINCREMENT), so its rows are simply never read.
+  `
+  CREATE TABLE habit_quota_change (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    habit_id INTEGER NOT NULL,
+    from_day TEXT NOT NULL,
+    quota INTEGER,
+    ts INTEGER NOT NULL
+  );
+  CREATE INDEX habit_quota_change_habit ON habit_quota_change (habit_id, from_day);
+  CREATE TRIGGER habit_quota_change_no_update BEFORE UPDATE ON habit_quota_change
+    BEGIN SELECT RAISE(ABORT, 'habit_quota_change is append-only'); END;
+  CREATE TRIGGER habit_quota_change_no_delete BEFORE DELETE ON habit_quota_change
+    BEGIN SELECT RAISE(ABORT, 'habit_quota_change is append-only'); END;
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

@@ -143,6 +143,15 @@ export function formatDayLabel(day: Day): string {
   return `${WEEKDAYS[date.getUTCDay()]}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
 }
 
+/** A week from its first day: '12–18 Oct', '28 Sep – 4 Oct'. */
+export function formatWeekRange(start: Day): string {
+  const a = new Date(dayToUtcMs(start));
+  const b = new Date(dayToUtcMs(addDays(start, 6)));
+  return a.getUTCMonth() === b.getUTCMonth()
+    ? `${a.getUTCDate()}–${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`
+    : `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} – ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`;
+}
+
 /** Minutes since the start of the logical day (the boundary hour), 0–1439. */
 export function minutesSinceDayStart(minute: number, boundaryHour: number): number {
   return (((minute - boundaryHour * 60) % 1440) + 1440) % 1440;

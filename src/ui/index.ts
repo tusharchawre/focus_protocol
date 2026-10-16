@@ -14,6 +14,7 @@ export { IconButton } from './icon-button';
 export {
   BackspaceIcon,
   CheckIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   GearIcon,
