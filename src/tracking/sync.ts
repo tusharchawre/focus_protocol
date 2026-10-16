@@ -2,7 +2,6 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyDbChanged } from '@/db/events';
 import { listHabits } from '@/db/repos/habits';
-import { logHabit } from '@/db/repos/logs';
 import { getSettings, setSetting } from '@/db/repos/settings';
 import { insertEvents, lastUtilityEvents } from '@/db/repos/tracking';
 import { serial } from '@/db/serial';
@@ -141,7 +140,11 @@ async function touchedDays(db: SQLiteDatabase, habitIds: number[], from: Day, to
   return new Set(rows.map((r) => `${r.habit_id}|${r.day}`));
 }
 
-/** Serialized with manual marks, so a tap and an auto-check can't both land for the same day. */
+/**
+ * Writes the verdict only if the day has no log yet, in one statement: atomic across
+ * connections too (the background task's and the app's), not just within this runtime. Also
+ * serialized with manual marks here, so a tap and an auto-check queue instead of interleaving.
+ */
 function writeIfUntouched(
   db: SQLiteDatabase,
   habitId: number,
@@ -149,13 +152,19 @@ function writeIfUntouched(
   verdict: 'kept' | 'missed',
 ) {
   return serial(async () => {
-    const touched = await db.getFirstAsync(
-      'SELECT 1 FROM habit_log WHERE habit_id = ? AND day = ? LIMIT 1',
+    const result = await db.runAsync(
+      `INSERT INTO habit_log (habit_id, day, value, source, ts)
+       SELECT ?, ?, ?, 'auto', ?
+       WHERE NOT EXISTS (SELECT 1 FROM habit_log WHERE habit_id = ? AND day = ?)`,
+      habitId,
+      day,
+      verdict === 'kept' ? 1 : -1,
+      Date.now(),
       habitId,
       day,
     );
-    if (touched) return false;
-    await logHabit(db, habitId, day, { value: verdict === 'kept' ? 1 : -1, source: 'auto' });
+    if (result.changes === 0) return false;
+    notifyDbChanged('logs');
     return true;
   });
 }

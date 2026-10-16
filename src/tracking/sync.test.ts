@@ -170,3 +170,47 @@ test('auto-checks load only days still unmarked', async () => {
   // From the evening before 14 Oct, not a week back.
   expect(reads[0]).toBeGreaterThanOrEqual(Date.parse('2026-10-13T12:00:00Z'));
 });
+
+test('a manual mark landing mid-sync from another connection always wins', async () => {
+  const { db, raw } = await testDb();
+  raw.exec(
+    `INSERT INTO habit (id, name, type, category, schedule_kind, auto_check, created_at)
+     VALUES (1, 'No Junk until work is done', 'avoid', 'growth', 'days', 'no_junk_until_work',
+       ${Date.parse('2026-10-01T12:00:00Z')})`,
+  );
+  for (let d = 7; d <= 13; d++) {
+    raw.exec(
+      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-${String(d).padStart(2, '0')}', 1, 'tap', 0)`,
+    );
+  }
+  // The app (another connection, outside this runtime's queue) marks today kept by hand at the
+  // worst moment: right after the sync checked the day was untouched, or right before it writes.
+  let marked = false;
+  const markByHand = () => {
+    if (marked) return;
+    marked = true;
+    raw.exec(
+      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-14', 1, 'tap', 1)`,
+    );
+  };
+  const getFirst = db.getFirstAsync.bind(db);
+  (db as { getFirstAsync: unknown }).getFirstAsync = async (sql: string, ...params: unknown[]) => {
+    const row = await getFirst(sql, ...(params as never[]));
+    if (sql.includes('FROM habit_log')) markByHand();
+    return row;
+  };
+  const run = db.runAsync.bind(db);
+  (db as { runAsync: unknown }).runAsync = async (sql: string, ...params: unknown[]) => {
+    if (sql.includes('INSERT INTO habit_log')) markByHand();
+    return run(sql, ...(params as never[]));
+  };
+  const youtube = 'com.google.android.youtube';
+  const events: TrackingEvent[] = [
+    { kind: 'app_fg', ts: Date.parse('2026-10-14T11:00:00Z'), app: youtube },
+    { kind: 'app_bg', ts: Date.parse('2026-10-14T11:30:00Z'), app: youtube },
+  ];
+  await syncTracking(db, new FakeSource(events), settings, NOW);
+  expect(
+    raw.query("SELECT value, source FROM habit_log WHERE day = '2026-10-14'").all(),
+  ).toEqual([{ value: 1, source: 'tap' }]);
+});
