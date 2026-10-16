@@ -47,7 +47,7 @@ export async function startMockMode(
   if (currentMode === null) {
     await snapshot(current, target);
   } else {
-    const real = await openDatabaseAsync(DATABASE_NAME);
+    const real = await openDatabaseAsync(DATABASE_NAME, { useNewConnection: true });
     try {
       await snapshot(real, target);
     } finally {

@@ -27,7 +27,10 @@ if (source) {
     if (readMockMode()) return BackgroundTask.BackgroundTaskResult.Success;
     // The app is open: it syncs on its own, so don't open a second connection beside it.
     if (AppState.currentState === 'active') return BackgroundTask.BackgroundTaskResult.Success;
-    const db = await openDatabaseAsync(DATABASE_NAME);
+    // A connection of its own: without useNewConnection, expo-sqlite hands back the app's open
+    // one (same name) when the app is alive in the background, and closing it below would
+    // close the app's database under it ("Access to closed resource" on the next sync).
+    const db = await openDatabaseAsync(DATABASE_NAME, { useNewConnection: true });
     try {
       await db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
       await saveNudgeNotJunk(db);

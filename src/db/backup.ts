@@ -6,7 +6,7 @@ import type { Day } from '@/time';
 
 import { notifyDbChanged } from './events';
 import { checkBackup } from './backup-check';
-import { migrate } from './migrate';
+import { BUSY_TIMEOUT_MS, migrate } from './migrate';
 
 export { InvalidBackupError } from './backup-check';
 
@@ -24,10 +24,26 @@ function backupsDir() {
   return dir;
 }
 
-/** Consistent copy of the open database (works while it's in use, WAL included). */
+/**
+ * Consistent copy of the open database (works while it's in use, WAL included). VACUUM can't
+ * run inside a transaction, and the app's connection may be in one (a sync writing events), so
+ * the copy is made through a connection of its own, opened and closed around it.
+ */
 export async function snapshot(db: SQLiteDatabase, file: File) {
   if (file.exists) file.delete();
-  await db.execAsync(`VACUUM INTO '${toPath(file.uri).replace(/'/g, "''")}'`);
+  const path = db.databasePath;
+  const slash = path.lastIndexOf('/');
+  const own = await openDatabaseAsync(
+    path.slice(slash + 1),
+    { useNewConnection: true },
+    path.slice(0, slash),
+  );
+  try {
+    await own.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
+    await own.execAsync(`VACUUM INTO '${toPath(file.uri).replace(/'/g, "''")}'`);
+  } finally {
+    await own.closeAsync();
+  }
 }
 
 function filesStartingWith(dir: Directory, prefix: string) {
@@ -87,7 +103,11 @@ export async function restoreFromFile(db: SQLiteDatabase, uri: string) {
   workDir.create({ intermediates: true });
   new File(uri).copy(new File(workDir, 'restore.db'));
 
-  const restored = await openDatabaseAsync('restore.db', {}, toPath(workDir.uri));
+  const restored = await openDatabaseAsync(
+    'restore.db',
+    { useNewConnection: true },
+    toPath(workDir.uri),
+  );
   try {
     await checkBackup(restored);
     const dir = backupsDir();
