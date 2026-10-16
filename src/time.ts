@@ -126,6 +126,20 @@ function utcOffsetMinutes(ts: number, timeZone: string): number {
  * clocks skip is the moment after the jump (02:30 on a spring-forward night is 03:30).
  */
 export function timestampAt(day: Day, time: string, { boundaryHour, timeZone }: DayConfig): number {
+  // Pure, and asked for the same few (day, time) pairs over and over (every day window).
+  const key = `${day}|${time}|${boundaryHour}|${timeZone}`;
+  const hit = timestampCache.get(key);
+  if (hit !== undefined) return hit;
+  const ts = computeTimestampAt(day, time, boundaryHour, timeZone);
+  if (timestampCache.size >= TIMESTAMP_CACHE_MAX) timestampCache.clear();
+  timestampCache.set(key, ts);
+  return ts;
+}
+
+const timestampCache = new Map<string, number>();
+const TIMESTAMP_CACHE_MAX = 4000;
+
+function computeTimestampAt(day: Day, time: string, boundaryHour: number, timeZone: string) {
   const minutes = parseTimeOfDay(time);
   const date = minutes < boundaryHour * 60 ? addDays(day, 1) : day;
   const wallAsUtc = Date.parse(`${date}T00:00:00Z`) + minutes * 60_000;
