@@ -122,16 +122,22 @@ function utcOffsetMinutes(ts: number, timeZone: string): number {
 /**
  * Epoch ms for wall-clock `time` ('HH:MM') during logical `day`. Times before the boundary
  * hour fall on the next calendar date: with a 4 AM boundary, 1:00 on Monday's logical day is
- * Tuesday 1:00 AM.
+ * Tuesday 1:00 AM. Across a DST change: a time that happens twice is its first one, a time the
+ * clocks skip is the moment after the jump (02:30 on a spring-forward night is 03:30).
  */
 export function timestampAt(day: Day, time: string, { boundaryHour, timeZone }: DayConfig): number {
   const minutes = parseTimeOfDay(time);
   const date = minutes < boundaryHour * 60 ? addDays(day, 1) : day;
   const wallAsUtc = Date.parse(`${date}T00:00:00Z`) + minutes * 60_000;
-  // Two passes settle the offset, including across a DST change.
-  let ts = wallAsUtc - utcOffsetMinutes(wallAsUtc, timeZone) * 60_000;
-  ts = wallAsUtc - utcOffsetMinutes(ts, timeZone) * 60_000;
-  return ts;
+  // The offsets a day either side: equal except around a DST change.
+  const before = utcOffsetMinutes(wallAsUtc - 86_400_000, timeZone);
+  const after = utcOffsetMinutes(wallAsUtc + 86_400_000, timeZone);
+  const valid = [...new Set([before, after])]
+    .map((offset) => wallAsUtc - offset * 60_000)
+    .filter((ts) => utcOffsetMinutes(ts, timeZone) === (wallAsUtc - ts) / 60_000);
+  // Twice (clocks went back): the earlier. Never (clocks went forward): the offset before the
+  // jump, which lands just after it.
+  return valid.length > 0 ? Math.min(...valid) : wallAsUtc - before * 60_000;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
