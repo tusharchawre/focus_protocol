@@ -103,6 +103,15 @@ export function useDbQuery<T>(
   key: string,
   query: (db: SQLiteDatabase) => Promise<T>,
   topics: DbTopic[],
+  {
+    paused = false,
+  }: {
+    /**
+     * Neither reads nor listens while true (a tab that stays mounted out of sight); returns what
+     * it has. Turning it off catches up with any write made meanwhile.
+     */
+    paused?: boolean;
+  } = {},
 ) {
   const db = useSQLiteContext();
   watchDataVersion(db);
@@ -119,13 +128,15 @@ export function useDbQuery<T>(
 
   const topicsKey = topics.join(',');
   useEffect(() => {
+    if (paused) return;
     const wanted = new Set(topicsKey.split(','));
     return subscribeDbChanges((topic) => {
       if (topic === 'all' || wanted.has(topic)) setVersion((v) => v + 1);
     });
-  }, [topicsKey]);
+  }, [topicsKey, paused]);
 
   useEffect(() => {
+    if (paused) return;
     const stamp = stampFor(topicsKey);
     const cached = cacheFor(db).get(key);
     // Still fresh (nothing it reads from was written since): no query, just take it.
@@ -153,7 +164,7 @@ export function useDbQuery<T>(
     return () => {
       cancelled = true;
     };
-  }, [db, key, version, topicsKey]);
+  }, [db, key, version, topicsKey, paused]);
 
   if (result?.key === key) return result.data;
   // First frame for this key: whatever is cached (possibly stale; a fresh copy is on its way).
