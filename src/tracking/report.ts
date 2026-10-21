@@ -351,12 +351,24 @@ export function leadIns(input: DayInput): { app: string; count: number }[] {
   const sessions = appSessions(dayUses(input)).filter((s) => !isLauncher(s.app));
   const screenOns = normalizeEvents(input.events)
     .filter((e) => e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup')
-    .map((e) => e.ts);
+    .map((e) => e.ts)
+    .sort((a, b) => a - b);
+  // The last screen-on at or before t, by binary search (a filter per session was quadratic).
+  const lastOnBefore = (t: number) => {
+    let lo = 0;
+    let hi = screenOns.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (screenOns[mid] <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 ? screenOns[lo - 1] : -Infinity;
+  };
   const counts = new Map<string, number>();
   for (const [index, session] of sessions.entries()) {
     if (!isJunk(session)) continue;
     const previous = sessions[index - 1];
-    const lastOn = screenOns.filter((t) => t <= session.start).at(-1) ?? -Infinity;
+    const lastOn = lastOnBefore(session.start);
     const lead = previous && previous.end > lastOn ? previous.app : FRESH_UNLOCK;
     counts.set(lead, (counts.get(lead) ?? 0) + 1);
   }

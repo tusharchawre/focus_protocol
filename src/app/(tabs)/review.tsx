@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { duration } from '@/components/day-report/format';
+import { WeekSections, WeekSectionsSkeleton } from '@/components/review/week-sections';
 import { loadReviewHabits } from '@/db/repos/review';
 import { useDbQuery } from '@/db/use-db-query';
 import type { Habit } from '@/habits/model';
 import { useToday } from '@/hooks/use-today';
 import { useVisited } from '@/hooks/use-visited';
-import { reviewWeeks, shownWeek, weekRows } from '@/review/week';
+import { type DayDot, reviewWeeks, shownWeek, weekDays, weekRows } from '@/review/week';
+import type { WeekTotals } from '@/review/week-report';
+import { useWeekReport } from '@/review/use-week-report';
 import { useSettings } from '@/settings/provider';
 import { addDays, type Day, formatMinutes } from '@/time';
 import {
@@ -26,8 +30,10 @@ const weekLabel = (start: Day) =>
   `WEEK OF ${Number(start.slice(8, 10))} ${MONTHS[Number(start.slice(5, 7)) - 1]}`;
 
 /**
- * Weekly review: a week switcher, then one row per habit, NAME · the week's total so far ·
- * the week's target. Opens on this week; earlier weeks back to the first habit's.
+ * The week, as Activity is the day: a week switcher, the week's stat line, one row per habit
+ * (NAME · total so far · target, with a dot per day), then 7-DAY TREND, JUNK HEATMAP, FIRST-JUNK
+ * IMPACT and SESSION PROFILE for the week shown. Opens on this week; earlier weeks back to the
+ * first habit's. The top draws on the first frame; the sections after it, with sized skeletons.
  */
 export default function ReviewScreen() {
   // Loads on the first visit, not at launch (see useVisited).
@@ -55,6 +61,8 @@ function ReviewScreenContent() {
   const [picked, setPicked] = useState<Day | null>(null);
   const week = shownWeek(range, picked);
   const rows = input ? weekRows(input, week) : [];
+  const report = useWeekReport(week, range);
+  const mounted = useAfterFirstFrame();
 
   return (
     <Screen contentStyle={styles.content}>
@@ -76,6 +84,8 @@ function ReviewScreenContent() {
         </Arrow>
       </View>
 
+      {report !== null ? <StatLine totals={report?.totals ?? null} /> : null}
+
       {input && rows.length === 0 ? (
         <Text size={12} color={colors.muted} style={[styles.caps, styles.empty]}>
           NO HABITS THIS WEEK
@@ -84,11 +94,14 @@ function ReviewScreenContent() {
 
       {rows.length > 0 ? (
         <Card style={styles.card}>
-          {rows.map(({ habit, total, target }, i) => (
+          {rows.map(({ habit, days, total, target }, i) => (
             <View key={habit.id} style={[styles.row, i > 0 && styles.divider]}>
-              <Text size={15} numberOfLines={1} style={styles.flex}>
-                {habit.name}
-              </Text>
+              <View style={styles.flex}>
+                <Text size={15} numberOfLines={1}>
+                  {habit.name}
+                </Text>
+                <Dots week={week} days={days} />
+              </View>
               <Text
                 size={15}
                 tabular
@@ -103,9 +116,89 @@ function ReviewScreenContent() {
           ))}
         </Card>
       ) : null}
+
+      {report === null ? null : mounted && report ? (
+        <WeekSections report={report} />
+      ) : (
+        <WeekSectionsSkeleton />
+      )}
     </Screen>
   );
 }
+
+/** False on the first frame, true from the next: what's below the fold waits for it. */
+function useAfterFirstFrame() {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAfter(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return after;
+}
+
+/**
+ * FOCUS 18h 20m · JUNK 9h 05m · EARNED 4/7 · SLIP 2 · UNKNOWN 1, over the week's normal days so
+ * far. Dashes until the week is derived; the same two lines either way, so nothing moves.
+ */
+function StatLine({ totals }: { totals: WeekTotals | null }) {
+  const t = totals;
+  const items: [string, string, string][] = [
+    ['FOCUS', t ? duration(t.focus) : '–', colors.goodSoftText],
+    ['JUNK', t ? duration(t.junk) : '–', colors.offTaskSoftText],
+    ['EARNED', t ? `${t.earned}/${t.judged}` : '–', colors.goodSoftText],
+    ['SLIP', t ? String(t.slip) : '–', colors.offTaskSoftText],
+    ['UNKNOWN', t ? String(t.unknown) : '–', colors.text],
+  ];
+  return (
+    <View style={styles.stats} accessibilityRole="summary">
+      <Text size={12} color={colors.muted} style={styles.caps} tabular>
+        {items.map(([label, value, color], i) => (
+          <Text key={label} size={12} color={colors.muted}>
+            {i > 0 ? '  ·  ' : ''}
+            {label}{' '}
+            <Text size={12} color={t ? color : colors.muted} weight={600}>
+              {value}
+            </Text>
+          </Text>
+        ))}
+        {t && t.marked > 0 ? (
+          <Text size={12} color={colors.muted}>
+            {`  ·  ${t.marked} MARKED ${t.marked === 1 ? 'DAY' : 'DAYS'} LEFT OUT`}
+          </Text>
+        ) : null}
+      </Text>
+    </View>
+  );
+}
+
+const DOT_LABEL: Record<DayDot, string> = {
+  done: 'done',
+  partial: 'partly done',
+  missed: 'missed',
+  paused: 'paused',
+  open: 'open',
+};
+
+/** Mon–Sun: done (green), partial (outlined), missed (grey), paused (dash), open (empty). */
+function Dots({ week, days }: { week: Day; days: DayDot[] }) {
+  const dates = weekDays(week);
+  return (
+    <View
+      style={styles.dots}
+      accessible
+      accessibilityLabel={days
+        .map((d, i) => `${WEEKDAYS[new Date(`${dates[i]}T00:00:00Z`).getUTCDay()]} ${DOT_LABEL[d]}`)
+        .join(', ')}>
+      {days.map((d, i) => (
+        <View key={i} style={styles.dotCell}>
+          <View style={DOT_STYLE[d]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Minutes as 2h 10m; counts as a number (the target with its unit); days done as a number. */
 function amount(habit: Habit, n: number, withUnit = false) {
@@ -138,6 +231,27 @@ function Arrow({
     </PressableScale>
   );
 }
+
+const DOT = 8;
+const DOT_STYLE = StyleSheet.create({
+  done: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.good },
+  partial: {
+    width: DOT,
+    height: DOT,
+    borderRadius: DOT / 2,
+    borderWidth: 1.5,
+    borderColor: colors.good,
+  },
+  missed: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: '#48484A' },
+  paused: { width: DOT, height: 2, borderRadius: 1, backgroundColor: colors.muted },
+  open: {
+    width: DOT,
+    height: DOT,
+    borderRadius: DOT / 2,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+  },
+});
 
 const styles = StyleSheet.create({
   content: {
@@ -184,7 +298,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 48,
+    minHeight: 60,
+    paddingVertical: 8,
+  },
+  stats: {
+    minHeight: 40,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+  },
+  dots: {
+    flexDirection: 'row',
+    marginTop: 7,
+  },
+  dotCell: {
+    width: 14,
+    height: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   divider: {
     borderTopWidth: 1,

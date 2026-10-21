@@ -18,9 +18,9 @@ import {
   type Wake,
   wakeFor,
 } from './derive';
+import { cachedStats, cachedUnconfirmed, isDayDerived, timed } from './day-cache';
 import { focusWindows, type FocusWindows, restSuggestion } from './focus';
 import { loadTrackingDays } from './load';
-import type { TrackingEvent } from './types';
 import { readSnapshot, saveSnapshot } from './snapshot';
 import { useTracking } from './provider';
 import {
@@ -81,8 +81,6 @@ export type DayReport =
       pastUnconfirmed: { day: Day; window: Interval }[];
       /** Idle minutes when today looks like a day off (the suggestion), else null. */
       restIdle: number | null;
-      /** Junk minutes per hour for the 7 days before today, newest first (the heatmap). */
-      heat: number[][];
       earlyCost: ReturnType<typeof earlyJunkCost>;
       /** Last night's idle stretch, ending at waking; null when sleepless or not yet up. */
       night: Interval | null;
@@ -156,12 +154,13 @@ export function useDayReport(): DayReport {
     let idle: number | undefined;
     const step = () => {
       if (cancelled) return;
-      const next = historyLoaded.find((d) => !isDayDerived(d, settings));
-      if (!next) {
+      const i = historyLoaded.findIndex((d, k) => !historyDayReady(d, k, settings));
+      if (i < 0) {
         setDerivedFor(historyLoaded);
         return;
       }
-      deriveDay(next, settings);
+      cachedStats(historyLoaded[i], settings);
+      if (i < UNANSWERED_DAYS) cachedUnconfirmed(historyLoaded[i], settings);
       idle = requestIdleCallback(step);
     };
     idle = requestIdleCallback(step);
@@ -197,7 +196,6 @@ type HistoryDerived = {
   history: { input: DayInput; stats: DayStats }[];
   avg: Averages;
   earlyCost: ReturnType<typeof earlyJunkCost>;
-  heat: number[][];
   pastUnconfirmed: { day: Day; window: Interval }[];
 };
 
@@ -209,88 +207,14 @@ const OLDER_AFTER_MS = 600;
 let lastCompleteHistory: DayInput[] | null = null;
 const historyCache = new WeakMap<DayInput[], { settings: Settings; value: HistoryDerived }>();
 
-type DayDerived = { stats: DayStats; unconfirmed: Interval[]; heat: number[] };
-/** Per earlier day, keyed on its events (the same array across reloads while unchanged). */
-const dayCache = new WeakMap<
-  TrackingEvent[],
-  {
-    sig: string;
-    settings: Settings;
-    rules: DayInput['rules'];
-    browsers: DayInput['browsers'];
-    value: DayDerived;
-  }
->();
+/** A history day's stats are cached, and its Unconfirmed windows when the sheet lists them. */
+const historyDayReady = (input: DayInput, index: number, settings: Settings) =>
+  isDayDerived(input, settings, index < UNANSWERED_DAYS);
 
-/**
- * One earlier day's stats, windows and Junk per hour. A reload after an answer changes one day
- * at most; the other days come from the cache.
- */
 /** The loaded history once every day of it is derived, else the last one that was. */
 function completeHistory(loaded: DayInput[] | undefined, settings: Settings) {
-  if (loaded && loaded.every((d) => isDayDerived(d, settings))) lastCompleteHistory = loaded;
+  if (loaded && loaded.every((d, i) => historyDayReady(d, i, settings))) lastCompleteHistory = loaded;
   return lastCompleteHistory ?? NO_DAYS;
-}
-
-/** Whether `deriveDay` has this day (as it is now) cached already. */
-function isDayDerived(input: DayInput, settings: Settings) {
-  const cached = dayCache.get(input.events);
-  return (
-    cached !== undefined &&
-    cached.sig === daySig(input) &&
-    sameForDerivation(cached.settings, settings) &&
-    cached.rules === input.rules &&
-    cached.browsers === input.browsers
-  );
-}
-
-function daySig(input: DayInput) {
-  return [
-    input.day,
-    input.now,
-    input.dayType ?? 'normal',
-    ...input.focus.map((f) => `${f.start}-${f.end}-${f.minutes}-${f.source}`),
-    ...(input.confirmations ?? []).map((c) => c.id),
-    input.junkGraceMin ?? 0,
-    ...(input.overrides ?? []).map((o) => `${o.app}@${o.start}`),
-  ].join('|');
-}
-
-function deriveDay(input: DayInput, settings: Settings): DayDerived {
-  const sig = daySig(input);
-  const cached = dayCache.get(input.events);
-  if (
-    cached?.sig === sig &&
-    sameForDerivation(cached.settings, settings) &&
-    cached.rules === input.rules &&
-    cached.browsers === input.browsers
-  ) {
-    return cached.value;
-  }
-  const value = {
-    stats: dayStats(input, settings),
-    unconfirmed: focusWindows(input, settings).unconfirmed,
-    heat: hourBars(input).map((b) => b.junk),
-  };
-  dayCache.set(input.events, {
-    sig,
-    settings,
-    rules: input.rules,
-    browsers: input.browsers,
-    value,
-  });
-  return value;
-}
-
-/** Dev only: a derivation this slow gets a console warning (it runs on the JS thread). */
-const SLOW_DERIVE_MS = 30;
-function timed<T>(label: string, work: () => T): T {
-  if (!__DEV__) return work();
-  const started = Date.now();
-  const value = work();
-  const took = Date.now() - started;
-  if (took > SLOW_DERIVE_MS) console.warn(`${label} took ${took}ms`);
-  return value;
 }
 
 /** Yesterday + older days as one list, the same array while neither part changed. */
@@ -310,11 +234,12 @@ function deriveHistory(days: DayInput[], settings: Settings): HistoryDerived {
 }
 
 function computeHistory(days: DayInput[], settings: Settings): HistoryDerived {
-  const derived = days.map((input) => deriveDay(input, settings));
-  const history = days.map((input, i) => ({ input, stats: derived[i].stats }));
+  const history = days.map((input) => ({ input, stats: cachedStats(input, settings) }));
   const pastUnconfirmed = days
     .slice(0, UNANSWERED_DAYS)
-    .flatMap((input, i) => derived[i].unconfirmed.map((window) => ({ day: input.day, window })));
+    .flatMap((input) =>
+      cachedUnconfirmed(input, settings).map((window) => ({ day: input.day, window })),
+    );
   const value = {
     pastUnconfirmed,
     history,
@@ -323,7 +248,6 @@ function computeHistory(days: DayInput[], settings: Settings): HistoryDerived {
       history.map((h) => h.stats),
       settings.earnedAfterWakeMin,
     ),
-    heat: derived.slice(0, AVERAGE_DAYS).map((d) => d.heat),
   };
   historyCache.set(days, { settings, value });
   return value;
@@ -405,7 +329,6 @@ function computeToday(
     avg: historyDerived.avg,
     avgSoFar: averageSoFar(historyDerived, todayInput, settings),
     history: historyDerived.history,
-    heat: historyDerived.heat,
     earlyCost: historyDerived.earlyCost,
     night,
     utility: utilityWindows(todayInput.events, todayInput.now).filter(

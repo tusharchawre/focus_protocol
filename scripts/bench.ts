@@ -12,6 +12,7 @@ import { loadPhoneOnChecks } from '../src/db/repos/junk';
 import { loadReviewHabits } from '../src/db/repos/review';
 import { checkDrops, filterJournal, sessionDrops, standingEntries } from '../src/journal/model';
 import { weekRows } from '../src/review/week';
+import { deriveWeekDay, weekReportFor, weekWindow } from '../src/review/week-report';
 import { addDays, dayOf, weekStart } from '../src/time';
 import { firstChill, wakeFor } from '../src/tracking/derive';
 import { focusWindows } from '../src/tracking/focus';
@@ -39,13 +40,15 @@ const source: TrackingSource = {
 
 type Row = { name: string; kind: 'query' | 'derive'; ms: number; budget: number };
 const results: Row[] = [];
+/** Times `run`; a run that returns { ms } reports that instead (a part of what it did). */
 async function time(name: string, kind: Row['kind'], run: () => unknown) {
   await run();
   const samples: number[] = [];
   for (let i = 0; i < 7; i++) {
     const t0 = performance.now();
-    await run();
-    samples.push(performance.now() - t0);
+    const result = await run();
+    const own = (result as { ms?: unknown } | null)?.ms;
+    samples.push(typeof own === 'number' ? own : performance.now() - t0);
   }
   samples.sort((a, b) => a - b);
   results.push({ name, kind, ms: samples[3], budget: kind === 'query' ? 150 : 30 });
@@ -64,6 +67,12 @@ await time('Habits: getHabitsForDay(today)', 'query', () => getHabitsForDay(db, 
 await time('listHabits', 'query', () => listHabits(db, config));
 await time('Review: loadReviewHabits(all days)', 'query', () =>
   loadReviewHabits(db, settings, '0000-01-01', today),
+);
+await time('Review: loadTrackingDays(week window, 14 days)', 'query', () =>
+  loadTrackingDays(db, source, settings, weekWindow(week, today), NOW),
+);
+await time('Review: loadTrackingDays(last week window)', 'query', () =>
+  loadTrackingDays(db, source, settings, weekWindow(addDays(week, -7), today), NOW),
 );
 await time('Journal: loadJournalRows', 'query', () => loadJournalRows(db));
 await time('Journal: loadPhoneOnChecks(all)', 'query', () =>
@@ -86,6 +95,31 @@ await time('History: dayStats × 14 (cold)', 'derive', () =>
 const habitsData = await loadReviewHabits(db, settings, '0000-01-01', today);
 const input = { ...habitsData, today, weekStartsOn: settings.weekStartsOn };
 await time('Review: weekRows', 'derive', () => weekRows(input, week));
+// Cold: fresh event arrays each run, so neither the per-day cache nor the event caches keyed
+// on them can answer (the first visit to a week no screen has derived yet).
+const weekLoaded = await loadTrackingDays(db, source, settings, weekWindow(week, today), NOW);
+const coldCopies = Array.from({ length: 8 }, () =>
+  weekLoaded.map((d) => ({ ...d, events: [...d.events] })),
+);
+await time('Review: week report (cold, 14 days)', 'derive', () =>
+  weekReportFor(week, today, coldCopies.pop()!, settings),
+);
+// The app derives a cold week one day per idle moment: this is the longest of those steps.
+const stepCopies = Array.from({ length: 8 }, () =>
+  weekLoaded.map((d) => ({ ...d, events: [...d.events] })),
+);
+await time('Review: one idle step (slowest window day, cold)', 'derive', () => {
+  let slowest = 0;
+  for (const d of stepCopies.pop()!) {
+    const t0 = performance.now();
+    deriveWeekDay(d, week, settings);
+    slowest = Math.max(slowest, performance.now() - t0);
+  }
+  return { ms: slowest };
+});
+await time('Review: week report (days cached)', 'derive', () =>
+  weekReportFor(week, today, weekLoaded, settings),
+);
 const rows = await loadJournalRows(db);
 const checks = await loadPhoneOnChecks(db, '0000-01-01', '9999-12-31');
 const drops = await loadSessionDrops(db);

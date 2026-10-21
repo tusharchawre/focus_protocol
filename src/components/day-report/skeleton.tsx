@@ -24,13 +24,13 @@ export function Bone({
 }
 
 /** Children breathe gently (on the UI thread) while the real content is on its way. */
-export function Breathing({ children }: { children: React.ReactNode }) {
+export function Breathing({ children, gap = 26 }: { children: React.ReactNode; gap?: number }) {
   const opacity = useSharedValue(1);
   useEffect(() => {
     opacity.set(withRepeat(withTiming(0.55, BREATHE), -1, true));
   }, [opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  return <Animated.View style={[styles.column, style]}>{children}</Animated.View>;
+  return <Animated.View style={[styles.column, { gap }, style]}>{children}</Animated.View>;
 }
 
 /** A section's title and a block of its height. */
@@ -47,9 +47,7 @@ const styles = StyleSheet.create({
   bone: {
     backgroundColor: 'rgba(245,245,245,0.07)',
   },
-  column: {
-    gap: 26,
-  },
+  column: {},
   section: {
     gap: 12,
   },
