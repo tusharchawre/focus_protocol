@@ -10,7 +10,6 @@ import {
   loadUnrepairedMisses,
   reviseEntry,
 } from './journal';
-import { loadReasons } from './review';
 
 const DAY = '2026-10-15';
 
@@ -74,10 +73,6 @@ describe('missed protocols waiting for recovery', () => {
     expect(await loadUnrepairedMisses(db, DAY)).toEqual([]);
     const rows = await loadJournalRows(db);
     expect(problemMeta(standingEntries(rows)[0])?.causes).toEqual(['Groggy', 'Habit']);
-    expect(await loadReasons(db, DAY, DAY)).toEqual([
-      { day: DAY, reason: 'groggy' },
-      { day: DAY, reason: 'habit' },
-    ]);
   });
 
   test('an undone miss, or a sick day, is not waiting', async () => {

@@ -63,8 +63,6 @@ export type Settings = {
   junkGraceMin: number;
   /** My own lines for a missed protocol, shown on every mess-up recovery. */
   recoveryScript: string;
-  /** The weekly review's One change, applied or skipped, per week start. */
-  reviewChoices: Record<string, 'applied' | 'skipped'>;
   /** The "Worked before this?" card was dismissed for this day. */
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
@@ -102,7 +100,6 @@ export function defaultSettings(): Settings {
     restSuggestDismissedDay: null,
     junkGraceMin: 3,
     recoveryScript: '',
-    reviewChoices: {},
     retroPromptDismissedDay: null,
     trackingLastSync: {},
   };
@@ -127,14 +124,13 @@ export function sameSettings(a: Settings, b: Settings) {
 
 /**
  * Settings no derivation reads (app state and display): changing one shouldn't throw away
- * days of derived tracking (an Apply in Review, a dismissed hint, a new script).
+ * days of derived tracking (a dismissed hint, a new script).
  */
 const NOT_DERIVED = new Set<SettingKey>([
   'name',
   'anchor',
   'dailyBackupsToKeep',
   'recoveryScript',
-  'reviewChoices',
   'retroPromptDismissedDay',
   'restSuggestDismissedDay',
   'trackingLastSync',

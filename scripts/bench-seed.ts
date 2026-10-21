@@ -141,7 +141,7 @@ export async function seedBench({ heavy = false } = {}) {
           .run(`Note for ${day}`, day, dayStart + 10 * 3600_000);
       if (d % 9 === 0)
         raw
-          .query(`INSERT INTO day_mark (day, type, created_at) VALUES (?, 'rest', ?)`)
+          .query(`INSERT INTO day_mark (day, type, created_at) VALUES (?, 'off', ?)`)
           .run(day, dayStart);
     }
   })();

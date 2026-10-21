@@ -17,7 +17,7 @@ test('a real change is', () => {
 
 test('sameForDerivation ignores app state, catches tracking changes', () => {
   const a = defaultSettings();
-  expect(sameForDerivation(a, { ...a, reviewChoices: { '2026-10-12': 'applied' } })).toBe(true);
+  expect(sameForDerivation(a, { ...a, recoveryScript: 'Breathe.' })).toBe(true);
   expect(sameForDerivation(a, { ...a, restSuggestDismissedDay: '2026-10-16' })).toBe(true);
   expect(sameForDerivation(a, { ...a, unconfirmedMinMin: 15 })).toBe(false);
   expect(sameForDerivation(a, { ...a, sleepWindow: { start: '00:00', end: '09:00' } })).toBe(false);
