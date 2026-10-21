@@ -151,8 +151,8 @@ First, real use is separated from noise:
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
 
 **Day type** (`day_mark`, append-only, set by swiping the verdict card at the top of the Activity sheet: Judged · Sick day · Day off; swiping back undoes it). Both have no verdict, no Unconfirmed rows, and are left out of averages, Impact and the heatmap peak. They differ on habits (`pausedOn` in `src/habits/progress.ts`):
-- **Sick day:** every habit is paused: quotas show paused, streaks pass over it without using the freeze, the weekly success rate leaves it out, no protocol is auto-checked or offered for recovery.
-- **Day off** (a weekend, a holiday): only work is paused, i.e. focus habits and "No Junk until work is done". Every other habit counts as on a normal day: its quota, streak, success rate, and the bedtime protocol's auto-check and recovery.
+- **Sick day:** every habit is paused: quotas show paused, streaks pass over it without using the freeze, the weekly success rate leaves it out, no protocol is auto-checked.
+- **Day off** (a weekend, a holiday): only work is paused, i.e. focus habits and "No Junk until work is done". Every other habit counts as on a normal day: its quota, streak, success rate, and the bedtime protocol's auto-check.
 
 After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark day off" once. (Leave and rest days from before v18 became days off.)
 
@@ -176,12 +176,7 @@ Only Junk is judged; the phone being on means nothing. The app analyzes after th
 
 Auto-marks only go on untouched days, on or after the habit's creation day. A manual mark always wins. The write is one statement (`INSERT … WHERE NOT EXISTS`), so even the background task's connection can't slip an auto-mark in next to a tap.
 
-**Mess-up recovery** (5B): a missed protocol (an auto-marked Slip, past bedtime, or marked missed by hand) can be repaired from its Protocols row, or the day after from Today ("MISSED · <protocol>" + Repair). The damage line is derived (`src/journal/recovery.ts`):
-- No Junk until work: the Slip's time and app, and that day's Junk.
-- Phone off by bedtime: how long the phone stayed in use past bedtime (until the next night began, or the last use), and the Junk in it.
-- Anything else: the day's Junk.
-
-The saved Problem (`journal_entry`, source `recovery`) carries the causes and the fix. A missed protocol stops showing on Today once its Problem exists. Nothing is offered for a protocol the day paused (any on a sick day, the work one on a day off).
+**Mess-up recovery** was cut (Round 6). Old Problems saved by it (`journal_entry`, source `recovery`) stay in the journal: shown and deletable, not edited. The `recoveryScript` setting stays in `settings`, read by nothing.
 
 **Weekly review** (`src/review/week.ts`): a week switcher, then one row per habit (wake-up routine, then growth quotas): the week's total so far and the week's target.
 - **Which week:** opens on this week; browses back to the first habit's week (`reviewWeeks`, `shownWeek`). It used to open on last week until the week's last day and stop there, so week 2 never showed mid-week.
@@ -274,6 +269,8 @@ Dev builds warn in the console when a query takes over 150ms or a derivation ove
 - `src/tracking/report.ts`: day stats, hour bars, Impact, heatmap, apps.
 - `src/tracking/use-day-report.ts`: wiring and caches.
 - `src/tracking/load.ts`: which events each day reads, and the one focus list.
-- `src/journal/`: journal entries and derived data drops; recovery damage.
+- `src/journal/`: journal entries and derived data drops.
 - `src/review/week.ts`: the week shown and its rows.
 - `src/db/use-db-query.ts`: the shared query cache.
+
+**Dropped scope** (22 Oct): no Plan tab, calendar, Mac watcher or sync, or on-device LLM. Their leftovers in the data stay as history: `session.block_id` (and its "Protocol calendar block" comment in the v1 migration) is never read or written; `device_event.device` only ever holds the phone. Internal names with "chill" (`FirstChill`, `stats.chill`, the `focusMinutesBeforeChill` key) are the First Junk verdict, not the cut Chill Credit; the setting key keeps its name so its stored value isn't orphaned.
