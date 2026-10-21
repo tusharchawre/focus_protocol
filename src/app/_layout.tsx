@@ -17,7 +17,6 @@ import { cleanupMockDatabases, readMockMode } from '@/tracking/mode';
 import { TrackingProvider } from '@/tracking/provider';
 import { SettingsProvider } from '@/settings/provider';
 import { colors } from '@/ui';
-import { WatcherBridge } from '@/components/watcher-bridge';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -80,7 +79,6 @@ export default function RootLayout() {
               <SettingsProvider>
                 <TrackingProvider>
                   {mockMode ? null : <DailyBackup />}
-                  {mockMode ? null : <WatcherBridge />}
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -115,10 +113,6 @@ export default function RootLayout() {
                       options={{ headerShown: true, title: '' }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
-                    <Stack.Screen
-                      name="phone-on-check"
-                      options={{ animation: 'slide_from_bottom', gestureDirection: 'vertical' }}
-                    />
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="day-report"

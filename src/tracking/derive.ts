@@ -540,7 +540,7 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
       source: before.some((f) => f.source !== 'timer') ? 'logged' : 'timer',
     };
   }
-  // The same rule the phone's First-Junk watcher runs natively (slip-rule.ts).
+  // The Slip rule (slip-rule.ts, its cases in slip-cases.json).
   const earned = !wouldSlip({
     junkStart: chill.start,
     wakeAt: wake.at,

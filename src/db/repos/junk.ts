@@ -1,13 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { PhoneOnReason } from '@/settings/model';
 import type { JunkOverride } from '@/tracking/derive';
 import type { Day } from '@/time';
 
 import { notifyDbChanged } from '../events';
 
-// "Not Junk" for one session (junk_override) and the phone-on check (phone_on_check). Both
-// append-only: an override is undone by a row reversing it; checks are never changed.
+// "Not Junk" for one session (junk_override), append-only: an override is undone by a row
+// reversing it. Also reads the old phone-on checks (phone_on_check), kept as history: nothing
+// writes them since the check was removed.
 
 type OverrideRow = {
   id: number;
@@ -76,7 +76,10 @@ export async function undoNotJunk(db: SQLiteDatabase, id: number, now = Date.now
   notifyDbChanged('history');
 }
 
-export type CheckAction = 'session' | 'not_junk' | 'continue';
+/** Why the phone came out, as the old phone-on check asked it. */
+export type PhoneOnReason = 'groggy' | 'habit' | 'bored' | 'real';
+
+type CheckAction = 'session' | 'not_junk' | 'continue';
 
 export type PhoneOnCheck = {
   id: number;
@@ -100,27 +103,7 @@ type CheckRow = {
   quotas_done: number;
 };
 
-/** Saves one phone-on check: why (or null, skipped) and what was done. */
-export async function recordPhoneOnCheck(
-  db: SQLiteDatabase,
-  { ts = Date.now(), ...check }: Omit<PhoneOnCheck, 'id' | 'ts'> & { ts?: number },
-) {
-  const result = await db.runAsync(
-    `INSERT INTO phone_on_check (day, ts, app, reason, action, focus_before_min, quotas_done)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    check.day,
-    ts,
-    check.app,
-    check.reason,
-    check.action,
-    check.focusBeforeMin,
-    check.quotasDone,
-  );
-  notifyDbChanged('checks');
-  return result.lastInsertRowId;
-}
-
-/** Checks for days in [from, to], oldest first (reasons are journal data later). */
+/** Checks for days in [from, to], oldest first (their reasons are journal data drops). */
 export async function loadPhoneOnChecks(
   db: SQLiteDatabase,
   from: Day,

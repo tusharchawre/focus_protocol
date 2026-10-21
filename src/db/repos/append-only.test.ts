@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { testDb } from '../testing/test-db';
 import { confirmWindow, markDay, undoConfirmation, undoDayMark } from './answers';
 import { setQuotaFrom } from './habits';
-import { markNotJunk, recordPhoneOnCheck, undoNotJunk } from './junk';
+import { markNotJunk, undoNotJunk } from './junk';
 import { logHabit, undoLog } from './logs';
 
 const DAY = '2026-10-15';
@@ -37,14 +37,11 @@ describe('append-only tables', () => {
     await confirmWindow(db, { day: DAY, window: { start: 1, end: 2 }, decision: 'focus' });
     await markDay(db, DAY, 'sick');
     await markNotJunk(db, { day: DAY, app: 'a', sessionStart: 1 });
-    await recordPhoneOnCheck(db, {
-      day: DAY,
-      app: 'a',
-      reason: 'groggy',
-      action: 'continue',
-      focusBeforeMin: 0,
-      quotasDone: 0,
-    });
+    // History only: nothing writes phone-on checks since the check was removed.
+    raw.exec(
+      `INSERT INTO phone_on_check (day, ts, app, reason, action, focus_before_min, quotas_done)
+       VALUES ('${DAY}', 1, 'a', 'groggy', 'continue', 0, 0)`,
+    );
     raw.exec(
       `INSERT INTO journal_entry (type, text, source, day, ts) VALUES ('rule', 'r', 'typed', '${DAY}', 1)`,
     );

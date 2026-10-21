@@ -11,9 +11,7 @@ import { getSettings } from '@/db/repos/settings';
 
 import { androidSource } from './android';
 import { readMockMode } from './mode';
-import { loadTrackingDays } from './load';
 import { syncTracking } from './sync';
-import { pushWatcher, saveNudgeNotJunk, todayFor, watcherConfig, watcherDay } from './watcher';
 
 const TASK = 'focus-protocol-tracking-sync';
 /** Minutes between runs; Android treats it as a minimum and batches it with other work. */
@@ -33,19 +31,7 @@ if (source) {
     const db = await openDatabaseAsync(DATABASE_NAME, { useNewConnection: true });
     try {
       await db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
-      await saveNudgeNotJunk(db);
-      const settings = await getSettings(db);
-      await syncTracking(db, source, settings);
-      // Keep the First-Junk watcher's view of today current (waking, focus) while the app is
-      // closed, so its nudge judges like the app would.
-      const now = Date.now();
-      const [today] = await loadTrackingDays(db, source, settings, [todayFor(settings, now)], now);
-      if (today) {
-        pushWatcher(
-          watcherConfig(settings, today.rules, today.browsers ?? new Set()),
-          watcherDay(today, settings),
-        );
-      }
+      await syncTracking(db, source, await getSettings(db));
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch (error) {
       console.warn('Background tracking sync failed', error);

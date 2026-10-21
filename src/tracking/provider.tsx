@@ -10,7 +10,6 @@ import { registerBackgroundSync } from './background';
 import { useMockModeValue } from './mock-mode';
 import { trackingSource } from './source';
 import { syncTracking } from './sync';
-import { saveNudgeNotJunk } from './watcher';
 import type { TrackingSource } from './types';
 
 type Tracking = {
@@ -43,8 +42,6 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
    *  database, since a sync (or a restore) may have just changed them. */
   const sync = useCallback(async () => {
     try {
-      // "Not Junk" tapped on a nudge while the app was closed.
-      if (source.device === 'phone') await saveNudgeNotJunk(db);
       return await syncTracking(db, source, await getSettings(db));
     } catch (error) {
       console.warn('Tracking sync failed', error);

@@ -24,24 +24,6 @@ type UsageTrackerModule = {
   getApps(packages: string[]): Promise<NativeApp[]>;
   /** Sampled now. Neither needs a runtime permission. */
   getUtilityState(): { hotspot: boolean; call: boolean };
-
-  // First-Junk watcher (a foreground service that decides natively).
-  /** JSON WatcherConfig; starts the service when enabled, stops it when not. */
-  configureWatcher(json: string): void;
-  /** JSON WatcherDay: today's wake, focus, day type and whether First Junk is decided. */
-  pushWatcherDay(json: string): void;
-  /** JSON array of { day, app, sessionStart } from "Not Junk" on a nudge, oldest first. */
-  peekPendingNotJunk(): string;
-  /** Drops the first `count` of them once saved (taps added since stay). */
-  ackPendingNotJunk(count: number): void;
-  watcherStats(): {
-    enabled: boolean;
-    day: string | null;
-    pollsToday: number;
-    idleDay: string | null;
-  };
-  hasNotificationPermission(): boolean;
-  requestNotificationPermission(): void;
 };
 
 export const UsageTracker = requireOptionalNativeModule<UsageTrackerModule>('UsageTracker');

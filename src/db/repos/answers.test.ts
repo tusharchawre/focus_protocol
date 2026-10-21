@@ -135,7 +135,7 @@ describe('quotas and streaks', () => {
   });
 });
 
-describe('Not Junk and phone-on checks', () => {
+describe('Not Junk and old phone-on checks', () => {
   test('an override stands until undone; undoing twice changes nothing', async () => {
     const { db } = await testDb();
     const { markNotJunk, undoNotJunk, loadJunkOverrides } = await import('./junk');
@@ -148,27 +148,14 @@ describe('Not Junk and phone-on checks', () => {
     expect(await loadJunkOverrides(db, DAY, DAY)).toEqual([]);
   });
 
-  test('a check is saved with a skipped reason as null, and reads back for the journal', async () => {
-    const { db } = await testDb();
-    const { recordPhoneOnCheck, loadPhoneOnChecks } = await import('./junk');
-    await recordPhoneOnCheck(db, {
-      day: DAY,
-      ts: 10,
-      app: 'com.instagram.android',
-      reason: null,
-      action: 'continue',
-      focusBeforeMin: 20,
-      quotasDone: 2,
-    });
-    await recordPhoneOnCheck(db, {
-      day: DAY,
-      ts: 20,
-      app: 'com.instagram.android',
-      reason: 'groggy',
-      action: 'session',
-      focusBeforeMin: 20,
-      quotasDone: 2,
-    });
+  test('old phone-on checks still read back for the journal', async () => {
+    const { db, raw } = await testDb();
+    const { loadPhoneOnChecks } = await import('./junk');
+    raw.exec(
+      `INSERT INTO phone_on_check (day, ts, app, reason, action, focus_before_min, quotas_done)
+       VALUES ('${DAY}', 10, 'com.instagram.android', NULL, 'continue', 20, 2),
+              ('${DAY}', 20, 'com.instagram.android', 'groggy', 'session', 20, 2)`,
+    );
     expect((await loadPhoneOnChecks(db, DAY, DAY)).map((c) => [c.reason, c.action])).toEqual([
       [null, 'continue'],
       ['groggy', 'session'],
