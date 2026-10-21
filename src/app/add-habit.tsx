@@ -274,7 +274,7 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
             onChange={(v) => setIsFocus(v === 'yes')}
           />
           <Text size={12} color={colors.muted}>
-            Focus minutes decide whether First chill is earned.
+            Focus minutes decide whether First Junk is earned.
           </Text>
         </Section>
       ) : null}

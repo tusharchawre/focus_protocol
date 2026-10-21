@@ -266,7 +266,6 @@ export default function SessionScreen() {
           Staying on it
         </Text>
         <StatusRow label="Phone" value="not tracked yet" />
-        <StatusRow label="Mac" value="not connected" />
       </Card>
 
       <View style={styles.actions}>

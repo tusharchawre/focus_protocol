@@ -93,7 +93,7 @@ const demoHabits = (settings: Settings): SeedHabit[] => [
     doneDaysAgo: range(0, 14, [8]),
   },
   {
-    // Work. Its minutes (timer or a retro log) decide First chill.
+    // Work. Its minutes (timer or a retro log) decide First Junk.
     name: 'Focus',
     pillar: 'Rich',
     type: 'timed',

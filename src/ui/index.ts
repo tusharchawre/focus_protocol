@@ -28,7 +28,6 @@ export { Keypad } from './keypad';
 export { Label } from './label';
 export { screenTop } from './screen-top';
 export * as motion from './motion';
-export { PlaceholderScreen } from './placeholder-screen';
 export { PressableScale } from './pressable-scale';
 export { ProgressBar } from './progress-bar';
 export { Rolling } from './rolling';

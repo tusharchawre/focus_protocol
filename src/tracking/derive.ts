@@ -365,7 +365,7 @@ export function tailUses(input: DayInput, settings: SleepSettings): AppUse[] {
     .map((u) => ({ ...u, end: Math.min(u.end, wake.at) }));
 }
 
-// ─── First chill ─────────────────────────────────────────────────────────────
+// ─── First Junk ─────────────────────────────────────────────────────────────
 
 export type ChillRule =
   | { kind: 'focus'; minutes: number; source: 'timer' | 'logged' }

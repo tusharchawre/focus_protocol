@@ -8,7 +8,7 @@ type BadgeProps = {
   tone: 'good' | 'offTask' | 'muted';
 };
 
-// Small status tag, e.g. EARNED / SLIP / NOT YET on the First chill card.
+// Small status tag, e.g. EARNED / SLIP / NOT YET on the First Junk card.
 export function Badge({ label, tone }: BadgeProps) {
   return (
     <View style={styles.badge}>

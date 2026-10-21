@@ -30,7 +30,7 @@ export type Habit = {
   checkAt: string | null;
   /** Avoid habits: checked automatically from tracking. A manual mark always wins. */
   autoCheck: AutoCheck | null;
-  /** Timed habits: this is work. Its minutes decide whether First chill was earned. */
+  /** Timed habits: this is work. Its minutes decide whether First Junk was earned. */
   isFocus: boolean;
   archived: boolean;
   createdDay: Day;

@@ -420,7 +420,7 @@ describe('retro focus', () => {
     expect(ask()).toBe(at('2026-10-14 11:20'));
   });
 
-  test('not once First chill is decided', () => {
+  test('not once First Junk is decided', () => {
     const chill = {
       status: 'earned' as const,
       at: 0,

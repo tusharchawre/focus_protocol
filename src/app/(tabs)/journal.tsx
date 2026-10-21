@@ -213,7 +213,6 @@ function JournalScreenContent() {
         </IconButton>
       </View>
       <UnderlineTabs tabs={TABS} value={tab} onChange={setTab} accessibilityLabel="Show" />
-      {/* v3: PATTERN SPOTTED · LOCAL MODEL goes here (Ollama on the Mac, not built yet). */}
     </View>
   );
 

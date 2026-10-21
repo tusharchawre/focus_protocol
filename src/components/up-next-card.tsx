@@ -14,8 +14,7 @@ import { Button, Card, CheckIcon, colors, Label, PressableScale, Text } from '@/
 
 /**
  * Bottom of Today: the running session, else the most useful unfinished quota (Start opens a
- * Live session for it), else "All quotas done today". The Protocol calendar's next block takes
- * this spot in Phase 5.
+ * Live session for it), else "All quotas done today".
  */
 export function UpNextCard({ habits }: { habits: HabitDayState[] }) {
   const settings = useSettings();

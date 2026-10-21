@@ -62,7 +62,7 @@ export async function syncTracking(
 
 /**
  * Android has no history of calls or hotspot, so each sync samples them and stores a change as
- * utility_start / utility_end at the time it was seen. First chill and the timeline then treat
+ * utility_start / utility_end at the time it was seen. First Junk and the timeline then treat
  * those windows as utility, not judged.
  */
 async function utilityChanges(

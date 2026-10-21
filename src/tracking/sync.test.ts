@@ -106,7 +106,7 @@ test('without permission nothing is stored', async () => {
 
 test('auto-checks never backfill days before the habit existed', async () => {
   const { db, raw } = await testDb();
-  // Created this afternoon (the 14th), auto-checked from First chill.
+  // Created this afternoon (the 14th), auto-checked from First Junk.
   raw.exec(
     `INSERT INTO habit (name, type, category, schedule_kind, schedule_days, auto_check, created_at)
      VALUES ('No Junk until work is done', 'avoid', 'growth', 'days', 127, 'no_junk_until_work', ${NOW - 3600_000})`,
