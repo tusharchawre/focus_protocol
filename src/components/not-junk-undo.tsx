@@ -9,7 +9,7 @@ const TOAST_MS = 4000;
 
 type Last = { id: number; label: string };
 
-// A Not Junk made on the phone-on check, offered for Undo on the screen it returns to.
+// A Not Junk made by holding First Junk on Today, offered for Undo there.
 let last: Last | null = null;
 const listeners = new Set<() => void>();
 const publish = (next: Last | null) => {
@@ -17,7 +17,7 @@ const publish = (next: Last | null) => {
   listeners.forEach((l) => l());
 };
 
-/** Called by the phone-on check after saving a Not Junk. */
+/** Called after saving a Not Junk. */
 export function offerNotJunkUndo(id: number, label: string) {
   publish({ id, label });
 }

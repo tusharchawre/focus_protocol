@@ -653,6 +653,8 @@ function useVerdict(report: Ready, names: Map<string, string>) {
       detail = `No focus · first Junk ${at} · ${app} · ${sinceWake} ${wake} · limit ${afterWake(chill.rule.afterWakeMin)}`;
       progress = chill.status === 'earned' ? 1 : 0;
     }
+    // A would-be Slip's answer: WORK made it Earned.
+    if (chill.reason) detail += ` · ${chill.reason.toUpperCase()}`;
   }
   const palette = {
     good: {

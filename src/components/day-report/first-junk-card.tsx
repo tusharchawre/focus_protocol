@@ -17,6 +17,7 @@ import { formatClock } from '@/time';
 import { Button, Card, colors, PressableScale, Rolling, Text } from '@/ui';
 
 import { dayTypeLabel } from '../day-type';
+import { ReasonChips, useNotJunkHold } from '../reason-chips';
 import { LogFocusSheet, useLogFocusBefore } from '../log-focus-sheet';
 import {
   UnconfirmedRows,
@@ -110,7 +111,7 @@ export function FirstJunkCard({ report, answers }: { report: DayReport; answers:
 type Ready = Extract<DayReport, { status: 'ready' }>;
 
 function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
-  const { timeZone, dayBoundaryHour, earnedAfterWakeMin } = useSettings();
+  const { dayBoundaryHour, earnedAfterWakeMin } = useSettings();
   const cutoff = afterWake(earnedAfterWakeMin);
   const { stats, avg, avgSoFar, today, windows } = report;
   const typeLabel = dayTypeLabel(stats.dayType);
@@ -141,12 +142,7 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
             FIRST JUNK
           </Text>
           {junk ? (
-            <View style={styles.time}>
-              <Text serif size={44} tabular style={styles.big}>
-                {formatClock(junk.at, timeZone)}
-              </Text>
-              <Text size={14}>{appName(names, junk.app)}</Text>
-            </View>
+            <JunkTime junk={junk} day={today.day} label={appName(names, junk.app)} />
           ) : (
             <Text serif size={44} color="#C7C7CC" style={[styles.big, styles.time]}>
               None yet
@@ -184,6 +180,8 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
           )}
         </View>
       </View>
+
+      <Reasons report={report} />
 
       <Animated.View style={barsStyle}>
         <HourChart
@@ -299,17 +297,13 @@ function NoFocusCard({ report }: { report: Ready }) {
           <Text size={12} color={colors.muted} style={styles.label}>
             FIRST JUNK
           </Text>
-          <View style={styles.time}>
-            <Text serif size={44} tabular style={styles.big}>
-              {time}
-            </Text>
-            <Text size={14}>{appName(names, junk.app)}</Text>
-          </View>
+          <JunkTime junk={junk} day={report.today.day} label={appName(names, junk.app)} />
         </View>
         <Text size={13} color={colors.muted} style={styles.side}>
           0m focus logged
         </Text>
       </View>
+      <Reasons report={report} />
       <PressableScale
         onPress={() => setSheet((s) => ({ open: true, key: s.key + 1 }))}
         accessibilityRole="button"
@@ -333,6 +327,46 @@ function NoFocusCard({ report }: { report: Ready }) {
         }}
       />
     </Card>
+  );
+}
+
+/** The chips, on a would-be Slip of a judged day. */
+function Reasons({ report }: { report: Ready }) {
+  const chill = report.stats.chill;
+  if (report.stats.dayType !== 'normal') return null;
+  if ((chill.status !== 'earned' && chill.status !== 'slip') || !chill.wouldSlip) return null;
+  return <ReasonChips chill={chill} today={report.today} />;
+}
+
+/** "14:20 Instagram". Tap opens the report like the rest of the card; hold marks it Not Junk. */
+function JunkTime({
+  junk,
+  day,
+  label,
+}: {
+  junk: { at: number; app: string };
+  day: string;
+  label: string;
+}) {
+  const { timeZone } = useSettings();
+  const notJunk = useNotJunkHold(day, junk);
+  return (
+    <PressableScale
+      onPress={() => push('/day-report')}
+      onLongPress={notJunk ? () => notJunk(label) : undefined}
+      pressedScale={0.99}
+      accessibilityRole="button"
+      accessibilityHint="Opens the day report. Hold to mark it Not Junk."
+      accessibilityActions={[{ name: 'longpress', label: 'Not Junk' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'longpress' && notJunk) notJunk(label);
+      }}
+      style={styles.time}>
+      <Text serif size={44} tabular style={styles.big}>
+        {formatClock(junk.at, timeZone)}
+      </Text>
+      <Text size={14}>{label}</Text>
+    </PressableScale>
   );
 }
 
