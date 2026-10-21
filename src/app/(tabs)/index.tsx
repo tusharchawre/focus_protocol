@@ -2,7 +2,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { ChillCreditCard } from '@/components/chill-credit-card';
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { MissedProtocols } from '@/components/missed-protocols';
 import { duration } from '@/components/day-report/format';
@@ -16,7 +15,7 @@ import { getHabitsForDay } from '@/db/repos/day';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
 import { useOptimisticHabits } from '@/habits/optimistic';
-import type { HabitDayState } from '@/habits/model';
+import { todayRows } from '@/habits/today-rows';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
@@ -26,7 +25,6 @@ import { useSettings } from '@/settings/provider';
 import { type Day, daysBetween, formatDayLabel, minuteOfDay } from '@/time';
 
 import {
-  BigNumber,
   Card,
   Chip,
   colors,
@@ -37,7 +35,6 @@ import {
   PressableScale,
   Rolling,
   Screen,
-  SegmentedBar,
   Text,
 } from '@/ui';
 
@@ -79,20 +76,13 @@ export default function TodayScreen() {
     .filter(Boolean)
     .join(', ');
 
-  // Until habits and routines are read, show the cards empty, not "No growth habits yet".
+  // Until habits and routines are read, show the card empty, not "No habits today".
   const loaded = habits !== undefined && routines !== undefined;
-  const quotas = (habits ?? []).filter((h) => h.category === 'growth' && h.type !== 'avoid');
-  // A sick day pauses every quota; a day off only the work ones.
-  const liveQuotas = quotas.filter((q) => !q.paused);
-  const quotasDone = liveQuotas.filter((q) => q.done).length;
   const wakeUpRoutine = routines?.find((r) => r.trigger === 'wake_up');
-  const wakeUpHabits = (habits ?? []).filter(
-    (h) => wakeUpRoutine && h.routineId === wakeUpRoutine.id,
-  );
-  const wakeUp = {
-    done: wakeUpHabits.filter((h) => h.done).length,
-    total: wakeUpHabits.length,
-  };
+  const rows = todayRows(habits ?? [], wakeUpRoutine?.id ?? null);
+  // A sick day pauses every habit; a day off only the work ones.
+  const live = rows.filter((r) => !r.paused);
+  const rowsDone = live.filter((r) => r.done).length;
 
   return (
     <View style={styles.root}>
@@ -163,69 +153,47 @@ export default function TodayScreen() {
           </Animated.View>
         ) : null}
         <Animated.View entering={motion.enterItem(2)}>
-          <View style={styles.twoUp}>
-            <ChillCreditCard report={report} />
-            <Card style={styles.smallCard}>
-              <Label>Wake-up routine</Label>
-              {!loaded ? null : wakeUp.total > 0 ? (
-                <>
-                  <Rolling value={wakeUp.done} distance={10}>
-                    <BigNumber value={wakeUp.done} unit={`/${wakeUp.total}`} />
-                  </Rolling>
-                  <SegmentedBar
-                    height={6}
-                    gap={4}
-                    segmentRadius={3}
-                    segments={wakeUpHabits.map((h) => ({
-                      value: 1,
-                      color: h.done ? colors.good : colors.chipBorder,
-                    }))}
-                  />
-                </>
-              ) : (
-                <Text size={12} color={colors.muted}>
-                  No wake-up routine yet
-                </Text>
-              )}
-            </Card>
-          </View>
-        </Animated.View>
-        <Animated.View entering={motion.enterItem(3)}>
-          <Card style={styles.quotasCard}>
+          <Card style={styles.todayCard}>
             <View style={styles.rowBaseline}>
-              <Text size={16} weight={600}>
-                {"Today's quotas"}
-              </Text>
-              {!loaded ? null : quotas.length > 0 && liveQuotas.length === 0 ? (
-                <Text size={13} color={colors.muted}>
-                  Paused · {dayTypeName(dayType).toLowerCase()}
+              <Label>Today</Label>
+              {!loaded || rows.length === 0 ? null : live.length === 0 ? (
+                <Text size={12} color={colors.muted} style={styles.caps}>
+                  {`PAUSED · ${dayTypeName(dayType).toUpperCase()}`}
                 </Text>
               ) : (
-                <Rolling value={quotasDone}>
-                  <Text size={13} color={colors.muted} tabular>
-                    {quotasDone} of {liveQuotas.length}
+                <Rolling value={rowsDone}>
+                  <Text size={12} color={colors.muted} style={styles.caps} tabular>
+                    {`${rowsDone} / ${live.length}`}
                   </Text>
                 </Rolling>
               )}
             </View>
-            {!loaded ? null : quotas.length > 0 ? (
-              <View style={styles.chips}>
-                {quotas.map((q) => (
-                  <Chip
-                    key={q.id}
-                    label={quotaLabel(q)}
-                    variant={q.paused ? 'dashed' : q.done ? 'good' : 'default'}
-                  />
-                ))}
-              </View>
+            {!loaded ? null : rows.length > 0 ? (
+              rows.map((r) => (
+                <View key={r.id} style={styles.habitRow}>
+                  <Text
+                    size={15}
+                    numberOfLines={1}
+                    color={r.paused ? colors.muted : colors.text}
+                    style={styles.flex}>
+                    {r.name}
+                  </Text>
+                  <Text
+                    size={13}
+                    tabular
+                    color={r.paused ? colors.muted : r.done ? colors.good : colors.muted}>
+                    {r.paused ? 'PAUSED' : r.amount}
+                  </Text>
+                </View>
+              ))
             ) : (
               <Text size={13} color={colors.muted}>
-                No growth habits yet
+                No habits today
               </Text>
             )}
           </Card>
         </Animated.View>
-        <Animated.View entering={motion.enterItem(4)}>
+        <Animated.View entering={motion.enterItem(3)}>
           <UpNextCard habits={habits ?? []} />
         </Animated.View>
       </Screen>
@@ -243,14 +211,18 @@ function partOfDay(minute: number) {
   return 'Late night';
 }
 
-function quotaLabel(habit: HabitDayState) {
-  if (habit.done) return `${habit.name} · done`;
-  if (habit.type === 'timed') return `${habit.name} ${habit.value}/${habit.target}m`;
-  if (habit.type === 'count') return `${habit.name} ${habit.value}/${habit.target}`;
-  return habit.name;
-}
-
 const styles = StyleSheet.create({
+  todayCard: {
+    gap: 4,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+  },
+  habitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 32,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.background,
@@ -294,37 +266,9 @@ const styles = StyleSheet.create({
   anchor: {
     marginTop: 4,
   },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   rowBaseline: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-  },
-  firstChillValue: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 10,
-  },
-  twoUp: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  smallCard: {
-    flex: 1,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    gap: 6,
-  },
-  quotasCard: {
-    gap: 12,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
 });

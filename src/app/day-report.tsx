@@ -43,9 +43,6 @@ import { type DayReport, useAppNames, useDayReport } from '@/tracking/use-day-re
 import {
   formatClock,
   formatDayLabel,
-  formatTimeOfDay,
-  minutesSinceDayStart,
-  parseTimeOfDay,
 } from '@/time';
 import { colors, Text } from '@/ui';
 
@@ -390,7 +387,7 @@ function Details({ report }: { report: Ready }) {
             <Text size={13} color={colors.offTaskSoftText}>
               {Math.round(cluster.share * 100)}%
             </Text>{' '}
-            of Junk · {freeBlockNote(cluster, settings.freeBlock, dayBoundaryHour)}
+            of Junk
           </Text>
         </Section>
       ) : null}
@@ -488,41 +485,6 @@ function Details({ report }: { report: Ready }) {
           ))}
         </View>
       ) : null}
-
-      <Section title="CHILL CREDIT" gap={0}>
-        <Ledger
-          label={`Earned · ${duration(stats.focus)} focus × ${settings.chillCreditPerFocusHour}/h`}
-          value={`+${report.credit.earned}m`}
-          color={colors.goodSoftText}
-        />
-        <Ledger
-          label="Junk outside Free block"
-          value={`−${report.credit.spent}m`}
-          color={colors.offTaskSoftText}
-        />
-        <Ledger
-          label="Junk inside Free block · not counted"
-          value={`${report.credit.insideFree}m`}
-          color={colors.muted}
-        />
-        <View style={styles.balance}>
-          <Text size={14}>Balance</Text>
-          <Text
-            serif
-            size={26}
-            tabular
-            color={
-              report.credit.balance < 0
-                ? colors.offTaskSoftText
-                : report.credit.balance > 0
-                  ? colors.goodSoftText
-                  : colors.muted
-            }>
-            {report.credit.balance < 0 ? '−' : report.credit.balance > 0 ? '+' : ''}
-            {Math.abs(report.credit.balance)}m
-          </Text>
-        </View>
-      </Section>
 
       <View>
         <View style={[styles.tableRow, styles.tableHead]}>
@@ -766,19 +728,6 @@ function Section({
   );
 }
 
-function Ledger({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <View style={styles.ledger}>
-      <Text size={14} color={colors.muted} style={styles.flex}>
-        {label}
-      </Text>
-      <Text size={14} color={color} tabular>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
 const CLASS_LABEL = { growth: 'Growth', neutral: 'Neutral', junk: 'Junk' } as const;
 const CLASS_COLOR = {
   growth: colors.goodSoftText,
@@ -797,22 +746,6 @@ function sessionLength(msValue: number) {
 /** '15:00 → 16:40'. */
 function shortRange(start: number, end: number, timeZone: string) {
   return `${formatClock(start, timeZone)} → ${formatClock(end, timeZone)}`;
-}
-
-/** Whether the heaviest Junk stretch sits inside the Free block. */
-function freeBlockNote(
-  cluster: { startHour: number; endHour: number },
-  free: { start: string; end: string },
-  boundaryHour: number,
-) {
-  const freeStart = minutesSinceDayStart(parseTimeOfDay(free.start), boundaryHour) / 60;
-  const freeEndRaw = minutesSinceDayStart(parseTimeOfDay(free.end), boundaryHour) / 60;
-  const freeEnd = freeEndRaw === 0 ? 24 : freeEndRaw;
-  const end = cluster.endHour === 0 ? 24 : cluster.endHour;
-  const range = `${formatTimeOfDay(free.start)}–${formatTimeOfDay(free.end)}`;
-  return cluster.startHour >= freeStart && end <= freeEnd
-    ? `inside Free block`
-    : `Free block ${range}`;
 }
 
 const styles = StyleSheet.create({
@@ -1001,21 +934,6 @@ const styles = StyleSheet.create({
   },
   sectionTitleGap: {
     marginBottom: 8,
-  },
-  ledger: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-  },
-  balance: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.chipBorder,
   },
   utility: {
     flexDirection: 'row',

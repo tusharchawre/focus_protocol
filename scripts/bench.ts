@@ -13,7 +13,7 @@ import { loadReasons, loadReviewHabits } from '../src/db/repos/review';
 import { checkDrops, filterJournal, sessionDrops, standingEntries } from '../src/journal/model';
 import { quotaTotals, successSeries, trackingWeek, weekDays, weekKept } from '../src/review/week';
 import { addDays, dayOf, weekStart } from '../src/time';
-import { chillCredit, firstChill, wakeFor } from '../src/tracking/derive';
+import { firstChill, wakeFor } from '../src/tracking/derive';
 import { focusWindows } from '../src/tracking/focus';
 import { loadTrackingDays } from '../src/tracking/load';
 import { dayStats, hourBars } from '../src/tracking/report';
@@ -97,10 +97,9 @@ const reviewDays = await loadTrackingDays(
 await time('dayStats(today) (cold)', 'derive', () => dayStats({ ...todayInput }, settings));
 await time('hourBars(today)', 'derive', () => hourBars(todayInput));
 await time('focusWindows(today)', 'derive', () => focusWindows(todayInput, settings));
-await time('firstChill + wake + credit (today)', 'derive', () => {
+await time('firstChill + wake (today)', 'derive', () => {
   firstChill(todayInput, settings);
   wakeFor(todayInput, settings);
-  chillCredit(todayInput, { perFocusHour: 15, freeBlock: settings.freeBlock });
 });
 await time('History: dayStats × 14 (cold)', 'derive', () =>
   history.map((d) => dayStats({ ...d }, settings)),

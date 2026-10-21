@@ -6,7 +6,6 @@ import { defaultSettings } from '@/settings/model';
 import {
   appMinutes,
   bedtimeVerdict,
-  chillCredit,
   type DayInput,
   firstChill,
   normalizeEvents,
@@ -304,47 +303,12 @@ describe('first chill', () => {
   });
 });
 
-describe('chill credit', () => {
-  const credit = (
-    events: TrackingEvent[],
-    focusList: FocusSession[],
-    freeBlock = { start: '00:00', end: '02:00' },
-  ) =>
-    chillCredit(input(events, { focus: focusList, now: at('2026-10-15 03:00') }), {
-      perFocusHour: 15,
-      freeBlock,
-    });
-
-  test('+15 per focus hour, minus junk outside the Free block', () => {
-    const result = credit(
-      [
-        ...inApp(YT, '2026-10-14 15:00', '2026-10-14 15:20'),
-        ...inApp(YT, '2026-10-15 00:10', '2026-10-15 01:30'),
-      ],
-      [focus('2026-10-14 12:00', '2026-10-14 14:00')],
-    );
-    expect(result).toEqual({ earned: 30, spent: 20, balance: 10, insideFree: 80 });
-  });
-
-  test('can go negative', () => {
-    expect(credit(inApp(YT, '2026-10-14 15:00', '2026-10-14 16:00'), []).balance).toBe(-60);
-  });
-
-  test('a Free block across the boundary covers both ends of the day', () => {
-    const free = { start: '03:00', end: '05:00' };
-    expect(rangeInDay(DAY, free, config)).toEqual([
+describe('ranges in a day', () => {
+  test('a range across the boundary covers both ends of the day', () => {
+    expect(rangeInDay(DAY, { start: '03:00', end: '05:00' }, config)).toEqual([
       { start: at('2026-10-14 04:00'), end: at('2026-10-14 05:00') },
       { start: at('2026-10-15 03:00'), end: at('2026-10-15 04:00') },
     ]);
-    const result = credit(
-      [
-        ...inApp(YT, '2026-10-14 04:10', '2026-10-14 04:40'),
-        ...inApp(YT, '2026-10-15 03:10', '2026-10-15 03:30'),
-      ],
-      [],
-      free,
-    );
-    expect(result.spent).toBe(0);
   });
 });
 

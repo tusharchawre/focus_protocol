@@ -85,7 +85,7 @@ export default function AppTagsScreen() {
         App tags
       </Text>
       <Text size={13} color={colors.muted} style={styles.hint}>
-        Junk time spends chill credit and can set First chill. Changes apply to Today right away.
+        Junk time counts as Junk and can be First Junk. Changes apply to Today right away.
       </Text>
 
       <View style={styles.search}>

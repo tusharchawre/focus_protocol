@@ -5,7 +5,6 @@ import { streakOf } from '@/habits/progress';
 import { defaultSettings } from '@/settings/model';
 
 import {
-  chillCredit,
   type DayInput,
   firstChill,
   noJunkUntilWorkVerdict,
@@ -116,10 +115,6 @@ function everything(input: DayInput) {
     windows,
     stats,
     bars: hourBars(input, stats.wake.status === 'awake' ? stats.wake.at : null, windows),
-    credit: chillCredit(input, {
-      perFocusHour: settings.chillCreditPerFocusHour,
-      freeBlock: settings.freeBlock,
-    }),
     chill: firstChill(input, settings),
   };
 }
@@ -153,10 +148,9 @@ describe('what made 12:00–19:00 green', () => {
 
 describe('focus needs evidence', () => {
   test('idle 12–19 with no answer: 0 focus everywhere, the work block is Unconfirmed', () => {
-    const { stats, bars, windows, credit, chill } = everything(day());
+    const { stats, bars, windows, chill } = everything(day());
     expect(stats.focus).toBe(0);
     expect(sum(bars, 'focus')).toBe(0);
-    expect(credit.earned).toBe(0);
     // 18:00–19:00 is idle too, but no work block covers it.
     expect(windows.unconfirmed).toEqual([{ start: at('12:00'), end: at('18:00') }]);
     expect(sum(bars, 'unconfirmed')).toBe(360);
@@ -164,15 +158,14 @@ describe('focus needs evidence', () => {
     expect(chill).toMatchObject({ status: 'earned', rule: { kind: 'time' } });
   });
 
-  test('confirmed focus counts everywhere: stat, Timeline, credit, verdict', () => {
-    const { stats, bars, windows, credit, chill } = everything(
+  test('confirmed focus counts everywhere: stat, Timeline, verdict', () => {
+    const { stats, bars, windows, chill } = everything(
       day({ answers: [answer('focus', '12:00', '18:00')] }),
     );
     expect(stats.focus).toBe(360);
     expect(sum(bars, 'focus')).toBe(360);
     expect(sum(bars, 'unconfirmed')).toBe(0);
     expect(windows.answered).toHaveLength(1);
-    expect(credit.earned).toBe(90);
     expect(chill).toMatchObject({
       status: 'earned',
       rule: { kind: 'focus', minutes: 360, source: 'logged' },
@@ -298,20 +291,11 @@ describe('day type', () => {
     expect(dayTypeOf([...marks, mark('sick', 3, { reversesId: 2 })], DAY)).toBe('off');
   });
 
-  test('a sick day: no Slip, no verdict, no debt, no Unconfirmed rows', () => {
-    const { chill, credit, windows } = everything(day({ dayType: 'sick' }));
+  test('a sick day: no Slip, no verdict, no Unconfirmed rows', () => {
+    const { chill, windows } = everything(day({ dayType: 'sick' }));
     expect(chill).toEqual({ status: 'excused', type: 'sick', at: at('19:00'), app: YT });
     expect(noJunkUntilWorkVerdict(chill, true)).toBeNull();
-    expect(credit.spent).toBe(30);
-    expect(credit.balance).toBe(0);
     expect(windows.unconfirmed).toEqual([]);
-  });
-
-  test('a sick day still earns credit for focus logged', () => {
-    const { credit } = everything(
-      day({ dayType: 'sick', sessions: [session('20:00', '22:00')], now: '23:00' }),
-    );
-    expect(credit.earned).toBe(30);
   });
 
   test('a sick day is left out of the averages', () => {

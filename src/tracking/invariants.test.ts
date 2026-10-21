@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import type { FocusSession } from '@/db/repos/sessions';
 import { defaultSettings } from '@/settings/model';
 
-import { appUses, chillCredit, dayWindow, type DayInput, junkTest } from './derive';
+import { appUses, dayWindow, type DayInput, junkTest } from './derive';
 import { type DayType, unionFocus } from './focus';
 import { dayStats, elapsed, hourBars } from './report';
 import type { AppClass, TrackingEvent } from './types';
@@ -128,15 +128,6 @@ describe('invariants over 300 random days', () => {
         0,
       ) / MIN;
     expect(Math.abs(sum('focus') + overlap - stats.focus)).toBeLessThanOrEqual(2);
-
-    // Credit = earned − counted Junk (Junk inside the Free block shown, not counted).
-    const credit = chillCredit(input, { perFocusHour: 15, freeBlock: settings.freeBlock });
-    expect(credit.earned).toBe(Math.round((stats.focus * 15) / 60));
-    expect(Math.abs(credit.spent + credit.insideFree - stats.junk)).toBeLessThanOrEqual(1);
-    const normal = (input.dayType ?? 'normal') === 'normal';
-    expect(credit.balance).toBe(
-      normal ? credit.earned - credit.spent : Math.max(0, credit.earned - credit.spent),
-    );
   });
 });
 

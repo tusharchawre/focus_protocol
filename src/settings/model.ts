@@ -26,9 +26,6 @@ export type Settings = {
   focusBlockMinMinutes: number;
   /** …and at least this % on task. */
   focusBlockOnTaskPct: number;
-  /** Minutes of entertainment credit earned per focus hour. */
-  chillCreditPerFocusHour: number;
-  freeBlock: TimeRange;
   /** Phone off by this time. */
   bedtimeProtocol: TimeOfDay;
   /** PriceLabs work block. Idle time inside a work block is Unconfirmed until answered. */
@@ -88,8 +85,6 @@ export function defaultSettings(): Settings {
     nightRoutineLeadMinutes: 120,
     focusBlockMinMinutes: 45,
     focusBlockOnTaskPct: 70,
-    chillCreditPerFocusHour: 15,
-    freeBlock: { start: '00:00', end: '02:00' },
     bedtimeProtocol: '04:00',
     priceLabsBlock: { start: '12:00', end: '18:00' },
     vessifyCap: { start: '19:00', end: '22:00' },

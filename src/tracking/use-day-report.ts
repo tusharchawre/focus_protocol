@@ -10,8 +10,6 @@ import { sameForDerivation, type Settings } from '@/settings/model';
 import { addDays, type Day } from '@/time';
 
 import {
-  chillCredit,
-  type ChillCredit,
   type DayInput,
   dayWindow,
   type Interval,
@@ -86,7 +84,6 @@ export type DayReport =
       /** Junk minutes per hour for the 7 days before today, newest first (the heatmap). */
       heat: number[][];
       earlyCost: ReturnType<typeof earlyJunkCost>;
-      credit: ChillCredit;
       /** Last night's idle stretch, ending at waking; null when sleepless or not yet up. */
       night: Interval | null;
       utility: ReturnType<typeof utilityWindows>;
@@ -410,10 +407,6 @@ function computeToday(
     history: historyDerived.history,
     heat: historyDerived.heat,
     earlyCost: historyDerived.earlyCost,
-    credit: chillCredit(todayInput, {
-      perFocusHour: settings.chillCreditPerFocusHour,
-      freeBlock: settings.freeBlock,
-    }),
     night,
     utility: utilityWindows(todayInput.events, todayInput.now).filter(
       (w) => w.start >= window.start && w.start < window.end,

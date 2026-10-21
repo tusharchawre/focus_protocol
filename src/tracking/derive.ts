@@ -570,61 +570,6 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
   };
 }
 
-// ─── Chill credit ────────────────────────────────────────────────────────────
-
-/** Minutes: credit earned from focus, Junk outside the Free block (spent), Junk inside it (not counted). */
-export type ChillCredit = { earned: number; spent: number; balance: number; insideFree: number };
-
-function overlapMs(a: Interval, list: Interval[]) {
-  return list.reduce(
-    (sum, b) => sum + Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start)),
-    0,
-  );
-}
-
-/**
- * Minutes of entertainment credit: +`perFocusHour` per hour of focus, minus Junk time outside
- * the Free block. Shown, never enforced, and it can go negative, except on a sick day or a
- * day off: no debt then (it floors at 0), though focus still earns.
- *
- * Focus and Junk are the day's elapsed part only, clipped like the day's stats (a session or a
- * use across 04:00 is split between the two days), so credit = earned − the Junk the stats
- * count outside the Free block.
- */
-export function chillCredit(
-  input: DayInput,
-  { perFocusHour, freeBlock }: { perFocusHour: number; freeBlock: { start: string; end: string } },
-): ChillCredit {
-  const window = dayWindow(input.day, input.config);
-  const span = {
-    start: window.start,
-    end: Math.min(Math.max(input.now, window.start), window.end),
-  };
-  const clip = (i: Interval) => ({
-    start: Math.max(i.start, span.start),
-    end: Math.min(i.end, span.end),
-  });
-  const focusMinutes = input.focus
-    .filter((f) => f.end > span.start && f.start < span.end)
-    .reduce((sum, f) => {
-      const c = clip(f);
-      const share = f.end > f.start ? (c.end - c.start) / (f.end - f.start) : 1;
-      return sum + (share >= 1 ? f.minutes : Math.round(f.minutes * share));
-    }, 0);
-  const free = rangeInDay(input.day, freeBlock, input.config);
-  const isJunk = junkTest(input);
-  const junk = appUses(input.events, input.now)
-    .filter((u) => u.end > span.start && u.start < span.end && isJunk(u))
-    .map(clip);
-  const freeMs = junk.reduce((sum, u) => sum + overlapMs(u, free), 0);
-  const spentMs = junk.reduce((sum, u) => sum + (u.end - u.start), 0) - freeMs;
-  const earned = Math.round((focusMinutes * perFocusHour) / 60);
-  const spent = Math.round(spentMs / MINUTE);
-  const balance =
-    (input.dayType ?? 'normal') === 'normal' ? earned - spent : Math.max(0, earned - spent);
-  return { earned, spent, balance, insideFree: Math.round(freeMs / MINUTE) };
-}
-
 // ─── Auto-checks ─────────────────────────────────────────────────────────────
 
 export type Verdict = 'kept' | 'missed' | null;
