@@ -118,7 +118,7 @@ export async function loadDayMarks(db: SQLiteDatabase, from: Day, to: Day): Prom
   }));
 }
 
-/** Marks a day sick, leave, rest or back to normal. Returns the new row's id (for Undo). */
+/** Marks a day sick, off or back to normal. Returns the new row's id (for Undo). */
 export async function markDay(db: SQLiteDatabase, day: Day, type: DayType, now = Date.now()) {
   const result = await db.runAsync(
     'INSERT INTO day_mark (day, type, created_at) VALUES (?, ?, ?)',

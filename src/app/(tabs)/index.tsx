@@ -6,7 +6,7 @@ import { ChillCreditCard } from '@/components/chill-credit-card';
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { MissedProtocols } from '@/components/missed-protocols';
 import { duration } from '@/components/day-report/format';
-import { dayTypeLabel, useDayType, useMarkDay } from '@/components/day-type';
+import { dayTypeLabel, dayTypeName, useDayType, useMarkDay } from '@/components/day-type';
 import { RetroFocusCard } from '@/components/retro-focus-card';
 import { useNotJunkUndo } from '@/components/not-junk-undo';
 import { useWindowAnswers } from '@/components/unconfirmed';
@@ -82,7 +82,9 @@ export default function TodayScreen() {
   // Until habits and routines are read, show the cards empty, not "No growth habits yet".
   const loaded = habits !== undefined && routines !== undefined;
   const quotas = (habits ?? []).filter((h) => h.category === 'growth' && h.type !== 'avoid');
-  const quotasDone = quotas.filter((q) => q.done).length;
+  // A sick day pauses every quota; a day off only the work ones.
+  const liveQuotas = quotas.filter((q) => !q.paused);
+  const quotasDone = liveQuotas.filter((q) => q.done).length;
   const wakeUpRoutine = routines?.find((r) => r.trigger === 'wake_up');
   const wakeUpHabits = (habits ?? []).filter(
     (h) => wakeUpRoutine && h.routineId === wakeUpRoutine.id,
@@ -147,7 +149,7 @@ export default function TodayScreen() {
               <Text size={12} color={colors.muted} style={[styles.caps, styles.flex]} tabular>
                 {`IDLE ${duration(restIdle)} · NO FOCUS`}
               </Text>
-              <Chip label="Mark rest day" variant="action" onPress={() => dayMark.mark('rest')} />
+              <Chip label="Mark day off" variant="action" onPress={() => dayMark.mark('off')} />
               <PressableScale
                 onPress={() => setSetting(db, 'restSuggestDismissedDay', day)}
                 accessibilityRole="button"
@@ -194,17 +196,17 @@ export default function TodayScreen() {
               <Text size={16} weight={600}>
                 {"Today's quotas"}
               </Text>
-              {dayType !== 'normal' ? (
+              {!loaded ? null : quotas.length > 0 && liveQuotas.length === 0 ? (
                 <Text size={13} color={colors.muted}>
-                  Paused · {dayType}
+                  Paused · {dayTypeName(dayType).toLowerCase()}
                 </Text>
-              ) : loaded ? (
+              ) : (
                 <Rolling value={quotasDone}>
                   <Text size={13} color={colors.muted} tabular>
-                    {quotasDone} of {quotas.length}
+                    {quotasDone} of {liveQuotas.length}
                   </Text>
                 </Rolling>
-              ) : null}
+              )}
             </View>
             {!loaded ? null : quotas.length > 0 ? (
               <View style={styles.chips}>
@@ -212,7 +214,7 @@ export default function TodayScreen() {
                   <Chip
                     key={q.id}
                     label={quotaLabel(q)}
-                    variant={dayType !== 'normal' ? 'dashed' : q.done ? 'good' : 'default'}
+                    variant={q.paused ? 'dashed' : q.done ? 'good' : 'default'}
                   />
                 ))}
               </View>

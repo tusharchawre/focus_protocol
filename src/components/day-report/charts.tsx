@@ -167,7 +167,7 @@ export function JunkScatter({
 const cellFill = (minutes: number, muted = false) => {
   if (minutes < 0.5) return 'rgba(245,245,245,0.06)';
   const alpha = Math.round((0.15 + (0.85 * Math.min(minutes, 45)) / 45) * 20) / 20;
-  // A sick, leave or rest day: still shown, in grey, and left out of the stats.
+  // A sick day or a day off: still shown, in grey, and left out of the stats.
   return muted
     ? `rgba(245,245,245,${(alpha * 0.35).toFixed(2)})`
     : `rgba(255,159,67,${alpha.toFixed(2)})`;
@@ -175,7 +175,7 @@ const cellFill = (minutes: number, muted = false) => {
 
 /**
  * Junk minutes per hour, one row per day, with a bracket under the heaviest stretch. Muted rows
- * (sick, leave, rest days) are grey.
+ * (sick days, days off) are grey.
  */
 export function JunkHeatmap({
   rows,

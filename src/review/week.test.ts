@@ -58,7 +58,7 @@ function input(
     totals: new Map(
       Object.entries(values).map(([id, byDay]) => [Number(id), new Map(Object.entries(byDay))]),
     ),
-    skipped: new Set(),
+    marked: new Map(),
     today: TODAY,
     weekStartsOn: 1,
     ...extra,
@@ -106,14 +106,45 @@ describe('success rate', () => {
     expect(weekKept(done, THIS_WEEK)).toEqual({ kept: 5, scheduled: 5, rate: 1 });
   });
 
-  test('sick, leave and rest days are left out', () => {
+  test('sick days are left out', () => {
     const read = habit();
     const week = input(
       [read],
       { [read.id]: { '2026-10-12': 1 } },
-      { skipped: new Set(['2026-10-13', '2026-10-14']) },
+      {
+        marked: new Map([
+          ['2026-10-13', 'sick'],
+          ['2026-10-14', 'sick'],
+        ]),
+      },
     );
     expect(weekKept(week, THIS_WEEK)).toEqual({ kept: 1, scheduled: 2, rate: 0.5 });
+  });
+
+  test('a day off leaves out work only', () => {
+    const read = habit();
+    const focus = habit({ type: 'timed', quota: 60, isFocus: true });
+    const noJunk = habit({ type: 'avoid', autoCheck: 'no_junk_until_work' });
+    const bedtime = habit({ type: 'avoid', autoCheck: 'bedtime_off' });
+    const week = input(
+      [read, focus, noJunk, bedtime],
+      {
+        [read.id]: { '2026-10-12': 1 },
+        [focus.id]: { '2026-10-12': 60 },
+        [noJunk.id]: { '2026-10-12': 1 },
+        [bedtime.id]: { '2026-10-12': 1 },
+      },
+      { today: '2026-10-13', marked: new Map([['2026-10-13', 'off']]) },
+    );
+    // Monday all kept. Tuesday off, today, not yet done: today never counts against.
+    expect(weekKept(week, THIS_WEEK)).toEqual({ kept: 4, scheduled: 4, rate: 1 });
+    const later = { ...week, today: TODAY };
+    expect(habitKept(later, read, THIS_WEEK)).toEqual({ kept: 1, scheduled: 4 });
+    expect(habitKept(later, bedtime, THIS_WEEK)).toEqual({ kept: 1, scheduled: 4 });
+    expect(habitKept(later, focus, THIS_WEEK)).toEqual({ kept: 1, scheduled: 3 });
+    expect(habitKept(later, noJunk, THIS_WEEK)).toEqual({ kept: 1, scheduled: 3 });
+    // The week's focus quota: six days of 60, Tuesday left out.
+    expect(quotaTotals(later, THIS_WEEK).find((q) => q.habit === focus)?.target).toBe(360);
   });
 
   test('maintenance habits are not judged; protocols are', () => {

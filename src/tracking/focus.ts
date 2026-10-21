@@ -36,7 +36,11 @@ export type Confirmation = Interval & {
   reversesId: number | null;
 };
 
-export type DayType = 'normal' | 'sick' | 'leave' | 'rest';
+/**
+ * How a day is judged. Sick: nothing is, habits included. Off (a weekend, a holiday): work isn't
+ * (no verdict, no debt, no focus quota), but the other habits still count.
+ */
+export type DayType = 'normal' | 'sick' | 'off';
 
 /** One day_mark row; `reversesId` undoes an earlier one. */
 export type DayMark = {
@@ -223,12 +227,12 @@ export type FocusWindows = {
 };
 
 /**
- * The day's work-block idle windows against its answers. On a sick, leave or rest day there is
+ * The day's work-block idle windows against its answers. On a sick day or a day off there is
  * nothing to answer.
  */
 export function focusWindows(input: DayInput, settings: WindowSettings): FocusWindows {
   const answers = input.confirmations ?? [];
-  // A sick, leave or rest day, or a day before windows could be answered, asks nothing.
+  // A sick day or a day off, or a day before windows could be answered, asks nothing.
   const asks =
     (input.dayType ?? 'normal') === 'normal' &&
     !(settings.unconfirmedFromDay && input.day < settings.unconfirmedFromDay);

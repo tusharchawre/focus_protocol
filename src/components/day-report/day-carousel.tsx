@@ -34,24 +34,23 @@ const OFF_BORDER = colors.chipBorder;
 /** Glyph strokes: softer than the text, brighter than the ring. */
 const GLYPH = '#C7C7CC';
 
-/** Line glyphs on a 24-unit grid (thermometer, suitcase, crescent). */
-const PAGES: Record<Exclude<DayType, 'normal'>, { title: string; glyph: string }> = {
+/** Line glyphs on a 24-unit grid (thermometer, sun), and what the day means. */
+const PAGES: Record<Exclude<DayType, 'normal'>, { detail: string; glyph: string }> = {
   sick: {
-    title: 'Sick day',
+    detail: 'Not judged · no debt · streaks kept',
     glyph: 'M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0zM11.5 11v6',
   },
-  leave: {
-    title: 'Leave',
+  off: {
+    detail: 'Work not judged · habits still count',
     glyph:
-      'M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16',
+      'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
   },
-  rest: { title: 'Rest day', glyph: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z' },
 };
 
 /**
  * The top card of the Activity sheet. The card stays put; its content swipes between the day's
- * verdict and Sick, Leave and Rest, and its colour follows the finger. Landing on a page sets
- * the day's type (saved once the swiping stops); swiping back undoes it. Four small dots in
+ * verdict, Sick day and Day off, and its colour follows the finger. Landing on a page sets
+ * the day's type (saved once the swiping stops); swiping back undoes it. Three small dots in
  * the corner say where you are.
  */
 export function DayCarousel({
@@ -96,7 +95,7 @@ export function DayCarousel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width]);
 
-  // Marked elsewhere (the rest-day suggestion on Today): follow it, unless it's this card's
+  // Marked elsewhere (the day-off suggestion on Today): follow it, unless it's this card's
   // own swipe still on its way through the database.
   useEffect(() => {
     const index = indexOf(type);
@@ -138,8 +137,8 @@ export function DayCarousel({
               judged.content
             ) : (
               <Content
-                title={PAGES[page.type].title}
-                detail="Not judged · no debt · streaks kept"
+                title={page.name}
+                detail={PAGES[page.type].detail}
                 glyph={PAGES[page.type].glyph}
               />
             )}
@@ -175,7 +174,7 @@ function Page({
 }
 
 /**
- * A Sick, Leave or Rest page, drawn like the verdict beside it: the same ring (only its track,
+ * A Sick day or Day off page, drawn like the verdict beside it: the same ring (only its track,
  * since nothing is measured), a fine line glyph inside, serif title, one line.
  */
 function Content({ title, detail, glyph }: { title: string; detail: string; glyph: string }) {

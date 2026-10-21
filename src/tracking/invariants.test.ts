@@ -7,9 +7,9 @@ import type { FocusSession } from '@/db/repos/sessions';
 import { defaultSettings } from '@/settings/model';
 
 import { appUses, chillCredit, dayWindow, type DayInput, junkTest } from './derive';
-import { unionFocus } from './focus';
+import { type DayType, unionFocus } from './focus';
 import { dayStats, elapsed, hourBars } from './report';
-import type { AppClass, DayType, TrackingEvent } from './types';
+import type { AppClass, TrackingEvent } from './types';
 
 const config = { boundaryHour: 4, timeZone: 'UTC' };
 const DAY = '2026-10-14';
@@ -62,9 +62,9 @@ function randomDay(seed: number): DayInput {
     if (start >= now - 5 * MIN) continue;
     const end = Math.min(start + int(5, 180) * MIN, now);
     const minutes = Math.round((end - start) / MIN);
-    focus.push({ start, end, minutes, source: r() < 0.5 ? 'timer' : 'log' });
+    focus.push({ start, end, minutes, source: r() < 0.5 ? 'timer' : 'retro' });
   }
-  const types: DayType[] = ['normal', 'normal', 'normal', 'sick', 'rest'];
+  const types: DayType[] = ['normal', 'normal', 'normal', 'sick', 'off'];
   return {
     day: DAY,
     config,

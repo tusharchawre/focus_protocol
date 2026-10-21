@@ -20,7 +20,7 @@ export const REPLACEMENT_TITLE: Record<Replacement, string> = {
 
 /**
  * This week's Slips, and the Junk they cost: average Junk minutes on Slip days vs Earned days.
- * Judged days only (sick, leave and rest are left out). Null when there's no day to average.
+ * Judged days only (sick days and days off are left out). Null when there's no day to average.
  */
 export function weekSlipStats(days: DayStats[]) {
   const judged = days.filter((d) => d.dayType === 'normal');

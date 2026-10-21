@@ -9,7 +9,8 @@ import { Card, Chip, colors, motion, Text } from '@/ui';
 
 /**
  * Today, the day after a missed protocol: "MISSED · No Junk until work · Repair", one row per
- * protocol, until its recovery is saved. Nothing on the day after a sick, leave or rest day.
+ * protocol, until its recovery is saved. Nothing for a protocol the day paused
+ * (a sick day; a day off for the work one).
  */
 export function MissedProtocols({ day }: { day: Day }) {
   const yesterday = addDays(day, -1);

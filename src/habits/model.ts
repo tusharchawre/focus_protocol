@@ -54,6 +54,8 @@ export type HabitDayState = Habit & {
   done: boolean;
   /** Avoid habits only: marked missed today (total −1). Unmarked days are neither. */
   missed: boolean;
+  /** Today is a sick day, or a day off and this is work: not judged today (see pausedOn). */
+  paused: boolean;
   /** When the latest (not undone) log today was written. */
   lastLogTs: number | null;
   /** Totals for the last 7 days, oldest first, ending today. */

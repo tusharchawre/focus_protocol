@@ -192,7 +192,7 @@ export type DayStats = {
   /** Junk + other apps. */
   screen: number;
   pickups: number;
-  /** Sick, leave or rest days are left out of averages and comparisons. */
+  /** Sick days and days off are left out of averages and comparisons. */
   dayType: DayType;
 };
 
@@ -290,8 +290,8 @@ export type Averages = {
 };
 
 /**
- * Means over normal days with data; the first-junk time over days that had one. Sick, leave
- * and rest days are left out.
+ * Means over normal days with data; the first-junk time over days that had one. Sick days
+ * and days off are left out.
  */
 export function averages(stats: DayStats[]): Averages {
   const withData = stats.filter((s) => s.hasData && s.dayType === 'normal');
@@ -420,7 +420,7 @@ export function junkCluster(rows: number[][], hours = 4) {
 
 /**
  * Junk totals on days whose first Junk came sooner than `afterWakeMin` after waking vs later.
- * Sleepless days are left out (their wake is a guess), and so are sick, leave and rest days.
+ * Sleepless days are left out (their wake is a guess), and so are sick days and days off.
  * Null until there are MIN_DAYS_PER_SIDE
  * days on each side.
  */

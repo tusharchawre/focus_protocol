@@ -33,7 +33,7 @@ export type WatcherDay = {
   /** Waking (the wake target on a sleepless day); null while the night isn't over. */
   wakeAt: number | null;
   focus: FocusSpan[];
-  dayType: 'normal' | 'sick' | 'leave' | 'rest';
+  dayType: 'normal' | 'sick' | 'off';
   /** First Junk already decided (Earned or Slip): the watcher idles. */
   decided: boolean;
 };

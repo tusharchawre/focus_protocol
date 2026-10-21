@@ -11,16 +11,18 @@ import { motion, UndoToast } from '@/ui';
 const TOAST_MS = 4000;
 
 /** In carousel order: the judged day first. */
-export const DAY_TYPES: { type: DayType; label: string }[] = [
-  { type: 'normal', label: 'Judged' },
-  { type: 'sick', label: 'Sick' },
-  { type: 'leave', label: 'Leave' },
-  { type: 'rest', label: 'Rest' },
+export const DAY_TYPES: { type: DayType; name: string }[] = [
+  { type: 'normal', name: 'Judged day' },
+  { type: 'sick', name: 'Sick day' },
+  { type: 'off', name: 'Day off' },
 ];
 
-/** "SICK DAY", "LEAVE DAY", "REST DAY"; null for a normal day. */
+/** "Sick day", "Day off"; "Judged day" for a normal day. */
+export const dayTypeName = (type: DayType) => DAY_TYPES.find((d) => d.type === type)!.name;
+
+/** "SICK DAY", "DAY OFF"; null for a normal day. */
 export const dayTypeLabel = (type: DayType) =>
-  type === 'normal' ? null : `${type.toUpperCase()} DAY`;
+  type === 'normal' ? null : dayTypeName(type).toUpperCase();
 
 /** The day's type (normal until marked). */
 export function useDayType(day: Day): DayType {
@@ -29,7 +31,7 @@ export function useDayType(day: Day): DayType {
 }
 
 /**
- * Marks the day with an Undo toast (the rest-day suggestion on Today). Render `toast` at the
+ * Marks the day with an Undo toast (the day-off suggestion on Today). Render `toast` at the
  * screen's root. The Activity sheet's day carousel marks days itself: swiping back is its undo.
  */
 export function useMarkDay(day: Day, current: DayType) {
@@ -54,7 +56,11 @@ export function useMarkDay(day: Day, current: DayType) {
         key={last.id}
         durationMs={TOAST_MS}
         onDismiss={() => setLast(null)}
-        message={last.type === 'normal' ? 'Back to a judged day' : `Marked ${last.type} day`}
+        message={
+          last.type === 'normal'
+            ? 'Back to a judged day'
+            : `Marked ${dayTypeName(last.type).toLowerCase()}`
+        }
         onUndo={() => {
           undoDayMark(db, last.id);
           setLast(null);

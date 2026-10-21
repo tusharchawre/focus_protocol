@@ -53,7 +53,7 @@ const RISE = { duration: 260, reduceMotion: ReduceMotion.System };
 /**
  * Today's top card (design/day-report/16, 17): when the first Junk came, the hours of the day
  * as stacked bars, and today against the last 7 days. No verdict here; that lives in the report.
- * Unconfirmed windows get their answer rows under the Timeline. On a sick, leave or rest day the
+ * Unconfirmed windows get their answer rows under the Timeline. On a sick day or a day off the
  * day's type stands in for the comparisons.
  */
 export function FirstJunkCard({ report, answers }: { report: DayReport; answers: Answers }) {

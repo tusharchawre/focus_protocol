@@ -56,7 +56,7 @@ export type NudgeInput = {
   assumedWakeAt: number;
   freeBlocks: { start: number; end: number }[];
   inCall: boolean;
-  dayType: 'normal' | 'sick' | 'leave' | 'rest';
+  dayType: 'normal' | 'sick' | 'off';
   /** First Junk already decided today (by JS, or by an earlier decision here). */
   decided: boolean;
   focus: FocusSpan[];
@@ -66,7 +66,7 @@ export type NudgeInput = {
 
 /**
  * What the watcher does with the app in front right now. Fires at most once a day, only on a
- * Slip, never on Tail, in the Free block, during a call, or on a sick, leave or rest day.
+ * Slip, never on Tail, in the Free block, during a call, or on a sick day or a day off.
  */
 export function nudgeDecision(i: NudgeInput): NudgeDecision {
   if (i.dayType !== 'normal' || i.decided) return 'idle';

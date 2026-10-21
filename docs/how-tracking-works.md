@@ -147,7 +147,11 @@ First, real use is separated from noise:
 - **Answers** are rows in `focus_confirmation` (append-only; Undo appends a reversal). The latest standing answer per window wins. A window whose edges moved after a sync keeps its answer if they overlap by 80% or more.
 - An answered window's minutes are reduced by any session logged inside it later, so nothing counts twice.
 
-**Day type** (`day_mark`, append-only, set by swiping the verdict card at the top of the Activity sheet: Judged · Sick · Leave · Rest; swiping back undoes it): sick, leave or rest days have no verdict and no debt (Chill Credit floors at 0). Streaks skip them without using the freeze, quotas show paused, and they're left out of averages, Impact and the heatmap peak. There are no Unconfirmed rows. After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark rest day" once.
+**Day type** (`day_mark`, append-only, set by swiping the verdict card at the top of the Activity sheet: Judged · Sick day · Day off; swiping back undoes it). Both have no verdict and no debt (Chill Credit floors at 0), no Unconfirmed rows, and are left out of averages, Impact and the heatmap peak. They differ on habits (`pausedOn` in `src/habits/progress.ts`):
+- **Sick day:** every habit is paused: quotas show paused, streaks pass over it without using the freeze, the weekly success rate leaves it out, no protocol is auto-checked or offered for recovery.
+- **Day off** (a weekend, a holiday): only work is paused, i.e. focus habits and "No Junk until work is done". Every other habit counts as on a normal day: its quota, streak, success rate, and the bedtime protocol's auto-check and recovery.
+
+After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (4h) idle shows "Mark day off" once. (Leave and rest days from before v18 became days off.)
 
 ## 6b. Junk, the nudge and the phone-on check (5A)
 
@@ -166,7 +170,7 @@ Only Junk is judged; the phone being on means nothing.
    idles after deciding, until the next day          Not Junk taps ─▶ junk_override
 ```
 
-- **Nudge:** once a day, only on a Slip. Never on Tail, in the Free block, during a call, or on a sick, leave or rest day. A browser nudges at the grace mark.
+- **Nudge:** once a day, only on a Slip. Never on Tail, in the Free block, during a call, or on a sick day or a day off. A browser nudges at the grace mark.
   - Text: "FIRST JUNK · Instagram · 13:40 · 20m focus", with Open and Not Junk.
   - If JS hasn't run since the day began, the watcher works out waking itself (`WakeRule.kt`, the same rule as §3: longest idle stretch, events from about 20:00 the evening before). It recomputes at most every 5 minutes until the wake settles. While the night isn't over (pending), it assumes the wake target and judges nothing before it.
 - **Parity:** `src/tracking/slip-rule.ts` and `SlipRule.kt`, and `wakeFor` and `WakeRule.kt`, are checked against the same `modules/usage-tracker/slip-cases.json` (sections `wouldSlip`, `nudgeDecision`, `wake`).
@@ -192,10 +196,10 @@ Auto-marks only go on untouched days, on or after the habit's creation day. A ma
 - Phone off by bedtime: how long the phone stayed in use past bedtime (until the next night began, or the last use), and the Junk in it.
 - Anything else: the day's Junk.
 
-The saved Problem (`journal_entry`, source `recovery`) carries the causes and the fix. A missed protocol stops showing on Today once its Problem exists. Nothing is offered on sick, leave or rest days.
+The saved Problem (`journal_entry`, source `recovery`) carries the causes and the fix. A missed protocol stops showing on Today once its Problem exists. Nothing is offered for a protocol the day paused (any on a sick day, the work one on a day off).
 
 **Weekly review** (5D, `src/review/week.ts`):
-- **Success rate:** growth quotas and protocols kept, of those scheduled. Days after today aren't judged, and today only once it's kept. A "3 times a week" habit counts its target once the week is over, and until then only what's done. Sick, leave and rest days are left out.
+- **Success rate:** growth quotas and protocols kept, of those scheduled. Days after today aren't judged, and today only once it's kept. A "3 times a week" habit counts its target once the week is over, and until then only what's done. A habit's paused days are left out (every habit on a sick day, work habits on a day off).
 - **Quotas over time:** each day is judged by the quota in force that day. `habit_quota_change` (append-only) holds every change from its day on: editing a habit writes one from today, and the review's NEXT WEEK writes one from next week's first day.
 - **Week stats** come from the same day stats as the Activity sheet.
 
@@ -220,7 +224,7 @@ All of these are in `settings` (shown on the Settings screen).
 | `priceLabsBlock` · `vessifyCap` | 12:00–18:00 · 19:00–22:00 | Work blocks: idle time inside them is Unconfirmed |
 | `unconfirmedMinMin` | 20 | Shortest Unconfirmed window |
 | `unconfirmedFromDay` | install day | No Unconfirmed rows for days before it |
-| `suggestRestAfter` · `suggestRestIdleMin` | 15:00 · 240 | When "Mark rest day" is suggested |
+| `suggestRestAfter` · `suggestRestIdleMin` | 15:00 · 240 | When "Mark day off" is suggested |
 | `junkGraceMin` | 3 | Browser minutes before a session is Junk |
 | `firstJunkPollSec` | 10 | Watcher look interval, screen on only |
 | `phoneOnCheckEnabled` | true | Nudge and phone-on check |

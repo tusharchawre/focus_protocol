@@ -89,7 +89,7 @@ describe('reversals', () => {
       decision: 'focus',
     });
     await Promise.all([undoConfirmation(db, answer), undoConfirmation(db, answer)]);
-    const mark = await markDay(db, DAY, 'rest');
+    const mark = await markDay(db, DAY, 'off');
     await Promise.all([undoDayMark(db, mark), undoDayMark(db, mark)]);
     const override = await markNotJunk(db, { day: DAY, app: 'a', sessionStart: 1 });
     await Promise.all([undoNotJunk(db, override), undoNotJunk(db, override)]);

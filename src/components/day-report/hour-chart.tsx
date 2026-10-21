@@ -67,7 +67,7 @@ export function HourChart({
   inset?: number;
   /** Draw itself left to right the first time it shows this launch (an id per placement). */
   reveal?: string;
-  /** Greyed (a sick, leave or rest day): still shown, not judged. */
+  /** Greyed (a sick day or a day off): still shown, not judged. */
   muted?: boolean;
   /**
    * Today: minutes after the day's start now. Hours still ahead get no placeholder, and a thin

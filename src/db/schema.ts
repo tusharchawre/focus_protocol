@@ -478,6 +478,33 @@ export const migrations: Migration[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('unconfirmedFromDay', '"${today}"');`,
     );
   },
+
+  // v18: day types are sick and off. Leave and rest meant the same thing, a day without work,
+  // and become off: work isn't judged, the other habits still count. SQLite can't change a
+  // CHECK, so day_mark is rebuilt (same rows, same ids; it points at itself for undo).
+  rebuilding(async (db) => {
+    await db.execAsync(`
+      CREATE TABLE day_mark_v18 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('normal', 'sick', 'off')),
+        created_at INTEGER NOT NULL,
+        -- Names the final table: a rename doesn't rewrite a table's reference to itself.
+        reverses_id INTEGER UNIQUE REFERENCES day_mark(id)
+      );
+      INSERT INTO day_mark_v18 (id, day, type, created_at, reverses_id)
+        SELECT id, day, CASE WHEN type IN ('leave', 'rest') THEN 'off' ELSE type END,
+          created_at, reverses_id
+        FROM day_mark;
+      DROP TABLE day_mark;
+      ALTER TABLE day_mark_v18 RENAME TO day_mark;
+      CREATE INDEX day_mark_day ON day_mark (day);
+      CREATE TRIGGER day_mark_no_update BEFORE UPDATE ON day_mark
+        BEGIN SELECT RAISE(ABORT, 'day_mark is append-only'); END;
+      CREATE TRIGGER day_mark_no_delete BEFORE DELETE ON day_mark
+        BEGIN SELECT RAISE(ABORT, 'day_mark is append-only'); END;
+    `);
+  }),
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { addDays } from '../time';
 import { EVERY_DAY, type Habit } from './model';
-import { isScheduledOn, streakOf, weekDoneCount } from './progress';
+import { isScheduledOn, pausedOn, streakOf, weekDoneCount } from './progress';
 
 // 2026-10-15 is a Thursday; its week starts Monday 2026-10-12.
 const TODAY = '2026-10-15';
@@ -103,5 +103,28 @@ describe('isScheduledOn', () => {
     expect(isScheduledOn(habit({ schedule: { kind: 'weekly', timesPerWeek: 3 } }), TODAY)).toBe(
       true,
     );
+  });
+});
+
+describe('pausedOn', () => {
+  const work = { isFocus: true, autoCheck: null };
+  const noJunk = { isFocus: false, autoCheck: 'no_junk_until_work' as const };
+  const bedtime = { isFocus: false, autoCheck: 'bedtime_off' as const };
+  const reading = { isFocus: false, autoCheck: null };
+
+  test('a sick day pauses every habit', () => {
+    for (const h of [work, noJunk, bedtime, reading]) expect(pausedOn('sick', h)).toBe(true);
+  });
+
+  test('a day off pauses work only', () => {
+    expect(pausedOn('off', work)).toBe(true);
+    expect(pausedOn('off', noJunk)).toBe(true);
+    expect(pausedOn('off', bedtime)).toBe(false);
+    expect(pausedOn('off', reading)).toBe(false);
+  });
+
+  test('a normal or unmarked day pauses nothing', () => {
+    expect(pausedOn('normal', work)).toBe(false);
+    expect(pausedOn(undefined, work)).toBe(false);
   });
 });

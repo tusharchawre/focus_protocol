@@ -375,7 +375,7 @@ export type ChillRule =
 export type FirstChill =
   | { status: 'noData' }
   | { status: 'notYet'; utilityAt: number | null }
-  /** A sick, leave or rest day: the first Junk (if any yet) is shown, never judged. */
+  /** A sick day or a day off: the first Junk (if any yet) is shown, never judged. */
   | {
       status: 'excused';
       type: Exclude<DayType, 'normal'>;
@@ -407,7 +407,7 @@ export type DayInput = {
   wake?: Wake;
   /** Answers to the day's Unconfirmed windows that are in force. */
   confirmations?: Confirmation[];
-  /** Sick, leave or rest: nothing is judged. Normal when absent. */
+  /** Sick or off: nothing is judged. Normal when absent. */
   dayType?: DayType;
   /** Browsers (app_rule.is_browser): Junk only after `junkGraceMin` continuous minutes. */
   browsers?: ReadonlySet<string>;
@@ -571,8 +571,8 @@ function overlapMs(a: Interval, list: Interval[]) {
 
 /**
  * Minutes of entertainment credit: +`perFocusHour` per hour of focus, minus Junk time outside
- * the Free block. Shown, never enforced, and it can go negative, except on a sick, leave or
- * rest day: no debt then (it floors at 0), though focus still earns.
+ * the Free block. Shown, never enforced, and it can go negative, except on a sick day or a
+ * day off: no debt then (it floors at 0), though focus still earns.
  *
  * Focus and Junk are the day's elapsed part only, clipped like the day's stats (a session or a
  * use across 04:00 is split between the two days), so credit = earned − the Junk the stats
@@ -645,7 +645,7 @@ export function bedtimeVerdict(
 /**
  * "No Junk until work is done": the First Junk verdict. Earned, or a day that stays Clean, is
  * kept; a Slip is missed. Only Junk is judged: the phone being on means nothing.
- * A sick, leave or rest day gets no verdict.
+ * A sick day or a day off gets no verdict.
  */
 export function noJunkUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
   if (chill.status === 'earned') return 'kept';

@@ -293,9 +293,9 @@ describe('day type', () => {
 
   test('the latest standing mark wins; undo restores the one before', () => {
     expect(dayTypeOf([], DAY)).toBe('normal');
-    const marks = [mark('rest', 1), mark('sick', 2)];
+    const marks = [mark('off', 1), mark('sick', 2)];
     expect(dayTypeOf(marks, DAY)).toBe('sick');
-    expect(dayTypeOf([...marks, mark('sick', 3, { reversesId: 2 })], DAY)).toBe('rest');
+    expect(dayTypeOf([...marks, mark('sick', 3, { reversesId: 2 })], DAY)).toBe('off');
   });
 
   test('a sick day: no Slip, no verdict, no debt, no Unconfirmed rows', () => {
@@ -355,7 +355,7 @@ describe('day type', () => {
     expect(
       restSuggestion(day({ now: '16:00', sessions: [session('15:00', '15:30')] }), settings),
     ).toBeNull();
-    expect(restSuggestion(day({ now: '16:00', dayType: 'rest' }), settings)).toBeNull();
+    expect(restSuggestion(day({ now: '16:00', dayType: 'off' }), settings)).toBeNull();
   });
 });
 

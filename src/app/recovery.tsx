@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { dayTypeLabel } from '@/components/day-type';
 import { getHabitsForDay } from '@/db/repos/day';
 import { getHabit } from '@/db/repos/habits';
 import { addEntry, loadJournalRows } from '@/db/repos/journal';
 import { useDbQuery } from '@/db/use-db-query';
+import { pausedOn } from '@/habits/progress';
 import { useToday } from '@/hooks/use-today';
 import { type ProblemMeta, problemMeta, standingEntries } from '@/journal/model';
 import { CAUSES, recoveryDamage } from '@/journal/recovery';
@@ -30,7 +32,7 @@ const CHECKS = [
  * Mess-up recovery (design/screens/09, restyled): a missed protocol, what it cost, my own
  * script, then ACCEPT → REPAIR (the cause) → FIX (one change, checked against long-term,
  * doable tomorrow, satisfying). Saved to the journal as a Problem with the fix. Never on a
- * sick, leave or rest day.
+ * day that paused the protocol (a sick day; a day off for the work one).
  */
 export default function RecoveryScreen() {
   const db = useSQLiteContext();
@@ -80,7 +82,7 @@ export default function RecoveryScreen() {
   const ready =
     accepted && fix.trim() !== '' && checks.longTerm && checks.doable && checks.satisfying;
 
-  const notJudged = input && (input.dayType ?? 'normal') !== 'normal';
+  const notJudged = habit && input && pausedOn(input.dayType, habit);
 
   const save = async () => {
     if (!ready || saving || !habit) return;
@@ -149,7 +151,7 @@ export default function RecoveryScreen() {
 
       {notJudged ? (
         <Text size={14} color={colors.muted} style={styles.note}>
-          {(input?.dayType ?? '').toUpperCase()} DAY · NOT JUDGED
+          {dayTypeLabel(input?.dayType ?? 'normal')} · NOT JUDGED
         </Text>
       ) : saved ? (
         <View style={styles.card}>

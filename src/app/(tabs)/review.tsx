@@ -67,7 +67,7 @@ function statsOf(days: DayInput[], settings: Settings) {
 /**
  * Weekly review (design/screens/10, restyled): success rate from week 1, the week's stats against
  * last week, one rule-based change, next week's quotas. Opens on this week from its last day,
- * last week before that; earlier weeks by the arrows. Sick, leave and rest days aren't judged.
+ * last week before that; earlier weeks by the arrows. Sick days and days off aren't judged.
  */
 export default function ReviewScreen() {
   // Loads on the first visit, not at launch (see useVisited).

@@ -66,11 +66,11 @@ describe('answers', () => {
 
   test('day marks: latest wins, undo goes back', async () => {
     const { db } = await testDb();
-    await markDay(db, DAY, 'rest', 1);
+    await markDay(db, DAY, 'off', 1);
     const sick = await markDay(db, DAY, 'sick', 2);
     expect(dayTypeOf(await loadDayMarks(db, DAY, DAY), DAY)).toBe('sick');
     await undoDayMark(db, sick, 3);
-    expect(dayTypeOf(await loadDayMarks(db, DAY, DAY), DAY)).toBe('rest');
+    expect(dayTypeOf(await loadDayMarks(db, DAY, DAY), DAY)).toBe('off');
   });
 });
 
@@ -108,6 +108,30 @@ describe('quotas and streaks', () => {
     expect((await getHabitsForDay(db, '2026-10-16', settings))[0].streak).toBe(2);
     await markDay(db, DAY, 'sick');
     expect((await getHabitsForDay(db, '2026-10-16', settings))[0].streak).toBe(6);
+  });
+
+  test('a day off pauses the focus habit only; the other habits still count', async () => {
+    const { db, raw } = await testDb();
+    raw.exec(
+      `INSERT INTO habit (id, name, type, category, schedule_kind, created_at)
+       VALUES (2, 'Reading', 'check', 'growth', 'days', ${at('12:00', '2026-10-01')})`,
+    );
+    // Both done 9–14 Oct and 16 Oct, except Tue 13 Oct; Thu 15 Oct off and not done.
+    for (const day of ['2026-10-09', '2026-10-10', '2026-10-11', '2026-10-12', '2026-10-14']) {
+      raw.exec(
+        `INSERT INTO habit_log (habit_id, day, value, source, ts)
+         VALUES (1, '${day}', 180, 'tap', 0), (2, '${day}', 1, 'tap', 0)`,
+      );
+    }
+    await markDay(db, DAY, 'off');
+    const [focus, reading] = await getHabitsForDay(db, DAY, settings);
+    expect(focus).toMatchObject({ paused: true });
+    expect(reading).toMatchObject({ paused: false });
+    const next = await getHabitsForDay(db, '2026-10-16', settings);
+    // Focus: the day off is passed over, the freeze still covers Tuesday.
+    expect(next[0].streak).toBe(5);
+    // Reading: the day off is a miss; it takes the week's freeze, so Tuesday breaks it.
+    expect(next[1].streak).toBe(1);
   });
 });
 

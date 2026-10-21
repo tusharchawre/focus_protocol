@@ -1,10 +1,11 @@
 // The weekly review: success rate, the week's stats against last week, and one rule-based
 // change. Pure, over habit totals and per-day tracking stats, so it can be tested.
 
-import { isDone, isScheduledOn } from '@/habits/progress';
+import { isDone, isScheduledOn, pausedOn } from '@/habits/progress';
 import type { AutoCheck, Habit } from '@/habits/model';
 import { habitOn, type QuotaChange, quotaOn } from '@/habits/quota';
 import { addDays, type Day, formatDayLabel, weekStart, type WeekStartsOn } from '@/time';
+import type { DayType } from '@/tracking/focus';
 import type { DayStats } from '@/tracking/report';
 
 export type HabitWeekInput = {
@@ -13,8 +14,8 @@ export type HabitWeekInput = {
   changes: readonly QuotaChange[];
   /** Per habit, per day: the sum of its logs (focus confirmations included for the focus habit). */
   totals: ReadonlyMap<number, ReadonlyMap<Day, number>>;
-  /** Sick, leave and rest days: left out of every rate. */
-  skipped: ReadonlySet<Day>;
+  /** Sick days and days off: the habits they pause (see pausedOn) are left out those days. */
+  marked: ReadonlyMap<Day, DayType>;
   today: Day;
   weekStartsOn: WeekStartsOn;
 };
@@ -27,6 +28,10 @@ const judged = (h: Habit) => !h.archived && (h.type === 'avoid' || h.category ==
 const valueOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
   input.totals.get(habit.id)?.get(day) ?? 0;
 
+/** Whether the habit counts that day: not paused by a sick day or a day off. */
+const liveOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
+  day >= habit.createdDay && !pausedOn(input.marked.get(day), habit);
+
 const doneOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
   isDone(habitOn(habit, input.changes, day), valueOn(input, habit, day));
 
@@ -38,9 +43,7 @@ export type Kept = { kept: number; scheduled: number };
  * ("3 times a week") is judged on its count once the week is over; until then only what's done.
  */
 export function habitKept(input: HabitWeekInput, habit: Habit, start: Day): Kept {
-  const days = weekDays(start).filter(
-    (d) => d >= habit.createdDay && d <= input.today && !input.skipped.has(d),
-  );
+  const days = weekDays(start).filter((d) => d <= input.today && liveOn(input, habit, d));
   if (habit.schedule.kind === 'weekly') {
     const done = days.filter((d) => doneOn(input, habit, d)).length;
     const over = addDays(start, 6) < input.today;
@@ -102,7 +105,7 @@ export type QuotaTotal = {
   habit: Habit;
   /** Minutes (timed) or count logged this week. */
   total: number;
-  /** What the week's quota adds up to (sick, leave and rest days left out). */
+  /** What the week's quota adds up to (days it was paused left out). */
   target: number;
   /** Scheduled days, and those that met the day's quota (daily habits). */
   kept: Kept;
@@ -119,7 +122,7 @@ export function quotaTotals(input: HabitWeekInput, start: Day): QuotaTotal[] {
         (h) => !h.archived && h.category === 'growth' && (h.type === 'timed' || h.type === 'count'),
       )
       .map((habit) => {
-        const live = days.filter((d) => d >= habit.createdDay && !input.skipped.has(d));
+        const live = days.filter((d) => liveOn(input, habit, d));
         const total = live.reduce((sum, d) => sum + Math.max(0, valueOn(input, habit, d)), 0);
         const target =
           habit.schedule.kind === 'weekly'

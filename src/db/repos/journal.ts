@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { AutoCheck } from '@/habits/model';
+import { pausedOn } from '@/habits/progress';
 import type { EntryRow, EntryType } from '@/journal/model';
 import type { Day } from '@/time';
 import { dayTypeOf } from '@/tracking/focus';
@@ -153,15 +155,16 @@ export type UnrepairedMiss = { habitId: number; name: string; autoCheck: string 
 
 /**
  * Protocols marked missed on `day` (auto or by hand) with no recovery Problem saved for them,
- * for the Today row the day after. None on a sick, leave or rest day: those aren't judged.
+ * for the Today row the day after. None that the day paused (all on a sick day, the work ones on
+ * a day off): those aren't judged.
  */
 export async function loadUnrepairedMisses(
   db: SQLiteDatabase,
   day: Day,
 ): Promise<UnrepairedMiss[]> {
   const [rows, marks] = await Promise.all([
-    db.getAllAsync<{ id: number; name: string; auto_check: string | null }>(
-      `SELECT h.id, h.name, h.auto_check FROM habit h
+    db.getAllAsync<{ id: number; name: string; auto_check: AutoCheck | null; is_focus: number }>(
+      `SELECT h.id, h.name, h.auto_check, h.is_focus FROM habit h
         JOIN habit_log l ON l.habit_id = h.id AND l.day = ?
         WHERE h.type = 'avoid' AND h.archived = 0
           AND NOT EXISTS (
@@ -176,6 +179,8 @@ export async function loadUnrepairedMisses(
     ),
     loadDayMarks(db, day, day),
   ]);
-  if (dayTypeOf(marks, day) !== 'normal') return [];
-  return rows.map((r) => ({ habitId: r.id, name: r.name, autoCheck: r.auto_check }));
+  const type = dayTypeOf(marks, day);
+  return rows
+    .filter((r) => !pausedOn(type, { isFocus: r.is_focus === 1, autoCheck: r.auto_check }))
+    .map((r) => ({ habitId: r.id, name: r.name, autoCheck: r.auto_check }));
 }

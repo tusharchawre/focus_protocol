@@ -29,7 +29,7 @@ async function older(version: number) {
      INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '${DAY}', 30, 'tap', 1);
      INSERT INTO habit_log (habit_id, day, value, source, ts, reverts_id)
        VALUES (1, '${DAY}', -30, 'tap', 2, 1);
-     INSERT INTO day_mark (day, type, created_at) VALUES ('${DAY}', 'rest', 3);`,
+     INSERT INTO day_mark (day, type, created_at) VALUES ('${DAY}', 'sick', 3);`,
   );
   return raw;
 }

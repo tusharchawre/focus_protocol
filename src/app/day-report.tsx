@@ -148,7 +148,7 @@ function Report({
   const { timeZone, dayBoundaryHour } = useSettings();
   const { stats, avg, avgSoFar, today } = report;
   const normal = stats.dayType === 'normal';
-  // No comparisons on a sick, leave or rest day.
+  // No comparisons on a sick day or a day off.
   const hasAvg = avg.days > 0 && normal;
   const todayItems: WindowItem[] = report.windows.unconfirmed.map((window) => ({
     day: today.day,
@@ -341,7 +341,7 @@ function Details({ report }: { report: Ready }) {
       muted: h.stats.dayType !== 'normal',
     })),
   ];
-  // Sick, leave and rest days are drawn (grey) but left out of the peak.
+  // Sick days and days off are drawn (grey) but left out of the peak.
   const cluster = junkCluster(heatRows.filter((r) => !r.muted).map((r) => r.hours));
   const scatter = [...history.map((h) => h.stats), { ...stats, today: true }]
     .filter((s) => s.firstJunkAfterWake !== null && s.dayType === 'normal')

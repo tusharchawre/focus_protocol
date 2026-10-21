@@ -25,6 +25,7 @@ const habit = (overrides: Partial<HabitDayState>): HabitDayState => ({
   target: 60,
   done: false,
   missed: false,
+  paused: false,
   lastLogTs: null,
   recent: [],
   streak: null,

@@ -1,9 +1,16 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { HabitDayState } from '@/habits/model';
-import { isDone, isScheduledOn, streakOf, targetOf, weekDoneCount } from '@/habits/progress';
+import {
+  isDone,
+  isScheduledOn,
+  pausedDays,
+  streakOf,
+  targetOf,
+  weekDoneCount,
+} from '@/habits/progress';
 import { dayConfig, type Settings } from '@/settings/model';
-import { confirmedFocus, dayTypeOf, decisionsInForce } from '@/tracking/focus';
+import { confirmedFocus, type DayType, dayTypeOf, decisionsInForce } from '@/tracking/focus';
 import { addDays, type Day } from '@/time';
 
 import { loadConfirmations, loadDayMarks } from './answers';
@@ -93,12 +100,18 @@ async function loadConfirmedMinutes(db: SQLiteDatabase, from: Day, to: Day, now:
   return byDay;
 }
 
-/** Sick, leave and rest days in [from, to]: skipped by streaks, quotas paused. */
-export async function loadSkippedDays(db: SQLiteDatabase, from: Day, to: Day) {
+/**
+ * Sick days and days off in [from, to], by day. Which habits each one pauses (streaks pass over,
+ * quotas paused) is pausedOn's call: a sick day all of them, a day off only the work ones.
+ */
+export async function loadMarkedDays(db: SQLiteDatabase, from: Day, to: Day) {
   const marks = await loadDayMarks(db, from, to);
-  return new Set(
-    [...new Set(marks.map((m) => m.day))].filter((d) => dayTypeOf(marks, d) !== 'normal'),
-  );
+  const types = new Map<Day, DayType>();
+  for (const day of new Set(marks.map((m) => m.day))) {
+    const type = dayTypeOf(marks, day);
+    if (type !== 'normal') types.set(day, type);
+  }
+  return types;
 }
 
 /** Total logged for one habit on one day. */
@@ -119,11 +132,11 @@ export async function getHabitsForDay(
 ): Promise<HabitDayState[]> {
   const { weekStartsOn } = settings;
   const from = addDays(day, -HISTORY_DAYS);
-  const [habits, totals, lastLogTs, skipped] = await Promise.all([
+  const [habits, totals, lastLogTs, marked] = await Promise.all([
     listHabits(db, dayConfig(settings), { quotaDay: day }),
     loadHabitTotals(db, from, day),
     loadLastLogTs(db, day),
-    loadSkippedDays(db, from, day),
+    loadMarkedDays(db, from, day),
   ]);
 
   return habits
@@ -132,15 +145,17 @@ export async function getHabitsForDay(
       const byDay = totals.get(habit.id) ?? new Map<Day, number>();
       const value = byDay.get(day) ?? 0;
       const weekly = habit.schedule.kind === 'weekly';
+      const paused = pausedDays(habit, marked);
       return {
         ...habit,
         value,
         target: targetOf(habit),
         done: isDone(habit, value),
         missed: habit.type === 'avoid' && value <= -1,
+        paused: paused.has(day),
         lastLogTs: lastLogTs.get(habit.id) ?? null,
         recent: recentDays(byDay, day),
-        streak: weekly ? null : streakOf(habit, byDay, day, weekStartsOn, skipped),
+        streak: weekly ? null : streakOf(habit, byDay, day, weekStartsOn, paused),
         week:
           habit.schedule.kind === 'weekly'
             ? {

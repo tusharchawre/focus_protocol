@@ -109,3 +109,46 @@ test('v13 renames the protocol in place: same habit, same history, foreign keys 
   expect(() => raw.exec('DELETE FROM phone_on_check')).toThrow();
   expect(() => raw.exec('UPDATE junk_override SET app = 1')).not.toThrow(); // no rows yet
 });
+
+test('v18 turns leave and rest marks into off, same ids, undo links intact', async () => {
+  const raw = new Database(':memory:');
+  raw.exec('PRAGMA foreign_keys = ON');
+  await migrate(raw, 0, 17);
+  raw.exec(`
+    INSERT INTO day_mark (id, day, type, created_at, reverses_id) VALUES
+      (1, '2026-10-10', 'leave', 1, NULL),
+      (2, '2026-10-11', 'rest', 2, NULL),
+      (3, '2026-10-11', 'rest', 3, 2),
+      (4, '2026-10-12', 'sick', 4, NULL);
+  `);
+  const step = migrations[17];
+  expect(typeof step !== 'string' && step.foreignKeysOff).toBe(true);
+  raw.exec('PRAGMA foreign_keys = OFF');
+  await migrate(raw, 17, 18);
+  expect(raw.query('PRAGMA foreign_key_check').all()).toEqual([]);
+  raw.exec('PRAGMA foreign_keys = ON');
+
+  expect(raw.query('SELECT id, type, reverses_id FROM day_mark ORDER BY id').all()).toEqual([
+    { id: 1, type: 'off', reverses_id: null },
+    { id: 2, type: 'off', reverses_id: null },
+    { id: 3, type: 'off', reverses_id: 2 },
+    { id: 4, type: 'sick', reverses_id: null },
+  ]);
+  expect(() =>
+    raw.exec(`INSERT INTO day_mark (day, type, created_at) VALUES ('2026-10-13', 'rest', 5)`),
+  ).toThrow();
+  expect(() =>
+    raw.exec(
+      `INSERT INTO day_mark (day, type, created_at, reverses_id) VALUES ('2026-10-13', 'off', 5, 99)`,
+    ),
+  ).toThrow();
+  raw.exec(
+    `INSERT INTO day_mark (day, type, created_at, reverses_id) VALUES ('2026-10-12', 'sick', 6, 4)`,
+  );
+  expect(() => raw.exec('DELETE FROM day_mark')).toThrow();
+  expect(() => raw.exec(`UPDATE day_mark SET type = 'sick'`)).toThrow();
+  expect(
+    (raw.query(`SELECT sql FROM sqlite_master WHERE name = 'day_mark'`).get() as { sql: string })
+      .sql,
+  ).toContain('REFERENCES day_mark(id)');
+});

@@ -59,7 +59,7 @@ export type DayReport =
       today: DayInput;
       stats: DayStats;
       /**
-       * Today's numbers as a judged day, even when it's marked sick, leave or rest: the
+       * Today's numbers as a judged day, even when it's marked sick or off: the
        * verdict the Activity sheet's top card shows the moment you swipe back to Judged.
        */
       judged: DayStats;
@@ -74,7 +74,7 @@ export type DayReport =
       windows: FocusWindows;
       /** Unanswered windows on the 7 days before today, newest first. */
       pastUnconfirmed: { day: Day; window: Interval }[];
-      /** Idle minutes when today looks like a rest day (the suggestion), else null. */
+      /** Idle minutes when today looks like a day off (the suggestion), else null. */
       restIdle: number | null;
       /** Junk minutes per hour for the 7 days before today, newest first (the heatmap). */
       heat: number[][];
@@ -415,7 +415,7 @@ function computeToday(
       night,
       focus: todayInput.focus,
       chill: stats.chill,
-      // Nothing is asked on a sick, leave or rest day.
+      // Nothing is asked on a sick day or a day off.
       dismissed: settings.retroPromptDismissedDay === loaded.day || !normal,
       dayStart: window.start,
       now: todayInput.now,

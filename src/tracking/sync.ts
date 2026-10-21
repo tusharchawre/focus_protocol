@@ -5,7 +5,7 @@ import { listHabits } from '@/db/repos/habits';
 import { getSettings, setSetting } from '@/db/repos/settings';
 import { insertEvents, lastUtilityEvents } from '@/db/repos/tracking';
 import { serial } from '@/db/serial';
-import { isScheduledOn } from '@/habits/progress';
+import { isScheduledOn, pausedOn } from '@/habits/progress';
 import { dayConfig, type Settings } from '@/settings/model';
 import { addDays, type Day, dayOf } from '@/time';
 
@@ -86,7 +86,8 @@ async function utilityChanges(
 /**
  * Auto-checks protocols from tracking for the last week, writing source 'auto'. A day that
  * already has any log for the habit (a manual mark, even one undone since) is left alone, so a
- * manual mark always wins. Sick, leave and rest days are skipped.
+ * manual mark always wins. Days that pause a protocol (a sick day; a day off for "No Junk
+ * until work is done") are skipped.
  */
 async function runAutoChecks(
   db: SQLiteDatabase,
@@ -120,9 +121,8 @@ async function runAutoChecks(
   let written = 0;
   for (const [index, day] of days.entries()) {
     const input = inputs[index];
-    // A sick, leave or rest day is never judged, protocols included.
-    if ((input.dayType ?? 'normal') !== 'normal') continue;
-    const due = dueOn(day);
+    // A sick day judges no protocol; a day off only the ones that aren't about work.
+    const due = dueOn(day).filter((h) => !pausedOn(input.dayType, h));
     for (const habit of due) {
       const verdict: Verdict =
         habit.autoCheck === 'bedtime_off'
