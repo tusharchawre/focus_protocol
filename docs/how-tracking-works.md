@@ -123,7 +123,7 @@ First, real use is separated from noise:
 ```
 
 - **Junk total, Screen time, Session profile, App usage** count every second of the logical day, Tail included.
-- **First-Junk Impact (14D):** each dot is one day. x = minutes from waking to the first Junk, y = that day's Junk total. Sleepless and Unknown days are hollow and left out of the averages. The stat line appears once there are at least 5 days on each side of +2h.
+- **First-Junk Impact (14D, on Review):** each dot is one day of the 14 ending on the selected week's last day (today, in this week). x = minutes from waking to the first Junk, y = that day's Junk total. Sleepless and Unknown days are hollow and left out of the averages. The averages line appears once there are at least 5 days on each side of +2h.
 
 ## 6a. Focus needs evidence
 
@@ -178,7 +178,14 @@ Auto-marks only go on untouched days, on or after the habit's creation day. A ma
 
 **Mess-up recovery** was cut (Round 6). Old Problems saved by it (`journal_entry`, source `recovery`) stay in the journal: shown and deletable, not edited. The `recoveryScript` setting stays in `settings`, read by nothing.
 
-**Weekly review** (`src/review/week.ts`): a week switcher, then one row per habit (wake-up routine, then growth quotas): the week's total so far and the week's target.
+**Review = the week** (Activity is today). Top to bottom, for the week shown (‹ WEEK OF 19 OCT ›):
+- **Stat line** (`src/review/week-report.ts`): FOCUS · JUNK · EARNED n/judged · SLIP · UNKNOWN over the week's normal days so far. Sick days and days off are left out of all of it (and named, "1 MARKED DAY LEFT OUT"). A finished day with no Junk at all (Clean) counts as Earned, as the protocol counts it kept; today counts once First Junk is decided.
+- **Habit rows** (`src/review/week.ts`): one per growth habit, the week's total so far and target, and a dot per day: done, partial (some, under the day's quota), missed (a scheduled day gone by with nothing), paused (dash), open (to come, today so far, before the habit, unscheduled, or any empty day of an X-times-a-week habit).
+- **7-DAY TREND**: first Junk, focus before it, Junk, screen per day of the week, and the week's average.
+- **JUNK HEATMAP · WEEK**: the week's 7 rows; heaviest 4-hour stretch over normal days bracketed.
+- **FIRST-JUNK IMPACT · 14D** (§6) and **SESSION PROFILE · WEEK** (Junk sessions by length and their lead-ins, summed over the week's normal days).
+
+The habit rows:
 - **Which week:** opens on this week; browses back to the first habit's week (`reviewWeeks`, `shownWeek`). It used to open on last week until the week's last day and stop there, so week 2 never showed mid-week.
 - **Total:** minutes (timed), count (count) or days done (check), days up to today, paused days left out.
 - **Target:** the week's quotas over its scheduled days, each day by the quota in force then (`habit_quota_change`); a weekly habit, its count × quota. A habit's paused days are left out (every habit on a sick day, work habits on a day off).
@@ -230,7 +237,7 @@ These are all in `src/tracking/derive.test.ts`.
  useDbQuery cache ──▶ same arrays for Today and the sheet (keyed by query + day)
        │                 reused until a write to their tables (topics) or app foreground
        ▼
- deriveHistory (WeakMap on those arrays) ──▶ 14 days of stats, averages, heatmap rows: once
+ deriveHistory (WeakMap on those arrays) ──▶ 14 days of stats, averages: once
  averageSoFar  ──▶ "vs avg" baselines: at most once a minute
  lockWake      ──▶ today's settled wake: found once
  useAppNames   ──▶ one icon-free name list shared by every screen
@@ -241,9 +248,17 @@ These are all in `src/tracking/derive.test.ts`.
                    fresh numbers roll in when SQLite answers (src/tracking/snapshot.ts)
  sheet         ──▶ verdict, tiles, Timeline render at once; the rest after the sheet is up
                    (skeleton blocks until then, same positions, no layout shift)
+ Review        ──▶ switcher, stat line, habit rows on frame one; the four sections from the
+                   next frame, each a fixed-height card whose skeleton has the same height
  stable inputs ──▶ a reload hands back the same event arrays (and app tags) when nothing in
                    them changed, and a finished day's `now` stops at its end, so every cache
-                   keyed on them hits; each earlier day's stats are memoised (deriveDay)
+                   keyed on them hits; each day's stats, Unconfirmed windows, heatmap row
+                   and Session Profile are memoised per piece (src/tracking/day-cache.ts),
+                   shared by the Activity sheet and the Review
+ review weeks  ──▶ one derived report per week key and loaded days (the loaded arrays
+                   change only on a write to the week's topics or another connection's write,
+                   seen via data_version). A cold week derives a day per idle moment; then the
+                   weeks either side load and derive when idle (src/review/use-week-report.ts)
  answers       ──▶ shown at once from a shared store (stamp → fold → Undo), written in the
                    background; screens reload once, ~1s after the last answer
  settings      ──▶ one object until a setting really changes (sync bookkeeping doesn't count),
@@ -270,7 +285,9 @@ Dev builds warn in the console when a query takes over 150ms or a derivation ove
 - `src/tracking/use-day-report.ts`: wiring and caches.
 - `src/tracking/load.ts`: which events each day reads, and the one focus list.
 - `src/journal/`: journal entries and derived data drops.
-- `src/review/week.ts`: the week shown and its rows.
+- `src/review/week.ts`: the week shown, its habit rows and their dots.
+- `src/review/week-report.ts`, `use-week-report.ts`: the week's stat line, trend, heatmap, Impact, Session Profile; their caching and prefetch.
+- `src/tracking/day-cache.ts`: per-day stats, Unconfirmed windows, heatmap rows, Session Profile, cached per piece.
 - `src/db/use-db-query.ts`: the shared query cache.
 
 **Dropped scope** (22 Oct): no Plan tab, calendar, Mac watcher or sync, or on-device LLM. Their leftovers in the data stay as history: `session.block_id` (and its "Protocol calendar block" comment in the v1 migration) is never read or written; `device_event.device` only ever holds the phone. Internal names with "chill" (`FirstChill`, `stats.chill`, the `focusMinutesBeforeChill` key) are the First Junk verdict, not the cut Chill Credit; the setting key keeps its name so its stored value isn't orphaned.
