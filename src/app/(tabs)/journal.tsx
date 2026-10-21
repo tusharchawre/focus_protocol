@@ -206,10 +206,11 @@ function JournalScreenContent() {
   return (
     <View style={styles.root}>
       <Animated.FlatList
-        // A new list per tab: it fades in rather than reshuffling under the finger.
-        key={tab}
         data={list}
-        keyExtractor={(row) => row.key}
+        // Rows are new per tab, so a tab's list fades in rather than reshuffling under the
+        // finger. Not a new list (key={tab}): that remounted the header and its tabs, which
+        // lost their scroll and underline and jumped.
+        keyExtractor={(row) => `${tab}:${row.key}`}
         itemLayoutAnimation={motion.layout}
         renderItem={({ item: row, index }) => (
           <Animated.View entering={motion.enterItem(Math.min(index, 6))}>

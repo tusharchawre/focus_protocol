@@ -88,10 +88,22 @@ export function UnderlineTabs<T extends string>({
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 style={styles.tab}>
+                {/* Sized by the bold label, so selecting one doesn't widen it and push the
+                  tabs after it along. */}
+                <Text
+                  size={size}
+                  weight={500}
+                  style={styles.sizer}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants">
+                  {tab.label}
+                </Text>
                 <Text
                   size={size}
                   weight={selected ? 500 : 400}
-                  color={selected ? colors.text : colors.muted}>
+                  color={selected ? colors.text : colors.muted}
+                  numberOfLines={1}
+                  style={styles.label}>
                   {tab.label}
                 </Text>
               </PressableScale>
@@ -128,6 +140,15 @@ const styles = StyleSheet.create({
   tab: {
     minHeight: 44,
     justifyContent: 'center',
+  },
+  sizer: {
+    opacity: 0,
+  },
+  label: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
   },
   track: {
     position: 'absolute',
