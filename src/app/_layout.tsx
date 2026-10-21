@@ -107,11 +107,6 @@ export default function RootLayout() {
                         fullScreenGestureEnabled: false,
                       }}
                     />
-                    <Stack.Screen name="recovery" options={{ headerShown: true, title: '' }} />
-                    <Stack.Screen
-                      name="recovery-script"
-                      options={{ headerShown: true, title: '' }}
-                    />
                     <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen

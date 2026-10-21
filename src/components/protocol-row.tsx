@@ -7,12 +7,10 @@ import type { AvoidOutcome } from '@/db/repos/logs';
 import type { HabitDayState } from '@/habits/model';
 import {
   CheckIcon,
-  ChevronRightIcon,
   colors,
   motion,
   radius,
   Text,
-  PressableScale,
   haptic,
 } from '@/ui';
 
@@ -27,11 +25,8 @@ type ProtocolRowProps = {
   /** Last row in the card: no divider underneath. */
   last: boolean;
   onMark: (outcome: AvoidOutcome | null) => void;
-  onRepair: () => void;
   /** Unmarked and its check time is still ahead today: "tonight" or "at 13:00". */
   pendingLabel?: string | null;
-  /** The fix saved by mess-up recovery for today's miss, if it was repaired. */
-  repairedFix?: string | null;
 };
 
 const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
@@ -39,16 +34,9 @@ const outcomeOf = (habit: HabitDayState): AvoidOutcome | null =>
 
 /**
  * One protocol (design/screens/11-protocols.html, README-protocols.md): swipe right = kept,
- * left = missed, tap cycles kept → missed → clear. A miss adds a quiet Repair line.
+ * left = missed, tap cycles kept → missed → clear.
  */
-export function ProtocolRow({
-  habit,
-  last,
-  onMark,
-  onRepair,
-  pendingLabel,
-  repairedFix,
-}: ProtocolRowProps) {
+export function ProtocolRow({ habit, last, onMark, pendingLabel }: ProtocolRowProps) {
   const outcome = outcomeOf(habit);
   const width = useSharedValue(0);
   const tx = useSharedValue(0);
@@ -164,29 +152,6 @@ export function ProtocolRow({
           </Animated.View>
         </GestureDetector>
       </View>
-
-      {outcome === 'missed' ? (
-        <PressableScale
-          onPress={onRepair}
-          accessibilityRole="link"
-          accessibilityLabel={
-            repairedFix ? `Repaired: ${repairedFix}` : "Repair: one small fix so it doesn't repeat"
-          }
-          style={[styles.repair]}>
-          <View style={[styles.repairBar, repairedFix ? { backgroundColor: colors.good } : null]} />
-          <Text size={13} color={colors.muted} numberOfLines={1} style={styles.flex}>
-            {repairedFix ? `FIX · ${repairedFix}` : "One small fix so it doesn't repeat"}
-          </Text>
-          <Text size={13} weight={600} color={repairedFix ? colors.good : colors.action}>
-            {repairedFix ? 'Repaired' : 'Repair'}
-          </Text>
-          <ChevronRightIcon
-            size={14}
-            color={repairedFix ? colors.good : colors.action}
-            strokeWidth={2.4}
-          />
-        </PressableScale>
-      ) : null}
     </View>
   );
 }
@@ -337,20 +302,6 @@ const styles = StyleSheet.create({
     height: 2,
     borderRadius: 2,
     backgroundColor: colors.offTask,
-  },
-  repair: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingBottom: 6,
-  },
-  repairBar: {
-    width: 2,
-    height: 22,
-    borderRadius: 2,
-    backgroundColor: colors.chipBorder,
   },
   flex: {
     flex: 1,

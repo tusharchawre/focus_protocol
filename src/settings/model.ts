@@ -57,8 +57,6 @@ export type Settings = {
   restSuggestDismissedDay: string | null;
   /** A browser session counts as Junk only after this many continuous minutes. */
   junkGraceMin: number;
-  /** My own lines for a missed protocol, shown on every mess-up recovery. */
-  recoveryScript: string;
   /** The "Worked before this?" card was dismissed for this day. */
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
@@ -93,7 +91,6 @@ export function defaultSettings(): Settings {
     suggestRestIdleMin: 240,
     restSuggestDismissedDay: null,
     junkGraceMin: 3,
-    recoveryScript: '',
     retroPromptDismissedDay: null,
     trackingLastSync: {},
   };
@@ -124,7 +121,6 @@ const NOT_DERIVED = new Set<SettingKey>([
   'name',
   'anchor',
   'dailyBackupsToKeep',
-  'recoveryScript',
   'retroPromptDismissedDay',
   'restSuggestDismissedDay',
   'trackingLastSync',

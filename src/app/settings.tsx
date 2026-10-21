@@ -116,16 +116,6 @@ export default function SettingsScreen() {
         </Text>
       ) : null}
 
-      <Label style={styles.section}>Recovery</Label>
-      <Card style={styles.card}>
-        <Row
-          title="Recovery script"
-          detail={settings.recoveryScript ? settings.recoveryScript : 'Not written yet'}
-          busy={false}
-          onPress={() => push('/recovery-script')}
-        />
-      </Card>
-
       <Label style={styles.section}>Backup</Label>
       {mockMode ? (
         <Text size={13} color={colors.muted} style={styles.note}>

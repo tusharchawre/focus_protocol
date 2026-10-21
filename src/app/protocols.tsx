@@ -5,14 +5,11 @@ import Animated from 'react-native-reanimated';
 
 import { ProtocolRow } from '@/components/protocol-row';
 import { getHabitsForDay } from '@/db/repos/day';
-import { loadJournalRows } from '@/db/repos/journal';
 import { type AvoidOutcome, setAvoidOutcome } from '@/db/repos/logs';
 import { useDbQuery } from '@/db/use-db-query';
 import { expectDayTotal, useOptimisticHabits } from '@/habits/optimistic';
 import type { HabitDayState } from '@/habits/model';
 import { useToday } from '@/hooks/use-today';
-import { problemMeta, standingEntries } from '@/journal/model';
-import { push } from '@/navigation';
 import { useSettings } from '@/settings/provider';
 import { useNow } from '@/hooks/use-now';
 import { dayConfig, type Settings } from '@/settings/model';
@@ -48,13 +45,6 @@ export default function ProtocolsScreen() {
     today,
   );
   const protocols = (habits ?? []).filter((h) => h.type === 'avoid');
-  const journal = useDbQuery('journal-rows', loadJournalRows, ['journal']);
-  const fixes = new Map(
-    standingEntries(journal ?? [])
-      .map(problemMeta)
-      .filter((m) => m !== null && m.missedDay === today)
-      .map((m) => [m!.habitId, m!.fix]),
-  );
   const marked = protocols.filter((h) => h.done || h.missed).length;
   const [lastMark, setLastMark] = useState<LastMark | null>(null);
 
@@ -105,14 +95,7 @@ export default function ProtocolsScreen() {
                   habit={habit}
                   last={i === protocols.length - 1}
                   pendingLabel={pendingLabel(habit, now, settings)}
-                  repairedFix={fixes.get(habit.id) ?? null}
                   onMark={(outcome) => mark(habit, outcome)}
-                  onRepair={() =>
-                    push({
-                      pathname: '/recovery',
-                      params: { habitId: habit.id, day: today },
-                    })
-                  }
                 />
               </Animated.View>
             ))}

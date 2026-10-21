@@ -7,7 +7,7 @@
 
 import { getHabitsForDay } from '../src/db/repos/day';
 import { listHabits } from '../src/db/repos/habits';
-import { loadJournalRows, loadSessionDrops, loadUnrepairedMisses } from '../src/db/repos/journal';
+import { loadJournalRows, loadSessionDrops } from '../src/db/repos/journal';
 import { loadPhoneOnChecks } from '../src/db/repos/junk';
 import { loadReviewHabits } from '../src/db/repos/review';
 import { checkDrops, filterJournal, sessionDrops, standingEntries } from '../src/journal/model';
@@ -70,9 +70,6 @@ await time('Journal: loadPhoneOnChecks(all)', 'query', () =>
   loadPhoneOnChecks(db, '0000-01-01', '9999-12-31'),
 );
 await time('Journal: loadSessionDrops', 'query', () => loadSessionDrops(db));
-await time('Today: loadUnrepairedMisses', 'query', () =>
-  loadUnrepairedMisses(db, addDays(today, -1)),
-);
 
 const [todayInput] = await loadTrackingDays(db, source, settings, [today], NOW);
 const history = await loadTrackingDays(db, source, settings, last14, NOW);

@@ -3,13 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { problemMeta, standingEntries } from '@/journal/model';
 
 import { testDb } from '../testing/test-db';
-import {
-  addEntry,
-  deleteEntry,
-  loadJournalRows,
-  loadUnrepairedMisses,
-  reviseEntry,
-} from './journal';
+import { addEntry, deleteEntry, loadJournalRows, reviseEntry } from './journal';
 
 const DAY = '2026-10-15';
 
@@ -46,22 +40,9 @@ describe('journal entries are append-only', () => {
   });
 });
 
-describe('missed protocols waiting for recovery', () => {
-  async function withMiss() {
-    const { db, raw } = await testDb();
-    raw.exec(
-      `INSERT INTO habit (id, name, type, category, schedule_kind, auto_check, created_at)
-       VALUES (7, 'No Junk until work', 'avoid', 'growth', 'days', 'no_junk_until_work', 0);
-       INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (7, '${DAY}', -1, 'auto', 1)`,
-    );
-    return { db, raw };
-  }
-
-  test('a missed protocol shows until its Problem is saved', async () => {
-    const { db } = await withMiss();
-    expect(await loadUnrepairedMisses(db, DAY)).toEqual([
-      { habitId: 7, name: 'No Junk until work', autoCheck: 'no_junk_until_work' },
-    ]);
+describe('old recovery Problems', () => {
+  test('still read back with their causes and fix', async () => {
+    const { db } = await testDb();
     const meta = {
       habitId: 7,
       missedDay: DAY,
@@ -70,19 +51,7 @@ describe('missed protocols waiting for recovery', () => {
       fix: 'x',
     };
     await addEntry(db, { type: 'problem', source: 'recovery', text: 'p', day: DAY, meta });
-    expect(await loadUnrepairedMisses(db, DAY)).toEqual([]);
     const rows = await loadJournalRows(db);
     expect(problemMeta(standingEntries(rows)[0])?.causes).toEqual(['Groggy', 'Habit']);
-  });
-
-  test('an undone miss, or a sick day, is not waiting', async () => {
-    const { db, raw } = await withMiss();
-    raw.exec(`INSERT INTO day_mark (day, type, created_at) VALUES ('${DAY}', 'sick', 1)`);
-    expect(await loadUnrepairedMisses(db, DAY)).toEqual([]);
-    const other = await withMiss();
-    other.raw.exec(
-      `INSERT INTO habit_log (habit_id, day, value, source, ts, reverts_id) VALUES (7, '${DAY}', 1, 'tap', 2, 1)`,
-    );
-    expect(await loadUnrepairedMisses(other.db, DAY)).toEqual([]);
   });
 });

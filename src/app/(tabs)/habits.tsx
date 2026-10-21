@@ -161,7 +161,7 @@ export default function HabitsScreen() {
         ]
           .filter(Boolean)
           .join(' · ')}
-        meta={missed > 0 ? 'Repair' : toMark > 0 ? 'Mark' : undefined}
+        meta={missed > 0 ? 'Missed' : toMark > 0 ? 'Mark' : undefined}
         metaColor={colors.offTask}
         metaBold
         onPress={() => push('/protocols')}

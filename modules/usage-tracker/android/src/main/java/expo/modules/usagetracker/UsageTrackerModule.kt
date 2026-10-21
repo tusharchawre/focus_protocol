@@ -1,6 +1,7 @@
 package expo.modules.usagetracker
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -36,6 +37,9 @@ private const val KEYGUARD_HIDDEN = 18
 private const val DEVICE_SHUTDOWN = 26
 private const val DEVICE_STARTUP = 27
 
+/** Channels the removed First-Junk watcher made ("Tracking", "First Junk"); deleted on launch. */
+private val OLD_CHANNELS = listOf("tracking", "first_junk")
+
 /** Interface name prefixes used for Wi-Fi hotspot, USB and Bluetooth tethering. */
 private val TETHER_INTERFACES = listOf("ap", "swlan", "softap", "rndis", "bt-pan", "ncm")
 
@@ -49,6 +53,16 @@ class UsageTrackerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("UsageTracker")
+
+    // The First-Junk watcher is gone (Round 6); its notification channels would otherwise stay
+    // listed in Android's settings. Deleting a channel that isn't there does nothing.
+    OnCreate {
+      val manager = appContext.reactContext
+        ?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        OLD_CHANNELS.forEach { manager?.deleteNotificationChannel(it) }
+      }
+    }
 
     Function("hasUsageAccess") { hasUsageAccess() }
 
