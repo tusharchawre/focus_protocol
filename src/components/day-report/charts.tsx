@@ -16,8 +16,11 @@ export type ScatterPoint = {
   afterWake: number;
   junk: number;
   today?: boolean;
-  /** No night found: the wake is assumed, so the dot is hollow and left out of the averages. */
-  sleepless?: boolean;
+  /**
+   * Hollow and left out of the averages: no night found (the wake is assumed), or Unknown (a
+   * would-be Slip never answered).
+   */
+  hollow?: boolean;
 };
 
 /**
@@ -59,9 +62,9 @@ export function JunkScatter({
   const cut = xOf(cutoff);
   const hourTicks = Array.from({ length: toHour / 2 + 1 }, (_, i) => i * 2);
   const today = points.find((p) => p.today);
-  const dots = (sleepless: boolean, r: number) =>
+  const dots = (hollow: boolean, r: number) =>
     points
-      .filter((p) => !p.today && !!p.sleepless === sleepless)
+      .filter((p) => !p.today && !!p.hollow === hollow)
       .map((p) => circle(xOf(p.afterWake), yOf(p.junk), r))
       .join('');
 
@@ -130,7 +133,7 @@ export function JunkScatter({
               />
             </>
           ) : null}
-          {/* All earlier days in two paths: filled dots, and hollow ones for sleepless days. */}
+          {/* All earlier days in two paths: filled dots, and hollow ones for sleepless and Unknown days. */}
           <Path d={dots(false, 4)} fill={DOT} />
           <Path d={dots(true, 3.5)} fill="none" stroke={DOT} strokeWidth={1.5} />
           {today ? (
@@ -142,7 +145,7 @@ export function JunkScatter({
                 fill="#000"
                 stroke={colors.text}
                 strokeWidth={2}
-                strokeDasharray={today.sleepless ? '3 2' : undefined}
+                strokeDasharray={today.hollow ? '3 2' : undefined}
               />
               <SvgText
                 x={xOf(today.afterWake) + (xOf(today.afterWake) > width - 60 ? -10 : 10)}

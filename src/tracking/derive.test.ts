@@ -145,7 +145,8 @@ describe('wake', () => {
       settled: false,
     });
     expect(firstChill(input(events, { now: at('2026-10-14 06:00') }), settings)).toMatchObject({
-      status: 'slip',
+      status: 'unknown',
+      wouldSlip: true,
       at: at('2026-10-14 05:00'),
     });
     // Asleep again at 09:00: still open (the idle stretch overlaps the window and is growing).
@@ -179,7 +180,8 @@ describe('wake', () => {
     const chill = firstChill(input(events, { now: at('2026-10-14 12:00') }), settings);
     // Judged from the wake target (11:00): 04:10 is well before 13:00.
     expect(chill).toMatchObject({
-      status: 'slip',
+      status: 'unknown',
+      wouldSlip: true,
       at: at('2026-10-14 04:10'),
       rule: { kind: 'time', assumedWake: true },
     });
@@ -244,7 +246,11 @@ describe('first chill', () => {
       }),
       settings,
     );
-    expect(chill).toMatchObject({ status: 'slip', rule: { kind: 'focus', minutes: 0 } });
+    expect(chill).toMatchObject({
+      status: 'unknown',
+      wouldSlip: true,
+      rule: { kind: 'focus', minutes: 0 },
+    });
   });
 
   test('no focus that day: earned 2h or more after waking', () => {
@@ -258,7 +264,7 @@ describe('first chill', () => {
       input([...night, ...inApp(YT, '2026-10-14 13:20', '2026-10-14 13:30')]),
       settings,
     );
-    expect(early).toMatchObject({ status: 'slip', rule });
+    expect(early).toMatchObject({ status: 'unknown', wouldSlip: true, rule });
     expect(late).toMatchObject({ status: 'earned', rule });
   });
 
@@ -268,7 +274,10 @@ describe('first chill', () => {
       ...inApp(CHAT, '2026-10-14 14:00', '2026-10-14 14:10'),
       ...inApp(YT, '2026-10-14 15:00', '2026-10-14 15:10'),
     ];
-    expect(firstChill(input(events), settings)).toMatchObject({ status: 'slip' });
+    expect(firstChill(input(events), settings)).toMatchObject({
+      status: 'unknown',
+      wouldSlip: true,
+    });
   });
 
   test('utility phone-on is shown, not judged', () => {
@@ -353,7 +362,7 @@ describe('auto-checks', () => {
   test('no Junk until work is done follows First Junk', () => {
     const judged = (wouldSlip: boolean, reason: 'work' | 'groggy' | 'bored' | null = null) =>
       ({
-        status: wouldSlip && reason !== 'work' ? 'slip' : 'earned',
+        status: !wouldSlip || reason === 'work' ? 'earned' : reason ? 'slip' : 'unknown',
         at: 0,
         app: YT,
         rule: TIME_RULE,
@@ -367,15 +376,14 @@ describe('auto-checks', () => {
     expect(noJunkUntilWorkVerdict(judged(true), false)).toBeNull();
     expect(noJunkUntilWorkVerdict(judged(true, 'work'), false)).toBeNull();
     expect(noJunkUntilWorkVerdict(judged(true, 'groggy'), false)).toBeNull();
-    // At the day's end: WORK kept; GROGGY, BORED or no answer missed.
+    // At the day's end: WORK kept; GROGGY or BORED missed; no answer (Unknown) not judged.
     expect(noJunkUntilWorkVerdict(judged(true, 'work'), true)).toBe('kept');
     expect(noJunkUntilWorkVerdict(judged(true, 'groggy'), true)).toBe('missed');
     expect(noJunkUntilWorkVerdict(judged(true, 'bored'), true)).toBe('missed');
-    expect(noJunkUntilWorkVerdict(judged(true), true)).toBe('missed');
+    expect(noJunkUntilWorkVerdict(judged(true), true)).toBeNull();
     expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, false)).toBeNull();
     expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, true)).toBe('kept');
   });
-
 });
 
 test('app minutes this week, most used first', () => {

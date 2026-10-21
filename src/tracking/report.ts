@@ -206,7 +206,7 @@ export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
   const chill = firstChill(input, settings);
   const wake = wakeFor(input, settings);
   const firstJunk =
-    chill.status === 'earned' || chill.status === 'slip'
+    chill.status === 'earned' || chill.status === 'slip' || chill.status === 'unknown'
       ? { at: chill.at, app: chill.app }
       : chill.status === 'excused' && chill.at !== null && chill.app !== null
         ? { at: chill.at, app: chill.app }
@@ -420,13 +420,18 @@ export function junkCluster(rows: number[][], hours = 4) {
 
 /**
  * Junk totals on days whose first Junk came sooner than `afterWakeMin` after waking vs later.
- * Sleepless days are left out (their wake is a guess), and so are sick days and days off.
+ * Sleepless days are left out (their wake is a guess), and so are Unknown days (a would-be Slip
+ * never answered), sick days and days off.
  * Null until there are MIN_DAYS_PER_SIDE
  * days on each side.
  */
 export function earlyJunkCost(stats: DayStats[], afterWakeMin: number) {
   const days = stats.filter(
-    (s) => s.firstJunkAfterWake !== null && s.wake.status === 'awake' && s.dayType === 'normal',
+    (s) =>
+      s.firstJunkAfterWake !== null &&
+      s.wake.status === 'awake' &&
+      s.dayType === 'normal' &&
+      s.chill.status !== 'unknown',
   );
   const before = days.filter((s) => s.firstJunkAfterWake! < afterWakeMin);
   const after = days.filter((s) => s.firstJunkAfterWake! >= afterWakeMin);

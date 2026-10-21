@@ -5,6 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { loadPhoneOnChecks } from '@/db/repos/junk';
+import { loadJunkReasons } from '@/db/repos/reasons';
 import {
   addEntry,
   deleteEntry,
@@ -17,6 +18,7 @@ import { useToday } from '@/hooks/use-today';
 import { useVisited } from '@/hooks/use-visited';
 import {
   checkDrops,
+  reasonDrops,
   type EntryType,
   filterJournal,
   groupByDay,
@@ -28,6 +30,7 @@ import {
 } from '@/journal/model';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
+import { dayWindow } from '@/tracking/derive';
 import { useAppNames } from '@/tracking/use-day-report';
 import { addDays, dayOf, formatClock, formatDayLabel } from '@/time';
 import {
@@ -136,16 +139,26 @@ function JournalScreenContent() {
     (db) => loadPhoneOnChecks(db, '0000-01-01', '9999-12-31'),
     [],
   );
+  const reasons = useDbQuery(
+    'journal-reasons',
+    (db) => loadJunkReasons(db, '0000-01-01', '9999-12-31'),
+    ['reasons'],
+  );
   const sessions = useDbQuery('journal-sessions', loadSessionDrops, ['sessions']);
-  const names = useAppNames([...new Set((checks ?? []).map((c) => c.app))]);
+  const names = useAppNames([
+    ...new Set([...(checks ?? []), ...(reasons ?? [])].map((c) => c.app)),
+  ]);
+  const appLabel = (app: string) => names.get(app) ?? app.split('.').at(-1) ?? app;
 
   const items = [
     ...standingEntries(rows ?? []),
-    ...checkDrops(
-      checks ?? [],
-      (app) => names.get(app) ?? app.split('.').at(-1) ?? app,
+    ...reasonDrops(
+      reasons ?? [],
+      (day) => dayWindow(day, config).end,
+      appLabel,
       (ts) => formatClock(ts, settings.timeZone),
     ),
+    ...checkDrops(checks ?? [], appLabel, (ts) => formatClock(ts, settings.timeZone)),
     ...sessionDrops(sessions ?? [], (ts) => dayOf(ts, config)),
   ];
   const visible = removed ? items.filter((i) => i.key !== removed.key) : items;
@@ -156,7 +169,8 @@ function JournalScreenContent() {
     filter === null
       ? visible.filter((i) => !PINNED_TYPES.includes(i.type))
       : filterJournal(visible, filter);
-  const loading = rows === undefined || checks === undefined || sessions === undefined;
+  const loading =
+    rows === undefined || checks === undefined || reasons === undefined || sessions === undefined;
   const list: Row[] = loading
     ? []
     : [

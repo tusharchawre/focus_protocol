@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   checkDrops,
+  reasonDrops,
   countByType,
   type EntryRow,
   filterJournal,
@@ -172,5 +173,34 @@ describe('layout helpers', () => {
       missedDay: '2026-10-15',
     });
     expect(problemCard({ text: 'typed', meta: null })).toBeNull();
+  });
+});
+
+describe('First Junk reasons as data drops', () => {
+  const mark = (
+    id: number,
+    day: string,
+    reason: 'work' | 'groggy' | 'bored' | null,
+    createdAt: number,
+  ) => ({ id, day, reason, junkAt: 50, app: 'ig', createdAt });
+  const end = (day: string) => (day === '2026-10-15' ? 1_000 : 2_000);
+
+  test('one drop a day: the reason that stood at the day end; cleared or late rows none', () => {
+    const drops = reasonDrops(
+      [
+        mark(1, '2026-10-15', 'groggy', 100),
+        mark(2, '2026-10-15', 'work', 200),
+        // Written after 15 Oct ended: never counts.
+        mark(3, '2026-10-15', 'bored', 1_500),
+        mark(4, '2026-10-16', 'bored', 1_100),
+        mark(5, '2026-10-16', null, 1_200),
+      ],
+      end,
+      () => 'Instagram',
+      () => '13:40',
+    );
+    expect(drops.map((d) => [d.day, d.text, d.origin])).toEqual([
+      ['2026-10-15', 'DID WORK FIRST · Instagram 13:40', 'FIRST JUNK'],
+    ]);
   });
 });

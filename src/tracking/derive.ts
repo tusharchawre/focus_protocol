@@ -382,12 +382,17 @@ export type FirstChill =
       at: number | null;
       app: string | null;
     }
+  /**
+   * Judged. A would-be Slip (`wouldSlip`) is Earned when answered WORK (DID WORK FIRST), a Slip
+   * when answered GROGGY or BORED, and Unknown until then: never a Slip by default. Still
+   * unanswered at 04:00 it stays Unknown, left out of the protocol and First-Junk Impact.
+   */
   | {
-      status: 'earned' | 'slip';
+      status: 'earned' | 'slip' | 'unknown';
       at: number;
       app: string;
       rule: ChillRule;
-      /** The rule alone says Slip: the reason chips are offered (WORK makes it Earned). */
+      /** The rule alone says Slip: the reason chips are offered. */
       wouldSlip: boolean;
       /** The reason picked for it, if any (only asked on a would-be Slip). */
       reason: JunkReason | null;
@@ -550,7 +555,7 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
     };
   }
   // The Slip rule (slip-rule.ts, its cases in slip-cases.json). A would-be Slip answered WORK
-  // was work after all: Earned. GROGGY, BORED or no answer leave it a Slip.
+  // was work after all: Earned. GROGGY or BORED make it a Slip; no answer leaves it Unknown.
   const slip = wouldSlip({
     junkStart: chill.start,
     wakeAt: wake.at,
@@ -560,7 +565,7 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
   });
   const reason = slip ? (input.junkReason ?? null) : null;
   return {
-    status: slip && reason !== 'work' ? 'slip' : 'earned',
+    status: !slip || reason === 'work' ? 'earned' : reason ? 'slip' : 'unknown',
     at: chill.start,
     app: chill.app,
     rule,
@@ -604,8 +609,8 @@ export function bedtimeVerdict(
  * "No Junk until work is done": the First Junk verdict. Earned, or a day that stays Clean, is
  * kept; a Slip is missed. Only Junk is judged: the phone being on means nothing.
  * Earned by the rule is final at once. A would-be Slip waits for the day's end: its reason can
- * change until then (WORK keeps it), and unanswered it's missed. A sick day or a day off gets
- * no verdict.
+ * change until then (WORK keeps it, GROGGY or BORED miss it). Unknown (never answered) gets no
+ * verdict: it's left out of the protocol's trial. Neither does a sick day or a day off.
  */
 export function noJunkUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
   if (chill.status === 'earned' && !chill.wouldSlip) return 'kept';
@@ -653,7 +658,9 @@ export function retroPromptAt({
   now: number;
 }): number | null {
   if (!night || dismissed) return null;
-  if (chill.status === 'earned' || chill.status === 'slip') return null;
+  if (chill.status === 'earned' || chill.status === 'slip' || chill.status === 'unknown') {
+    return null;
+  }
   if (night.end <= dayStart || night.end > now) return null;
   const covered = focus.some((f) => f.start < night.end && f.end > night.start);
   return covered ? null : night.end;

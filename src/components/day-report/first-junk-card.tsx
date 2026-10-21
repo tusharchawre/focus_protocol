@@ -334,7 +334,10 @@ function NoFocusCard({ report }: { report: Ready }) {
 function Reasons({ report }: { report: Ready }) {
   const chill = report.stats.chill;
   if (report.stats.dayType !== 'normal') return null;
-  if ((chill.status !== 'earned' && chill.status !== 'slip') || !chill.wouldSlip) return null;
+  if (chill.status !== 'earned' && chill.status !== 'slip' && chill.status !== 'unknown') {
+    return null;
+  }
+  if (!chill.wouldSlip) return null;
   return <ReasonChips chill={chill} today={report.today} />;
 }
 

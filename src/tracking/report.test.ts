@@ -248,19 +248,27 @@ describe('apps and week', () => {
 
   test('early first junk comparison needs 5 days on each side', () => {
     const wake = { status: 'awake', at: 0, sleep: { start: 0, end: 0 }, settled: true } as const;
-    const day = (afterWake: number, junk: number, status: 'awake' | 'sleepless' = 'awake') =>
+    const day = (
+      afterWake: number,
+      junk: number,
+      status: 'awake' | 'sleepless' = 'awake',
+      chill: 'earned' | 'unknown' = 'earned',
+    ) =>
       ({
         firstJunkAfterWake: afterWake,
         junk,
         wake: status === 'awake' ? wake : { status, at: 0, settled: true },
         dayType: 'normal',
+        chill: { status: chill },
       }) as DayStats;
     const early = Array.from({ length: 5 }, () => day(30, 240));
     const late = Array.from({ length: 4 }, () => day(180, 120));
     // A sleepless day never counts: its wake is a guess.
     const sleepless = day(300, 600, 'sleepless');
-    expect(earlyJunkCost([...early, ...late, sleepless], 120)).toBeNull();
-    expect(earlyJunkCost([...early, ...late, sleepless, day(120, 140)], 120)).toEqual({
+    // Nor does an Unknown day (a would-be Slip never answered).
+    const unknown = day(200, 500, 'awake', 'unknown');
+    expect(earlyJunkCost([...early, ...late, sleepless, unknown], 120)).toBeNull();
+    expect(earlyJunkCost([...early, ...late, sleepless, unknown, day(120, 140)], 120)).toEqual({
       before: 240,
       after: 124,
       beforeDays: 5,

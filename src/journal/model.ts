@@ -1,5 +1,5 @@
 // The journal: typed entries (stored, append-only) and data drops derived from what the app
-// already records (phone-on checks, session notes). Pure, so it can be tested.
+// already records (First Junk reasons, old phone-on checks, session notes). Pure, so it can be tested.
 
 import { type Day, formatMinutes } from '@/time';
 
@@ -44,7 +44,10 @@ export type JournalItem = {
   text: string;
   ts: number;
   day: Day;
-  /** Where it came from ('PHONE-ON CHECK', 'SESSION', 'RECOVERY', 'REVIEW'); null if typed. */
+  /**
+   * Where it came from ('FIRST JUNK', 'PHONE-ON CHECK', 'SESSION', 'RECOVERY', 'REVIEW'); null
+   * if typed.
+   */
   origin: string | null;
   /**
    * Its text can be changed: typed entries and Rules from the review. A recovery Problem's text
@@ -171,6 +174,48 @@ export function checkDrops(
       ts: c.ts,
       day: c.day,
       origin: 'PHONE-ON CHECK',
+      editable: false,
+      rootId: null,
+      alsoDataDrop: false,
+      meta: null,
+    }));
+}
+
+/** A reason row picked on a would-be Slip (first_junk_reason). */
+export type ReasonForDrop = {
+  id: number;
+  day: Day;
+  reason: 'work' | 'groggy' | 'bored' | null;
+  junkAt: number;
+  app: string;
+  createdAt: number;
+};
+
+const FIRST_JUNK_REASON = { work: 'DID WORK FIRST', groggy: 'GROGGY', bored: 'BORED' };
+
+/**
+ * The reason that stood for each day's First Junk, as one data drop a day ("GROGGY · Instagram
+ * 13:40"): the latest row written before the day ended. Cleared or unanswered days have none.
+ */
+export function reasonDrops(
+  marks: ReasonForDrop[],
+  dayEnd: (day: Day) => number,
+  appLabel: (app: string) => string,
+  clock: (ts: number) => string,
+): JournalItem[] {
+  const latest = new Map<Day, ReasonForDrop>();
+  for (const m of [...marks].sort((a, b) => a.id - b.id)) {
+    if (m.createdAt < dayEnd(m.day)) latest.set(m.day, m);
+  }
+  return [...latest.values()]
+    .filter((m) => m.reason !== null)
+    .map((m) => ({
+      key: `reason:${m.day}`,
+      type: 'data_drop' as const,
+      text: `${FIRST_JUNK_REASON[m.reason!]} · ${appLabel(m.app)} ${clock(m.junkAt)}`,
+      ts: m.createdAt,
+      day: m.day,
+      origin: 'FIRST JUNK',
       editable: false,
       rootId: null,
       alsoDataDrop: false,

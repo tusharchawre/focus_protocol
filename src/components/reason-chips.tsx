@@ -11,25 +11,25 @@ import { colors, PressableScale, Text } from '@/ui';
 
 import { offerNotJunkUndo } from './not-junk-undo';
 
-type Judged = Extract<FirstChill, { status: 'earned' | 'slip' }>;
+type Judged = Extract<FirstChill, { status: 'earned' | 'slip' | 'unknown' }>;
 
 const CHIPS: { reason: JunkReason; label: string }[] = [
-  { reason: 'work', label: 'WORK' },
+  { reason: 'work', label: 'DID WORK FIRST' },
   { reason: 'groggy', label: 'GROGGY' },
   { reason: 'bored', label: 'BORED' },
 ];
 
 /**
- * On a would-be Slip, why the first Junk came first: WORK makes it Earned, GROGGY or BORED
- * leave it a Slip. Unanswered at the day's end it stays a Slip. Tapping the picked chip again
- * clears it. Each pick is a new first_junk_reason row; shown at once, saved behind.
+ * On a would-be Slip, why the first Junk came first: DID WORK FIRST makes it Earned, GROGGY or
+ * BORED a Slip; unanswered it's Unknown (also after 04:00). No verdict on the card: the picked
+ * chip's colour is the answer. Tapping it again clears it. Each pick is a new first_junk_reason
+ * row; shown at once, saved behind.
  */
 export function ReasonChips({ chill, today }: { chill: Judged; today: DayInput }) {
   const db = useSQLiteContext();
   // The pick shows at once; the reload confirms it.
   const [picked, setPicked] = useState<{ reason: JunkReason | null; from: JunkReason | null }>();
   const current = picked && picked.from === chill.reason ? picked.reason : chill.reason;
-  const earned = current === 'work';
 
   const pick = (reason: JunkReason) => {
     const next = current === reason ? null : reason;
@@ -45,13 +45,6 @@ export function ReasonChips({ chill, today }: { chill: Judged; today: DayInput }
 
   return (
     <View style={styles.row}>
-      <Text
-        size={12}
-        weight={600}
-        color={earned ? colors.goodSoftText : colors.offTaskSoftText}
-        style={[styles.caps, styles.verdict]}>
-        {earned ? 'EARNED' : 'SLIP'}
-      </Text>
       {CHIPS.map(({ reason, label }) => {
         const selected = current === reason;
         return (
@@ -106,11 +99,9 @@ export function useNotJunkHold(day: string, junk: { at: number; app: string } | 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
-  },
-  verdict: {
-    flex: 1,
   },
   caps: {
     letterSpacing: 1.2,

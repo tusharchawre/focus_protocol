@@ -60,7 +60,8 @@ describe('browser grace', () => {
   test('crossing 3 minutes makes the whole session Junk, from its start', () => {
     const day = input(inApp(BRAVE, '12:00', '12:04'));
     expect(firstChill(day, settings)).toMatchObject({
-      status: 'slip',
+      status: 'unknown',
+      wouldSlip: true,
       at: at('12:00'),
       app: BRAVE,
     });
@@ -77,7 +78,11 @@ describe('browser grace', () => {
       ev('app_bg', '12:04', BRAVE),
       ev('screen_off', '12:04'),
     ]);
-    expect(firstChill(day, settings)).toMatchObject({ status: 'slip', at: at('12:00') });
+    expect(firstChill(day, settings)).toMatchObject({
+      status: 'unknown',
+      wouldSlip: true,
+      at: at('12:00'),
+    });
   });
 
   test('a session still under the grace now becomes Junk once it passes it', () => {
@@ -86,14 +91,19 @@ describe('browser grace', () => {
       status: 'notYet',
     });
     expect(firstChill(input(open, { now: at('12:03') }), settings)).toMatchObject({
-      status: 'slip',
+      status: 'unknown',
+      wouldSlip: true,
       at: at('12:00'),
     });
   });
 
   test('other Junk apps count at once', () => {
     const day = input(inApp(IG, '12:00', '12:01'));
-    expect(firstChill(day, settings)).toMatchObject({ status: 'slip', app: IG });
+    expect(firstChill(day, settings)).toMatchObject({
+      status: 'unknown',
+      wouldSlip: true,
+      app: IG,
+    });
   });
 });
 
@@ -116,12 +126,14 @@ describe('Not Junk', () => {
 });
 
 describe('No Junk until work is done', () => {
-  test('Earned or Clean is kept, Slip is missed, a sick day is skipped', () => {
+  test('Earned or Clean is kept, Slip is missed, Unknown and a sick day are skipped', () => {
     const late = input(inApp(IG, '15:00', '15:10'));
     expect(noJunkUntilWorkVerdict(firstChill(late, settings), true)).toBe('kept');
     expect(noJunkUntilWorkVerdict(firstChill(input([]), settings), true)).toBe('kept');
-    const early = input(inApp(IG, '12:00', '12:10'));
+    const early = input(inApp(IG, '12:00', '12:10'), { junkReason: 'bored' });
     expect(noJunkUntilWorkVerdict(firstChill(early, settings), true)).toBe('missed');
+    const unanswered = input(inApp(IG, '12:00', '12:10'));
+    expect(noJunkUntilWorkVerdict(firstChill(unanswered, settings), true)).toBeNull();
     const sick = input(inApp(IG, '12:00', '12:10'), { dayType: 'sick' });
     expect(noJunkUntilWorkVerdict(firstChill(sick, settings), true)).toBeNull();
   });
@@ -138,15 +150,15 @@ describe('reason chips on a would-be Slip', () => {
   const slipDay = (junkReason: DayInput['junkReason']) =>
     input(inApp(IG, '12:00', '12:10'), { junkReason });
 
-  test('no answer: Slip, and the chips are offered', () => {
+  test('no answer: Unknown, never a Slip by default, and the chips are offered', () => {
     expect(firstChill(slipDay(null), settings)).toMatchObject({
-      status: 'slip',
+      status: 'unknown',
       wouldSlip: true,
       reason: null,
     });
   });
 
-  test('WORK makes it Earned; GROGGY and BORED leave it a Slip', () => {
+  test('DID WORK FIRST makes it Earned; GROGGY and BORED make it a Slip', () => {
     expect(firstChill(slipDay('work'), settings)).toMatchObject({
       status: 'earned',
       wouldSlip: true,
@@ -168,11 +180,13 @@ describe('reason chips on a would-be Slip', () => {
     expect(noJunkUntilWorkVerdict(firstChill(day, settings), false)).toBe('kept');
   });
 
-  test('the protocol waits for the day to end: WORK kept, unanswered missed', () => {
+  test('the protocol waits for the day to end: WORK kept, GROGGY missed, unanswered skipped', () => {
     expect(noJunkUntilWorkVerdict(firstChill(slipDay('work'), settings), false)).toBeNull();
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay('groggy'), settings), false)).toBeNull();
     expect(noJunkUntilWorkVerdict(firstChill(slipDay('work'), settings), true)).toBe('kept');
-    expect(noJunkUntilWorkVerdict(firstChill(slipDay(null), settings), true)).toBe('missed');
     expect(noJunkUntilWorkVerdict(firstChill(slipDay('groggy'), settings), true)).toBe('missed');
+    // Unknown: left out of the protocol's trial, never marked.
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay(null), settings), true)).toBeNull();
   });
 
   test('Not Junk on the first open moves First Junk, and its reason goes with the day', () => {

@@ -41,7 +41,19 @@ describe('recovery damage', () => {
       settings,
     );
     expect(damage.junkMinutes).toBe(80);
-    expect(damage.line(clock, () => 'Instagram')).toBe('Slip · 11:40 · Instagram · 1h 20m Junk');
+    // Unanswered it's Unknown, never missed; a missed one was answered GROGGY or BORED.
+    const missed = recoveryDamage(
+      'no_junk_until_work',
+      {
+        ...input([
+          ...use(IG, '2026-10-15T11:40', '2026-10-15T12:00'),
+          ...use(IG, '2026-10-15T20:00', '2026-10-15T21:00'),
+        ]),
+        junkReason: 'groggy',
+      },
+      settings,
+    );
+    expect(missed.line(clock, () => 'Instagram')).toBe('Slip · 11:40 · Instagram · 1h 20m Junk');
   });
 
   test('Phone off by 04:00: in use until 04:40, 40m of it Junk', () => {

@@ -40,10 +40,7 @@ import {
   medianScreenSession,
 } from '@/tracking/report';
 import { type DayReport, useAppNames, useDayReport } from '@/tracking/use-day-report';
-import {
-  formatClock,
-  formatDayLabel,
-} from '@/time';
+import { formatClock, formatDayLabel } from '@/time';
 import { colors, Text } from '@/ui';
 
 type Ready = Extract<DayReport, { status: 'ready' }>;
@@ -346,7 +343,7 @@ function Details({ report }: { report: Ready }) {
       afterWake: s.firstJunkAfterWake!,
       junk: s.junk,
       today: 'today' in s,
-      sleepless: s.wake.status === 'sleepless',
+      hollow: s.wake.status === 'sleepless' || s.chill.status === 'unknown',
     }));
 
   return (
@@ -599,11 +596,12 @@ function useVerdict(report: Ready, names: Map<string, string>) {
   let title = 'Clean';
   let detail = `${focusAmount(stats.focus)} / ${target}m focus · no Junk yet`;
   let progress = Math.min(1, stats.focus / target);
-  if (chill.status === 'earned' || chill.status === 'slip') {
+  if (chill.status === 'earned' || chill.status === 'slip' || chill.status === 'unknown') {
     const app = appName(names, chill.app);
     const at = formatClock(chill.at, settings.timeZone);
-    tone = chill.status === 'earned' ? 'good' : 'bad';
-    title = chill.status === 'earned' ? 'Earned' : 'Slip';
+    // Unknown: a would-be Slip with no answer. Neutral, never a Slip by default.
+    tone = chill.status === 'earned' ? 'good' : chill.status === 'slip' ? 'bad' : 'neutral';
+    title = chill.status === 'earned' ? 'Earned' : chill.status === 'slip' ? 'Slip' : 'Unknown';
     if (chill.rule.kind === 'focus') {
       detail = `${focusAmount(chill.rule.minutes)} / ${target}m focus · first Junk ${at} · ${app}`;
       progress = Math.min(1, chill.rule.minutes / target);
@@ -615,8 +613,9 @@ function useVerdict(report: Ready, names: Map<string, string>) {
       detail = `No focus · first Junk ${at} · ${app} · ${sinceWake} ${wake} · limit ${afterWake(chill.rule.afterWakeMin)}`;
       progress = chill.status === 'earned' ? 1 : 0;
     }
-    // A would-be Slip's answer: WORK made it Earned.
-    if (chill.reason) detail += ` · ${chill.reason.toUpperCase()}`;
+    // A would-be Slip's answer: DID WORK FIRST made it Earned.
+    if (chill.reason) detail += ` · ${REASON_LABEL[chill.reason]}`;
+    if (chill.status === 'unknown') progress = 0;
   }
   const palette = {
     good: {
@@ -727,6 +726,8 @@ function Section({
     </View>
   );
 }
+
+const REASON_LABEL = { work: 'DID WORK FIRST', groggy: 'GROGGY', bored: 'BORED' } as const;
 
 const CLASS_LABEL = { growth: 'Growth', neutral: 'Neutral', junk: 'Junk' } as const;
 const CLASS_COLOR = {
