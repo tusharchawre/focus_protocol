@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { JunkHeatmap, JunkScatter } from '@/components/day-report/charts';
 import { DayCarousel } from '@/components/day-report/day-carousel';
 import { Delta } from '@/components/day-report/delta';
 import {
@@ -14,9 +13,6 @@ import {
   downtimeMinutes,
   nowMinute,
   focusAmount,
-  hourClock,
-  dayMinuteClock,
-  shortDay,
 } from '@/components/day-report/format';
 import { BAR_COLORS, HourChart, OUTLINE_COLORS } from '@/components/day-report/hour-chart';
 import { Bone, Breathing, SectionBone } from '@/components/day-report/skeleton';
@@ -32,10 +28,6 @@ import { useSettings } from '@/settings/provider';
 import {
   appRows,
   asOfSameTime,
-  FRESH_UNLOCK,
-  junkBuckets,
-  junkCluster,
-  leadIns,
   longestFocus,
   medianScreenSession,
 } from '@/tracking/report';
@@ -118,13 +110,10 @@ function ReportSkeleton() {
   );
 }
 
-/** Placeholders for the sections below the Timeline, about their real heights. */
+/** Placeholder for App Usage below the Timeline, about its real height. */
 function DetailsSkeleton() {
   return (
     <Breathing>
-      <SectionBone height={170} titleWidth={170} />
-      <SectionBone height={190} titleWidth={140} />
-      <SectionBone height={140} />
       <SectionBone height={260} titleWidth={110} />
     </Breathing>
   );
@@ -299,144 +288,24 @@ function Report({
   );
 }
 
-/** Everything below the Timeline: heavier, so it renders once the sheet is up. */
+/**
+ * Below the Timeline, today only: App Usage and calls / hotspot. Renders once the sheet is up.
+ * The week-shaped sections (trend, heatmap, First-Junk Impact, Session Profile) are the Review's.
+ */
 function Details({ report }: { report: Ready }) {
-  const settings = useSettings();
-  const { timeZone, dayBoundaryHour } = settings;
+  const { timeZone } = useSettings();
   const { stats, avg, today, history } = report;
   const hasAvg = avg.days > 0 && stats.dayType === 'normal';
-  const week = history.slice(0, 7);
-  const cutoff = afterWake(settings.earnedAfterWakeMin);
-
-  const buckets = junkBuckets(today);
-  const leads = leadIns(today);
   // Each app against earlier days up to the same time of day.
   const apps = appRows(
     today,
-    week.map((h) => asOfSameTime(h.input, today)),
+    history.slice(0, 7).map((h) => asOfSameTime(h.input, today)),
   );
   // Names only for the apps this report shows.
-  const names = useAppNames([
-    ...apps.map((a) => a.app),
-    ...leads.map((l) => l.app).filter((app) => app !== FRESH_UNLOCK),
-    ...(stats.firstJunk ? [stats.firstJunk.app] : []),
-  ]);
-  const heatRows = [
-    {
-      label: 'Today',
-      today: true,
-      hours: report.bars.map((b) => b.junk),
-      muted: stats.dayType !== 'normal',
-    },
-    ...week.map((h, i) => ({
-      label: shortDay(h.input.day),
-      today: false,
-      hours: report.heat[i],
-      muted: h.stats.dayType !== 'normal',
-    })),
-  ];
-  // Sick days and days off are drawn (grey) but left out of the peak.
-  const cluster = junkCluster(heatRows.filter((r) => !r.muted).map((r) => r.hours));
-  const scatter = [...history.map((h) => h.stats), { ...stats, today: true }]
-    .filter((s) => s.firstJunkAfterWake !== null && s.dayType === 'normal')
-    .map((s) => ({
-      afterWake: s.firstJunkAfterWake!,
-      junk: s.junk,
-      today: 'today' in s,
-      hollow: s.wake.status === 'sleepless' || s.chill.status === 'unknown',
-    }));
+  const names = useAppNames(apps.map((a) => a.app));
 
   return (
     <>
-      {scatter.length >= 3 ? (
-        <Section title={`FIRST-JUNK IMPACT · ${history.length}D`}>
-          <JunkScatter
-            points={scatter}
-            cutoff={settings.earnedAfterWakeMin}
-            averages={report.earlyCost}
-          />
-          {report.earlyCost ? (
-            <Text size={13} color={colors.muted} style={styles.insight} tabular>
-              Avg Junk · first &lt; {cutoff}{' '}
-              <Text size={13} color={colors.offTaskSoftText}>
-                {duration(report.earlyCost.before)}
-              </Text>
-              {' · '}≥ {cutoff}{' '}
-              <Text size={13} color={colors.goodSoftText}>
-                {duration(report.earlyCost.after)}
-              </Text>
-              {` · ${report.earlyCost.beforeDays}d vs ${report.earlyCost.afterDays}d`}
-            </Text>
-          ) : null}
-        </Section>
-      ) : null}
-
-      {cluster ? (
-        <Section title={`JUNK HEATMAP · ${heatRows.length}D`}>
-          <JunkHeatmap rows={heatRows} boundaryHour={dayBoundaryHour} cluster={cluster} />
-          <Text size={13} color={colors.muted} style={styles.insight} tabular>
-            Peak{' '}
-            <Text size={13} color={colors.text}>
-              {hourClock(cluster.startHour, dayBoundaryHour)}–
-              {hourClock(cluster.endHour, dayBoundaryHour)}
-            </Text>
-            {' · '}
-            <Text size={13} color={colors.offTaskSoftText}>
-              {Math.round(cluster.share * 100)}%
-            </Text>{' '}
-            of Junk
-          </Text>
-        </Section>
-      ) : null}
-
-      {buckets.some((b) => b.count > 0) ? (
-        <Section title={`SESSION PROFILE · ${buckets.reduce((s, b) => s + b.count, 0)}`}>
-          {buckets.map((b) => (
-            <View key={b.label} style={styles.bucket}>
-              <Text size={13} color={colors.muted} style={styles.bucketLabel}>
-                {b.label}
-              </Text>
-              <View style={styles.bucketTrack}>
-                <View
-                  style={[
-                    styles.bucketFill,
-                    {
-                      width: `${(b.minutes / Math.max(...buckets.map((x) => x.minutes), 1)) * 100}%`,
-                    },
-                  ]}
-                />
-              </View>
-              <Text size={13} tabular style={styles.bucketCount}>
-                {b.count}×
-              </Text>
-              <Text size={13} color={colors.muted} tabular style={styles.bucketMinutes}>
-                {b.minutes}m
-              </Text>
-            </View>
-          ))}
-
-          {leads.length > 0 ? (
-            <>
-              <Text size={12} color={colors.muted} style={[styles.caps, styles.subTitle]}>
-                TRIGGERS
-              </Text>
-              <View style={styles.chips}>
-                {leads.slice(0, 6).map((l) => (
-                  <View key={l.app} style={styles.chip}>
-                    <Text size={13} tabular>
-                      {leadName(names, l.app)}{' '}
-                      <Text size={13} color={colors.muted}>
-                        {l.count}
-                      </Text>
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </>
-          ) : null}
-        </Section>
-      ) : null}
-
       {apps.length > 0 ? (
         <View>
           <View style={[styles.tableRow, styles.tableHead]}>
@@ -482,90 +351,6 @@ function Details({ report }: { report: Ready }) {
           ))}
         </View>
       ) : null}
-
-      <View>
-        <View style={[styles.tableRow, styles.tableHead]}>
-          <Text size={11} color={colors.muted} style={[styles.flex, styles.caps]}>
-            7-DAY TREND
-          </Text>
-          <Text size={11} color={colors.muted} style={[styles.colFirst, styles.caps]}>
-            1ST JUNK
-          </Text>
-          <Text size={11} color={colors.muted} style={[styles.colSmall, styles.caps]}>
-            FOCUS
-          </Text>
-          <Text size={11} color={colors.muted} style={[styles.colSmall, styles.caps]}>
-            JUNK
-          </Text>
-          <Text size={11} color={colors.muted} style={[styles.colScreen, styles.caps]}>
-            SCREEN
-          </Text>
-        </View>
-        {[
-          { label: 'Today', stats },
-          ...week.slice(0, 6).map((h) => ({ label: shortDay(h.stats.day), stats: h.stats })),
-        ].map(({ label, stats: s }, i) => (
-          <View key={label} style={[styles.tableRow, styles.dayLine]}>
-            <Text size={13} color={i === 0 ? colors.text : colors.muted} style={styles.flex}>
-              {label}
-            </Text>
-            <Text
-              size={13}
-              tabular
-              color={s.dayType !== 'normal' ? colors.muted : undefined}
-              style={styles.colFirst}>
-              {s.dayType !== 'normal'
-                ? s.dayType
-                : s.firstJunk
-                  ? formatClock(s.firstJunk.at, timeZone)
-                  : s.hasData
-                    ? 'none'
-                    : '–'}
-            </Text>
-            <Text
-              size={13}
-              tabular
-              color={
-                s.focusBefore >= settings.focusMinutesBeforeChill
-                  ? colors.goodSoftText
-                  : colors.text
-              }
-              style={styles.colSmall}>
-              {s.hasData ? focusAmount(s.focusBefore) : '–'}
-            </Text>
-            <Text size={13} tabular style={styles.colSmall}>
-              {s.hasData ? duration(s.junk) : '–'}
-            </Text>
-            <Text size={13} color={colors.muted} tabular style={styles.colScreen}>
-              {s.hasData ? duration(s.screen) : '–'}
-            </Text>
-          </View>
-        ))}
-        {hasAvg ? (
-          <View style={[styles.tableRow, styles.dayLine, styles.avgLine]}>
-            <Text size={13} color={colors.muted} style={styles.flex}>
-              7-day avg
-            </Text>
-            <Text size={13} color={colors.muted} tabular style={styles.colFirst}>
-              {avg.firstJunkMinute !== null
-                ? dayMinuteClock(avg.firstJunkMinute, dayBoundaryHour)
-                : '–'}
-            </Text>
-            <Text size={13} color={colors.muted} tabular style={styles.colSmall}>
-              {focusAmount(avg.focusBefore)}
-            </Text>
-            <Text size={13} color={colors.muted} tabular style={styles.colSmall}>
-              {duration(avg.junk)}
-            </Text>
-            <Text size={13} color={colors.muted} tabular style={styles.colScreen}>
-              {duration(avg.screen)}
-            </Text>
-          </View>
-        ) : null}
-        <Text size={12} color={colors.muted} style={styles.footnote}>
-          Focus = before first Junk · green ≥ {settings.focusMinutesBeforeChill}m
-        </Text>
-      </View>
 
       {report.utility.map((u) => (
         <View key={`${u.app}-${u.start}`} style={styles.utility}>
@@ -736,8 +521,6 @@ const CLASS_COLOR = {
   junk: colors.offTaskSoftText,
 } as const;
 
-const leadName = (names: Map<string, string>, app: string) =>
-  app === FRESH_UNLOCK ? 'Fresh unlock' : appName(names, app);
 
 function sessionLength(msValue: number) {
   const s = Math.round(msValue / 1000);
@@ -835,53 +618,6 @@ const styles = StyleSheet.create({
   legendOutline: {
     borderWidth: 1,
   },
-  insight: {
-    lineHeight: 20,
-  },
-  bucket: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  bucketLabel: {
-    width: 54,
-  },
-  bucketTrack: {
-    flex: 1,
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: 'rgba(245,245,245,0.06)',
-    overflow: 'hidden',
-  },
-  bucketFill: {
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: colors.offTask,
-  },
-  bucketCount: {
-    width: 44,
-    textAlign: 'right',
-  },
-  bucketMinutes: {
-    width: 40,
-    textAlign: 'right',
-  },
-  subTitle: {
-    marginTop: 8,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.chipBorder,
-    backgroundColor: colors.chip,
-  },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -909,29 +645,6 @@ const styles = StyleSheet.create({
     width: 62,
     alignItems: 'flex-end',
     textAlign: 'right',
-  },
-  colFirst: {
-    width: 74,
-    textAlign: 'right',
-  },
-  colSmall: {
-    width: 52,
-    textAlign: 'right',
-  },
-  colScreen: {
-    width: 56,
-    textAlign: 'right',
-  },
-  dayLine: {
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-  },
-  avgLine: {
-    borderTopColor: colors.chipBorder,
-  },
-  footnote: {
-    marginTop: 6,
   },
   sectionTitleGap: {
     marginBottom: 8,

@@ -183,3 +183,43 @@ describe('week rows', () => {
     expect(row).toMatchObject({ total: 210, target: 210 });
   });
 });
+
+describe('7-dot strip', () => {
+  test('done, partial, missed, paused and open, Mon–Sun', () => {
+    // Fri 16 is today. Mon done, Tue partial, Wed nothing (missed), Thu sick (paused), Fri open
+    // (today, nothing yet), Sat and Sun to come.
+    const h = habit({ type: 'timed', quota: 30 });
+    const marked = new Map([['2026-10-15', 'sick' as const]]);
+    const [row] = weekRows(
+      input([h], { [h.id]: { '2026-10-12': 30, '2026-10-13': 10 } }, { marked }),
+      THIS_WEEK,
+    );
+    expect(row.days).toEqual(['done', 'partial', 'missed', 'paused', 'open', 'open', 'open']);
+  });
+
+  test('a day off pauses only work habits; days before the habit and unscheduled days are open', () => {
+    const focus = habit({ type: 'timed', quota: 60, isFocus: true });
+    const gym = habit({
+      type: 'check',
+      schedule: { kind: 'days', days: 0b0001001 },
+      createdDay: '2026-10-13',
+    });
+    const marked = new Map([['2026-10-13', 'off' as const]]);
+    const rows = weekRows(input([focus, gym], {}, { marked }), THIS_WEEK);
+    expect(rows.map((r) => r.days.slice(0, 5))).toEqual([
+      ['missed', 'paused', 'missed', 'missed', 'open'],
+      // Gym is Mondays and Thursdays, made on Tuesday: only Thursday was asked for.
+      ['open', 'open', 'open', 'missed', 'open'],
+    ]);
+  });
+
+  test('a weekly habit is never missed on a given day; a day goes by its quota then', () => {
+    const h = habit({ type: 'timed', quota: 30, schedule: { kind: 'weekly', timesPerWeek: 3 } });
+    const changes: QuotaChange[] = [{ id: 1, habitId: h.id, fromDay: '2026-10-14', quota: 20 }];
+    const [row] = weekRows(
+      input([h], { [h.id]: { '2026-10-13': 20, '2026-10-14': 20 } }, { changes }),
+      THIS_WEEK,
+    );
+    expect(row.days.slice(0, 5)).toEqual(['open', 'partial', 'done', 'open', 'open']);
+  });
+});

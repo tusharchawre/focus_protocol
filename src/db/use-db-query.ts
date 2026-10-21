@@ -159,3 +159,24 @@ export function useDbQuery<T>(
   // First frame for this key: whatever is cached (possibly stale; a fresh copy is on its way).
   return cacheFor(db).get(key)?.data as T | undefined;
 }
+
+/**
+ * Loads `key` into the shared cache without a screen asking for it (e.g. the week next to the
+ * one shown, when idle), so a later useDbQuery for it has it on its first frame. A result still
+ * fresh for its topics is reused, not read again.
+ */
+export function prefetchDbQuery<T>(
+  db: SQLiteDatabase,
+  key: string,
+  query: (db: SQLiteDatabase) => Promise<T>,
+  topics: DbTopic[],
+): Promise<T> {
+  watchDataVersion(db);
+  const stamp = stampFor(topics.join(','));
+  const cached = cacheFor(db).get(key);
+  if (cached?.stamp === stamp) return Promise.resolve(cached.data as T);
+  return load(db, key, stamp, () => query(db)).then((data) => {
+    remember(db, key, { data, stamp });
+    return data;
+  });
+}

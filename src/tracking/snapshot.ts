@@ -10,12 +10,11 @@ type Ready = {
   status: 'ready';
   today: DayInput;
   history: unknown[];
-  heat: number[][];
   pastUnconfirmed: unknown[];
 };
 
 /** Bumped when the report's shape changes, so an older snapshot is ignored, not misread. */
-const VERSION = 3;
+const VERSION = 4;
 
 type Snapshot<T> = { version: number; device: string; day: string; report: T };
 
@@ -52,7 +51,6 @@ export function saveSnapshot<T extends Ready>(device: string, report: T) {
       ...report,
       today: { ...report.today, events: [], rules: new Map() },
       history: [],
-      heat: [],
       pastUnconfirmed: [],
     },
   };

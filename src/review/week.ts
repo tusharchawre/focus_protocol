@@ -49,8 +49,17 @@ export function shownWeek(range: { first: Day; latest: Day }, picked: Day | null
   return picked && picked >= range.first && picked <= range.latest ? picked : range.latest;
 }
 
+/**
+ * One day in a row's 7-dot strip: done, partial (some but not the day's quota), missed (a
+ * scheduled day gone by with nothing), paused (sick day, or a work habit on a day off), or open
+ * (to come, today so far, before the habit existed, or a day it isn't asked for).
+ */
+export type DayDot = 'done' | 'partial' | 'missed' | 'paused' | 'open';
+
 export type WeekRow = {
   habit: Habit;
+  /** Mon–Sun (the week's order). */
+  days: DayDot[];
   /** Done so far this week (to today): minutes (timed), count (count) or days done (check). */
   total: number;
   /** What the week adds up to: its quotas over the scheduled days, paused days left out. */
@@ -63,6 +72,18 @@ const valueOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
 /** Whether the habit counts that day: made by then and not paused by a sick day or a day off. */
 const liveOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
   day >= habit.createdDay && !pausedOn(input.marked.get(day), habit);
+
+function dotOn(input: HabitWeekInput, habit: Habit, day: Day): DayDot {
+  if (day > input.today || day < habit.createdDay) return 'open';
+  if (pausedOn(input.marked.get(day), habit)) return 'paused';
+  const value = valueOn(input, habit, day);
+  if (value > 0 && isDone(habitOn(habit, input.changes, day), value)) return 'done';
+  if (value > 0) return 'partial';
+  // A weekly habit isn't asked for on any one day; today isn't over.
+  return habit.schedule.kind === 'days' && isScheduledOn(habit, day) && day < input.today
+    ? 'missed'
+    : 'open';
+}
 
 /**
  * One row per growth habit for the week starting `start` (maintenance and routines are Today's;
@@ -85,6 +106,7 @@ export function weekRows(input: HabitWeekInput, start: Day): WeekRow[] {
         const scheduled = live.filter((d) => isScheduledOn(habit, d)).length;
         return {
           habit,
+          days: days.map((d) => dotOn(input, habit, d)),
           total,
           target: weekly !== null ? Math.min(weekly, live.length) : scheduled,
         };
@@ -98,7 +120,7 @@ export function weekRows(input: HabitWeekInput, start: Day): WeekRow[] {
           : live
               .filter((d) => isScheduledOn(habit, d))
               .reduce((sum, d) => sum + (quotaOn(habit, input.changes, d) ?? 1), 0);
-      return { habit, total, target };
+      return { habit, days: days.map((d) => dotOn(input, habit, d)), total, target };
     })
     .filter((row) => row.target > 0);
 }
