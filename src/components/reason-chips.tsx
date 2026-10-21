@@ -21,11 +21,21 @@ const CHIPS: { reason: JunkReason; label: string }[] = [
 
 /**
  * On a would-be Slip, why the first Junk came first: DID WORK FIRST makes it Earned, GROGGY or
- * BORED a Slip; unanswered it's Unknown (also after 04:00). No verdict on the card: the picked
+ * BORED a Slip; unanswered it's Unknown (also after 04:00). NOT JUNK, in neutral, marks the
+ * session Not Junk instead. No verdict on the card: the picked
  * chip's colour is the answer. Tapping it again clears it. Each pick is a new first_junk_reason
  * row; shown at once, saved behind.
  */
-export function ReasonChips({ chill, today }: { chill: Judged; today: DayInput }) {
+export function ReasonChips({
+  chill,
+  today,
+  onNotJunk,
+}: {
+  chill: Judged;
+  today: DayInput;
+  /** NOT JUNK: same as holding the First Junk time (First Junk moves on; Undo on Today). */
+  onNotJunk: () => void;
+}) {
   const db = useSQLiteContext();
   // The pick shows at once; the reload confirms it.
   const [picked, setPicked] = useState<{ reason: JunkReason | null; from: JunkReason | null }>();
@@ -75,6 +85,16 @@ export function ReasonChips({ chill, today }: { chill: Judged; today: DayInput }
           </PressableScale>
         );
       })}
+      <PressableScale
+        onPress={onNotJunk}
+        accessibilityRole="button"
+        accessibilityLabel="Not Junk"
+        hitSlop={CHIP_SLOP}
+        style={styles.chip}>
+        <Text size={12} weight={500} color={colors.text} style={styles.caps}>
+          NOT JUNK
+        </Text>
+      </PressableScale>
     </View>
   );
 }

@@ -15,8 +15,6 @@ export type HabitWeekInput = {
   totals: ReadonlyMap<number, ReadonlyMap<Day, number>>;
   /** Sick days and days off: the habits they pause (see pausedOn) are left out those days. */
   marked: ReadonlyMap<Day, DayType>;
-  /** The wake-up routine, whose habits get rows like the growth quotas. */
-  wakeUpRoutineId: number | null;
   today: Day;
   weekStartsOn: WeekStartsOn;
 };
@@ -67,19 +65,15 @@ const liveOn = (input: HabitWeekInput, habit: Habit, day: Day) =>
   day >= habit.createdDay && !pausedOn(input.marked.get(day), habit);
 
 /**
- * One row per habit for the week starting `start`, in the same set and order as Today: the
- * wake-up routine, then the growth quotas. Protocols aren't here. A habit with nothing to do
- * that week (made later, nothing scheduled) has no row.
+ * One row per growth habit for the week starting `start` (maintenance and routines are Today's;
+ * protocols are kept or missed, not totalled). A habit with nothing to do that week (made
+ * later, nothing scheduled) has no row.
  */
 export function weekRows(input: HabitWeekInput, start: Day): WeekRow[] {
   const days = weekDays(start);
   const soFar = days.filter((d) => d <= input.today);
-  const shown = input.habits.filter((h) => !h.archived && h.type !== 'avoid');
-  const wakeUp = shown.filter(
-    (h) => input.wakeUpRoutineId !== null && h.routineId === input.wakeUpRoutineId,
-  );
-  const growth = shown.filter((h) => h.category === 'growth' && !wakeUp.includes(h));
-  return [...wakeUp, ...growth]
+  return input.habits
+    .filter((h) => !h.archived && h.type !== 'avoid' && h.category === 'growth')
     .map((habit) => {
       const live = days.filter((d) => liveOn(input, habit, d));
       const liveSoFar = soFar.filter((d) => liveOn(input, habit, d));

@@ -46,7 +46,6 @@ function input(
       Object.entries(values).map(([id, byDay]) => [Number(id), new Map(Object.entries(byDay))]),
     ),
     marked: new Map(),
-    wakeUpRoutineId: null,
     today: TODAY,
     weekStartsOn: 1,
     ...extra,
@@ -140,16 +139,12 @@ describe('week rows', () => {
     ]);
   });
 
-  test('wake-up routine first, then growth; protocols and other maintenance left out', () => {
+  test('growth habits only: no maintenance, routines or protocols', () => {
     const water = habit({ name: 'Water', category: 'maintenance', routineId: 4 });
-    const hair = habit({ name: 'Hair', category: 'maintenance', routineId: 5 });
     const ai = habit({ name: 'AI course', type: 'timed', quota: 60 });
     const protocol = habit({ name: 'No Junk', type: 'avoid', autoCheck: 'no_junk_until_work' });
-    const rows = weekRows(
-      input([ai, hair, protocol, water], {}, { wakeUpRoutineId: 4 }),
-      THIS_WEEK,
-    );
-    expect(rows.map((r) => r.habit.name)).toEqual(['Water', 'AI course']);
+    const rows = weekRows(input([ai, protocol, water], {}), THIS_WEEK);
+    expect(rows.map((r) => r.habit.name)).toEqual(['AI course']);
   });
 
   test('a habit made after the week has no row; one made mid-week counts from then', () => {

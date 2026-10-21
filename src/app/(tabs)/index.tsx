@@ -77,8 +77,7 @@ export default function TodayScreen() {
 
   // Until habits and routines are read, show the card empty, not "No habits today".
   const loaded = habits !== undefined && routines !== undefined;
-  const wakeUpRoutine = routines?.find((r) => r.trigger === 'wake_up');
-  const rows = todayRows(habits ?? [], wakeUpRoutine?.id ?? null);
+  const rows = todayRows(habits ?? [], routines ?? []);
   // A sick day pauses every habit; a day off only the work ones.
   const live = rows.filter((r) => !r.paused);
   const rowsDone = live.filter((r) => r.done).length;
@@ -168,7 +167,7 @@ export default function TodayScreen() {
             </View>
             {!loaded ? null : rows.length > 0 ? (
               rows.map((r) => (
-                <View key={r.id} style={styles.habitRow}>
+                <View key={r.key} style={styles.habitRow}>
                   <Text
                     size={15}
                     numberOfLines={1}

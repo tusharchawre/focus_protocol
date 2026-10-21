@@ -333,12 +333,20 @@ function NoFocusCard({ report }: { report: Ready }) {
 /** The chips, on a would-be Slip of a judged day. */
 function Reasons({ report }: { report: Ready }) {
   const chill = report.stats.chill;
-  if (report.stats.dayType !== 'normal') return null;
-  if (chill.status !== 'earned' && chill.status !== 'slip' && chill.status !== 'unknown') {
-    return null;
-  }
-  if (!chill.wouldSlip) return null;
-  return <ReasonChips chill={chill} today={report.today} />;
+  const judged =
+    chill.status === 'earned' || chill.status === 'slip' || chill.status === 'unknown'
+      ? chill
+      : null;
+  const names = useAppNames(judged ? [judged.app] : []);
+  const notJunk = useNotJunkHold(report.today.day, judged);
+  if (report.stats.dayType !== 'normal' || !judged?.wouldSlip) return null;
+  return (
+    <ReasonChips
+      chill={judged}
+      today={report.today}
+      onNotJunk={() => notJunk?.(appName(names, judged.app))}
+    />
+  );
 }
 
 /** "14:20 Instagram". Tap opens the report like the rest of the card; hold marks it Not Junk. */
