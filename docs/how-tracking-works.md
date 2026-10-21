@@ -248,8 +248,9 @@ These are all in `src/tracking/derive.test.ts`.
                    fresh numbers roll in when SQLite answers (src/tracking/snapshot.ts)
  sheet         ──▶ verdict, tiles, Timeline render at once; the rest after the sheet is up
                    (skeleton blocks until then, same positions, no layout shift)
- Review        ──▶ switcher, stat line, habit rows on frame one; the four sections from the
-                   next frame, each a fixed-height card whose skeleton has the same height
+ Review        ──▶ switcher, stat line, habit rows on frame one; the four sections (the
+                   sheet's own, moved) from the next frame, skeleton blocks until then. A week
+                   switch redraws the top at once and the charts just after (useDeferredValue)
  stable inputs ──▶ a reload hands back the same event arrays (and app tags) when nothing in
                    them changed, and a finished day's `now` stops at its end, so every cache
                    keyed on them hits; each day's stats, Unconfirmed windows, heatmap row
@@ -257,8 +258,9 @@ These are all in `src/tracking/derive.test.ts`.
                    shared by the Activity sheet and the Review
  review weeks  ──▶ one derived report per week key and loaded days (the loaded arrays
                    change only on a write to the week's topics or another connection's write,
-                   seen via data_version). A cold week derives a day per idle moment; then the
-                   weeks either side load and derive when idle (src/review/use-week-report.ts)
+                   seen via data_version). A cold week derives in 8 ms idle slices; then the
+                   weeks either side load and derive when idle (src/review/use-week-report.ts).
+                   Out of sight (another tab) it neither reads nor derives (useDbQuery paused)
  answers       ──▶ shown at once from a shared store (stamp → fold → Undo), written in the
                    background; screens reload once, ~1s after the last answer
  settings      ──▶ one object until a setting really changes (sync bookkeeping doesn't count),

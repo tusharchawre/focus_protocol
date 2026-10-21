@@ -67,19 +67,29 @@ function deriveWeek(key: string, start: Day, today: Day, loaded: DayInput[], set
   return value;
 }
 
+/** Work per idle moment: enough for a few cold days, short enough not to hold a frame. */
+const SLICE_MS = 8;
+
 /**
- * Derives the window's days one per idle moment (each is a few ms on a phone), so a cold week
- * never blocks taps, then calls `done`. Returns a cancel.
+ * Derives the window's days in idle moments, as many per moment as fit in SLICE_MS (a cold
+ * week takes two or three on a phone), so it never blocks taps, then calls `done`. Returns a
+ * cancel.
  */
 function deriveInIdle(start: Day, loaded: DayInput[], settings: Settings, done: () => void) {
   let cancelled = false;
   let idle: number | undefined;
   const step = () => {
     if (cancelled) return;
-    const next = loaded.find((d) => !weekDayDerived(d, start, settings));
-    if (!next) return done();
-    deriveWeekDay(next, start, settings);
-    idle = requestIdleCallback(step);
+    const started = Date.now();
+    for (const day of loaded) {
+      if (weekDayDerived(day, start, settings)) continue;
+      if (Date.now() - started > SLICE_MS) {
+        idle = requestIdleCallback(step);
+        return;
+      }
+      deriveWeekDay(day, start, settings);
+    }
+    done();
   };
   idle = requestIdleCallback(step);
   return () => {
@@ -91,12 +101,14 @@ function deriveInIdle(start: Day, loaded: DayInput[], settings: Settings, done: 
 /**
  * The tracking half of the Review for the week starting `start`: undefined while loading, null
  * where there's no phone tracking (iPhone, Expo Go, permission off). A week not seen before
- * derives a day per idle moment (the last copy of it stands meanwhile); once it's in, the
- * weeks either side (within `range`) load and derive the same way.
+ * derives in idle time slices (the last copy of it stands meanwhile); once it's in, the weeks
+ * either side (within `range`) load and derive the same way.
  */
 export function useWeekReport(
   start: Day,
   range: { first: Day; latest: Day },
+  /** Out of sight (another tab): no reads, no derivation, no prefetch; the last report stands. */
+  paused = false,
 ): WeekReport | null | undefined {
   const db = useSQLiteContext();
   const settings = useSettings();
@@ -108,6 +120,7 @@ export function useWeekReport(
     tracked ? key : 'review-week:none',
     tracked ? loadWeek(source, settings, start, today) : async () => NO_DAYS,
     topicsFor(start, today),
+    { paused },
   );
   const ready = tracked && loaded !== undefined && weekReady(key, start, loaded, settings);
   const value =
@@ -120,13 +133,13 @@ export function useWeekReport(
   // A day not derived yet: derive the window in idle moments, then render again.
   const [, setDerived] = useState<DayInput[] | null>(null);
   useEffect(() => {
-    if (!tracked || !loaded || ready) return;
+    if (paused || !tracked || !loaded || ready) return;
     return deriveInIdle(start, loaded, settings, () => setDerived(loaded));
-  }, [tracked, loaded, ready, start, settings]);
+  }, [paused, tracked, loaded, ready, start, settings]);
 
   // Shown and derived: warm the weeks either side, one after the other.
   useEffect(() => {
-    if (!tracked || !ready) return;
+    if (paused || !tracked || !ready) return;
     const neighbours = [addDays(start, -7), addDays(start, 7)].filter(
       (w) => w >= range.first && w <= range.latest,
     );
@@ -155,7 +168,7 @@ export function useWeekReport(
       cancelStep?.();
       if (idle !== undefined) cancelIdleCallback(idle);
     };
-  }, [db, tracked, ready, start, today, range.first, range.latest, source, settings]);
+  }, [db, paused, tracked, ready, start, today, range.first, range.latest, source, settings]);
 
   if (!tracked) return null;
   return value;

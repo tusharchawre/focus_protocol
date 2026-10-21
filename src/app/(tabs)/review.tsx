@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 
 import { duration } from '@/components/day-report/format';
 import { WeekSections, WeekSectionsSkeleton } from '@/components/review/week-sections';
@@ -47,10 +48,14 @@ export default function ReviewScreen() {
 function ReviewScreenContent() {
   const settings = useSettings();
   const today = useToday();
+  // Native tabs stay mounted: out of sight, nothing here reads or derives (a sync would
+  // otherwise reload two weeks of tracking behind Today's back).
+  const paused = !useIsFocused();
   const data = useDbQuery(
     `review-habits:${today}`,
     (db) => loadReviewHabits(db, settings, '0000-01-01', today),
     ['habits', 'logs', 'answers', 'sessions', 'routines', 'settings'],
+    { paused },
   );
   const input = data ? { ...data, today, weekStartsOn: settings.weekStartsOn } : null;
   const range = reviewWeeks({
@@ -61,8 +66,10 @@ function ReviewScreenContent() {
   const [picked, setPicked] = useState<Day | null>(null);
   const week = shownWeek(range, picked);
   const rows = input ? weekRows(input, week) : [];
-  const report = useWeekReport(week, range);
+  const report = useWeekReport(week, range, paused);
   const mounted = useAfterFirstFrame();
+  // The charts follow a step behind: a week switch draws the top at once, the charts next.
+  const charts = useDeferredValue(report);
 
   return (
     <Screen contentStyle={styles.content}>
@@ -117,8 +124,8 @@ function ReviewScreenContent() {
         </Card>
       ) : null}
 
-      {report === null ? null : mounted && report ? (
-        <WeekSections report={report} />
+      {charts === null ? null : mounted && charts ? (
+        <WeekSections report={charts} />
       ) : (
         <WeekSectionsSkeleton />
       )}
