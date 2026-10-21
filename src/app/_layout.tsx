@@ -6,14 +6,15 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
+import { BootSplash } from '@/components/boot-splash';
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
 import { MockModeProvider } from '@/tracking/mock-mode';
-import { cleanupMockDatabases, readMockMode } from '@/tracking/mode';
+import { cleanupMockDatabases, type MockMode, readMockMode } from '@/tracking/mode';
 import { TrackingProvider } from '@/tracking/provider';
 import { SettingsProvider } from '@/settings/provider';
 import { colors } from '@/ui';
@@ -52,17 +53,36 @@ export default function RootLayout() {
   const ready = fontsLoaded || !!fontError;
   // Mock tracking runs on a scratch copy of the database; changing it reopens the app there.
   const [mockMode, setMockMode] = useState(readMockMode);
-  const databaseName = mockMode?.database ?? DATABASE_NAME;
   useEffect(() => cleanupMockDatabases(mockMode?.database ?? null), [mockMode]);
 
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+  return (
+    <View style={styles.root}>
+      {/* The app mounts once the fonts are in; the boot splash is up from the first frame and
+          hides the native splash under it (same ring, same place), then covers the load. */}
+      {ready ? <App mockMode={mockMode} setMockMode={setMockMode} /> : null}
+      <BootSplash onFirstFrame={hideNativeSplash} />
+    </View>
+  );
+}
 
-  if (!ready) {
-    return null;
-  }
+let nativeSplashHidden: Promise<void> | null = null;
+/** Hides the native splash once; resolves when it's gone (or failed to hide). */
+function hideNativeSplash() {
+  nativeSplashHidden ??= SplashScreen.hideAsync().then(
+    () => undefined,
+    () => undefined,
+  );
+  return nativeSplashHidden;
+}
 
+function App({
+  mockMode,
+  setMockMode,
+}: {
+  mockMode: MockMode | null;
+  setMockMode: (mode: MockMode | null) => void;
+}) {
+  const databaseName = mockMode?.database ?? DATABASE_NAME;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
@@ -132,6 +152,13 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+});
 
 /** Runs inside the DB + settings providers. */
 function DailyBackup() {

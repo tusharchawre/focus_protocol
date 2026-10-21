@@ -1,10 +1,12 @@
 import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
 import { duration } from '@/components/day-report/format';
 import { dayTypeLabel, dayTypeName, useDayType, useMarkDay } from '@/components/day-type';
+import { markBootReady } from '@/boot/ready';
 import { RetroFocusCard } from '@/components/retro-focus-card';
 import { useNotJunkUndo } from '@/components/not-junk-undo';
 import { useWindowAnswers } from '@/components/unconfirmed';
@@ -78,6 +80,11 @@ export default function TodayScreen() {
   // Until habits and routines are read, show the card empty, not "No habits today".
   const loaded = habits !== undefined && routines !== undefined;
   const rows = todayRows(habits ?? [], routines ?? []);
+  // The boot splash waits for this: the database is open and Today has its first data.
+  const firstData = loaded && report.status !== 'loading';
+  useEffect(() => {
+    if (firstData) markBootReady();
+  }, [firstData]);
   // A sick day pauses every habit; a day off only the work ones.
   const live = rows.filter((r) => !r.paused);
   const rowsDone = live.filter((r) => r.done).length;
