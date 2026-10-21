@@ -212,8 +212,6 @@ function tunables(s: Settings): [string, string][] {
     ['Idle in a work block = Unconfirmed from', formatMinutes(s.unconfirmedMinMin)],
     ['Suggest a rest day from', formatTimeOfDay(s.suggestRestAfter)],
     ['…when idle at least', formatMinutes(s.suggestRestIdleMin)],
-    ['Focus block from', formatMinutes(s.focusBlockMinMinutes)],
-    ['Focus block on task', `${s.focusBlockOnTaskPct}%`],
     ['Focus before First Junk', formatMinutes(s.focusMinutesBeforeChill)],
     ['No focus logged: earned after waking +', formatMinutes(s.earnedAfterWakeMin)],
     ['Night = idle for at least', formatMinutes(s.overnightMinMinutes)],

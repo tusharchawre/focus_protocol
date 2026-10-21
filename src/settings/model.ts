@@ -22,10 +22,6 @@ export type Settings = {
   wakeRoutineOpenHours: number;
   /** The night routine opens on Habits this many minutes before bedtimeProtocol. */
   nightRoutineLeadMinutes: number;
-  /** A focus session counts as a focus block from this many minutes… */
-  focusBlockMinMinutes: number;
-  /** …and at least this % on task. */
-  focusBlockOnTaskPct: number;
   /** Phone off by this time. */
   bedtimeProtocol: TimeOfDay;
   /** PriceLabs work block. Idle time inside a work block is Unconfirmed until answered. */
@@ -81,8 +77,6 @@ export function defaultSettings(): Settings {
     wakeTarget: '11:00',
     wakeRoutineOpenHours: 4,
     nightRoutineLeadMinutes: 120,
-    focusBlockMinMinutes: 45,
-    focusBlockOnTaskPct: 70,
     bedtimeProtocol: '04:00',
     priceLabsBlock: { start: '12:00', end: '18:00' },
     vessifyCap: { start: '19:00', end: '22:00' },

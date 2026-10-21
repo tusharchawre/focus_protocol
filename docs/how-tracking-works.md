@@ -101,13 +101,16 @@ First, real use is separated from noise:
           │ ≥ 60 min ?                 │  │ (sleepless: after wake target+2h) │
           └──────┬──────────────┬──────┘  └──────┬─────────────────┬──────────┘
              yes │              │ no         yes │                 │ no
-              EARNED          SLIP            EARNED              SLIP
+              EARNED      would-be SLIP       EARNED          would-be SLIP
+                                │                                   │
+                                └──────── reason chips ─────────────┘
+                     DID WORK FIRST → EARNED · GROGGY / BORED → SLIP · none → UNKNOWN
 ```
 
 - **Focus** means timer sessions, Retro Focus logs, past logs and answered Unconfirmed windows (§6a). Never idle time on its own.
 - **Calls and hotspot** show the phone was on, but they're never judged.
 - **Tail Junk** (before wake) is never the first Junk, so it can't cause a Slip.
-- **Reasons** (`first_junk_reason`, append-only): on a would-be Slip, Today offers WORK / GROGGY / BORED. WORK makes it **Earned**; GROGGY, BORED or no answer leave it a **Slip**. The latest answer before 04:00 counts (`reasonInForce`); a null row clears it; rows after the day's end are refused and ignored. `FirstChill.wouldSlip` says the rule alone said Slip (chips shown), `reason` what was picked.
+- **Reasons** (`first_junk_reason`, append-only): when the rule says Slip, Today offers DID WORK FIRST / GROGGY / BORED (stored as `work` / `groggy` / `bored`). DID WORK FIRST makes it **Earned**; GROGGY or BORED make it a **Slip**; no answer leaves it **Unknown**, never a Slip by default, also after 04:00. Unknown is hollow in the verdict and in First-Junk Impact (left out of its averages) and gets no protocol mark. The latest answer before 04:00 counts (`reasonInForce`); a null row clears it; rows after the day's end are refused and ignored. `FirstChill.wouldSlip` says the rule alone said Slip (chips shown), `reason` what was picked. The reason that stood becomes a journal data drop.
 
 ## 6. Where the minutes go
 
@@ -120,7 +123,7 @@ First, real use is separated from noise:
 ```
 
 - **Junk total, Screen time, Session profile, App usage** count every second of the logical day, Tail included.
-- **First-Junk Impact (14D):** each dot is one day. x = minutes from waking to the first Junk, y = that day's Junk total. Sleepless days are hollow and left out of the averages. The stat line appears once there are at least 5 days on each side of +2h.
+- **First-Junk Impact (14D):** each dot is one day. x = minutes from waking to the first Junk, y = that day's Junk total. Sleepless and Unknown days are hollow and left out of the averages. The stat line appears once there are at least 5 days on each side of +2h.
 
 ## 6a. Focus needs evidence
 
@@ -162,14 +165,14 @@ Only Junk is judged; the phone being on means nothing. The app analyzes after th
 - One classifier, `junkTest(input)` in `derive.ts`, decides Junk for every number.
 - **The Slip rule** is `wouldSlip` in `src/tracking/slip-rule.ts`; its cases, with the wake cases, are in `src/tracking/slip-cases.json`.
 - **Reasons** (`first_junk_reason`, v19): see §5. They replace the phone-on check (removed in Round 6 with the watcher, its notification and the nudge). `phone_on_check` stays as history: nothing writes it, the journal still shows its old reasons.
-- **Protocol:** "No Junk until work is done" (auto_check `no_junk_until_work`) is kept at once when First Junk is Earned by the rule. A would-be Slip is decided at the day's end (04:00): kept if answered WORK, missed otherwise. A Clean day is kept at 04:00. Skipped on marked days.
+- **Protocol:** "No Junk until work is done" (auto_check `no_junk_until_work`) is kept at once when First Junk is Earned by the rule. A would-be Slip is decided at the day's end (04:00): kept if answered DID WORK FIRST, missed if GROGGY or BORED, no mark if Unknown (left out of the trial). A Clean day is kept at 04:00. Skipped on marked days.
 
 ## 7. Auto-checked habits
 
 | Habit | Kept | Missed | Decided |
 |---|---|---|---|
 | **Phone off by bedtime** (04:00) | The night (as found in §3) began by bedtime | The night began later, or the phone was really used (not glanced at) after bedtime | From bedtime on |
-| **No Junk until work is done** | First Junk was Earned (by the rule, or a would-be Slip answered WORK), or no Junk all day | First Junk was a Slip (answered GROGGY / BORED, or not at all) | Earned by the rule: at once. Otherwise at 04:00 |
+| **No Junk until work is done** | First Junk was Earned (by the rule, or answered DID WORK FIRST), or no Junk all day | First Junk was a Slip (answered GROGGY / BORED). Unknown: no mark | Earned by the rule: at once. Otherwise at 04:00 |
 
 Auto-marks only go on untouched days, on or after the habit's creation day. A manual mark always wins. The write is one statement (`INSERT … WHERE NOT EXISTS`), so even the background task's connection can't slip an auto-mark in next to a tap.
 
