@@ -387,9 +387,16 @@ export type FirstChill =
       at: number;
       app: string;
       rule: ChillRule;
+      /** The rule alone says Slip: the reason chips are offered (WORK makes it Earned). */
+      wouldSlip: boolean;
+      /** The reason picked for it, if any (only asked on a would-be Slip). */
+      reason: JunkReason | null;
       /** Phone-on for a call or hotspot before it: shown, not judged. */
       utilityAt: number | null;
     };
+
+/** Why the first Junk came before work was done; WORK counts it as Earned. */
+export type JunkReason = 'work' | 'groggy' | 'bored';
 
 export type DayInput = {
   day: Day;
@@ -414,6 +421,8 @@ export type DayInput = {
   junkGraceMin?: number;
   /** Sessions marked "Not Junk" (junk_override), by app and session start. */
   overrides?: JunkOverride[];
+  /** The reason picked for a would-be Slip before the day ended (first_junk_reason). */
+  junkReason?: JunkReason | null;
 };
 
 /** One Junk session marked Not Junk. */
@@ -540,19 +549,23 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
       source: before.some((f) => f.source !== 'timer') ? 'logged' : 'timer',
     };
   }
-  // The Slip rule (slip-rule.ts, its cases in slip-cases.json).
-  const earned = !wouldSlip({
+  // The Slip rule (slip-rule.ts, its cases in slip-cases.json). A would-be Slip answered WORK
+  // was work after all: Earned. GROGGY, BORED or no answer leave it a Slip.
+  const slip = wouldSlip({
     junkStart: chill.start,
     wakeAt: wake.at,
     focus: dayFocus,
     focusMinutesBeforeChill: settings.focusMinutesBeforeChill,
     earnedAfterWakeMin: settings.earnedAfterWakeMin,
   });
+  const reason = slip ? (input.junkReason ?? null) : null;
   return {
-    status: earned ? 'earned' : 'slip',
+    status: slip && reason !== 'work' ? 'slip' : 'earned',
     at: chill.start,
     app: chill.app,
     rule,
+    wouldSlip: slip,
+    reason,
     utilityAt: utilityBefore(chill.start),
   };
 }
@@ -645,12 +658,15 @@ export function bedtimeVerdict(
 /**
  * "No Junk until work is done": the First Junk verdict. Earned, or a day that stays Clean, is
  * kept; a Slip is missed. Only Junk is judged: the phone being on means nothing.
- * A sick day or a day off gets no verdict.
+ * Earned by the rule is final at once. A would-be Slip waits for the day's end: its reason can
+ * change until then (WORK keeps it), and unanswered it's missed. A sick day or a day off gets
+ * no verdict.
  */
 export function noJunkUntilWorkVerdict(chill: FirstChill, dayOver: boolean): Verdict {
-  if (chill.status === 'earned') return 'kept';
+  if (chill.status === 'earned' && !chill.wouldSlip) return 'kept';
+  if (!dayOver) return null;
+  if (chill.status === 'earned' || chill.status === 'notYet') return 'kept';
   if (chill.status === 'slip') return 'missed';
-  if (chill.status === 'notYet' && dayOver) return 'kept';
   return null;
 }
 

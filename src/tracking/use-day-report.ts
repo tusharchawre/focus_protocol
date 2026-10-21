@@ -40,8 +40,15 @@ import {
 const HISTORY_DAYS = 14;
 const AVERAGE_DAYS = 7;
 
-/** Today changes with tracking, focus logs, answers, settings and focus flags on habits. */
-const TODAY_TOPICS: DbTopic[] = ['tracking', 'sessions', 'answers', 'settings', 'habits'];
+/** Today changes with tracking, focus logs, answers, reasons, settings and focus flags on habits. */
+const TODAY_TOPICS: DbTopic[] = [
+  'tracking',
+  'sessions',
+  'answers',
+  'reasons',
+  'settings',
+  'habits',
+];
 /** Yesterday changes with tracking, answers or settings (and on return to the app). */
 const HISTORY_TOPICS: DbTopic[] = ['tracking', 'answers', 'settings', 'habits'];
 /** Days before yesterday: their events are final, so only tag or Not Junk changes ('history'). */

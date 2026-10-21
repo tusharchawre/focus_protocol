@@ -5,6 +5,7 @@ import { confirmWindow, markDay, undoConfirmation, undoDayMark } from './answers
 import { setQuotaFrom } from './habits';
 import { markNotJunk, undoNotJunk } from './junk';
 import { logHabit, undoLog } from './logs';
+import { setJunkReason } from './reasons';
 
 const DAY = '2026-10-15';
 
@@ -18,6 +19,7 @@ const APPEND_ONLY = [
   'phone_on_check',
   'journal_entry',
   'habit_quota_change',
+  'first_junk_reason',
 ];
 
 async function seeded() {
@@ -46,6 +48,7 @@ describe('append-only tables', () => {
       `INSERT INTO journal_entry (type, text, source, day, ts) VALUES ('rule', 'r', 'typed', '${DAY}', 1)`,
     );
     await setQuotaFrom(db, 1, DAY, 3);
+    await setJunkReason(db, { day: DAY, reason: 'bored', junkAt: 1, app: 'a', dayEnd: 2, now: 1 });
     const tables = (
       raw
         .query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_no_update'")

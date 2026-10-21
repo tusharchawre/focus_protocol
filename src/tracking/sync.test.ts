@@ -178,19 +178,20 @@ test('a manual mark landing mid-sync from another connection always wins', async
      VALUES (1, 'No Junk until work is done', 'avoid', 'growth', 'days', 'no_junk_until_work',
        ${Date.parse('2026-10-01T12:00:00Z')})`,
   );
-  for (let d = 7; d <= 13; d++) {
+  // A Slip is decided once its day is over, so the race is on yesterday (13 Oct).
+  for (let d = 7; d <= 12; d++) {
     raw.exec(
       `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-${String(d).padStart(2, '0')}', 1, 'tap', 0)`,
     );
   }
-  // The app (another connection, outside this runtime's queue) marks today kept by hand at the
+  // The app (another connection, outside this runtime's queue) marks the day kept by hand at the
   // worst moment: right after the sync checked the day was untouched, or right before it writes.
   let marked = false;
   const markByHand = () => {
     if (marked) return;
     marked = true;
     raw.exec(
-      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-14', 1, 'tap', 1)`,
+      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-13', 1, 'tap', 1)`,
     );
   };
   const getFirst = db.getFirstAsync.bind(db);
@@ -206,11 +207,44 @@ test('a manual mark landing mid-sync from another connection always wins', async
   };
   const youtube = 'com.google.android.youtube';
   const events: TrackingEvent[] = [
-    { kind: 'app_fg', ts: Date.parse('2026-10-14T11:00:00Z'), app: youtube },
-    { kind: 'app_bg', ts: Date.parse('2026-10-14T11:30:00Z'), app: youtube },
+    { kind: 'app_fg', ts: Date.parse('2026-10-13T11:00:00Z'), app: youtube },
+    { kind: 'app_bg', ts: Date.parse('2026-10-13T11:30:00Z'), app: youtube },
   ];
   await syncTracking(db, new FakeSource(events), settings, NOW);
-  expect(raw.query("SELECT value, source FROM habit_log WHERE day = '2026-10-14'").all()).toEqual([
+  expect(raw.query("SELECT value, source FROM habit_log WHERE day = '2026-10-13'").all()).toEqual([
     { value: 1, source: 'tap' },
+  ]);
+});
+
+test('a Slip is marked at the day rollover: WORK kept, unanswered missed, today waits', async () => {
+  const { db, raw } = await testDb();
+  raw.exec(
+    `INSERT INTO habit (id, name, type, category, schedule_kind, auto_check, created_at)
+     VALUES (1, 'No Junk until work is done', 'avoid', 'growth', 'days', 'no_junk_until_work',
+       ${Date.parse('2026-10-01T12:00:00Z')})`,
+  );
+  for (let d = 7; d <= 11; d++) {
+    raw.exec(
+      `INSERT INTO habit_log (habit_id, day, value, source, ts) VALUES (1, '2026-10-${String(d).padStart(2, '0')}', 1, 'tap', 0)`,
+    );
+  }
+  // YouTube at 11:00 each day, no focus, no night before: a Slip by the rule on 12, 13 and 14.
+  const youtube = 'com.google.android.youtube';
+  const events: TrackingEvent[] = ['12', '13', '14'].flatMap((d) => [
+    { kind: 'app_fg', ts: Date.parse(`2026-10-${d}T11:00:00Z`), app: youtube },
+    { kind: 'app_bg', ts: Date.parse(`2026-10-${d}T11:30:00Z`), app: youtube },
+  ]);
+  // 13 Oct answered WORK before it ended; 12 Oct never answered; today answered BORED.
+  raw.exec(
+    `INSERT INTO first_junk_reason (day, reason, junk_at, app, created_at) VALUES
+       ('2026-10-13', 'work', 0, '${youtube}', ${Date.parse('2026-10-13T12:00:00Z')}),
+       ('2026-10-14', 'bored', 0, '${youtube}', ${Date.parse('2026-10-14T12:00:00Z')})`,
+  );
+  await syncTracking(db, new FakeSource(events), settings, NOW);
+  expect(
+    raw.query("SELECT day, value FROM habit_log WHERE day >= '2026-10-12' ORDER BY day").all(),
+  ).toEqual([
+    { day: '2026-10-12', value: -1 },
+    { day: '2026-10-13', value: 1 },
   ]);
 });

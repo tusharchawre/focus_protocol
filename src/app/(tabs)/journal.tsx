@@ -134,7 +134,7 @@ function JournalScreenContent() {
   const checks = useDbQuery(
     'journal-checks',
     (db) => loadPhoneOnChecks(db, '0000-01-01', '9999-12-31'),
-    ['checks'],
+    [],
   );
   const sessions = useDbQuery('journal-sessions', loadSessionDrops, ['sessions']);
   const names = useAppNames([...new Set((checks ?? []).map((c) => c.app))]);

@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { getSettings } from '@/db/repos/settings';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
+import { dayOf } from '@/time';
 
 import { registerBackgroundSync } from './background';
 import { useMockModeValue } from './mock-mode';
@@ -26,10 +27,12 @@ const TrackingContext = createContext<Tracking | null>(null);
 
 /** Back in the app within this long of the last sync: no new sync. */
 const RESUME_SYNC_GAP_MS = 60_000;
+/** How often an open app looks for the day boundary. */
+const ROLLOVER_CHECK_MS = 60_000;
 
 /**
- * Owns the tracking source. Syncs on app open, on every return to the foreground and when the
- * source changes (a new mock scenario), and re-checks permission each time, since it's granted
+ * Owns the tracking source. Syncs on app open, on every return to the foreground, at the day
+ * boundary and when the source changes (a new mock scenario), and re-checks permission each time, since it's granted
  * in system settings outside the app. Never blocks rendering.
  */
 export function TrackingProvider({ children }: { children: ReactNode }) {
@@ -58,10 +61,13 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
     if (source.device === 'phone') registerBackgroundSync();
   }, [source]);
 
+  const { dayBoundaryHour, timeZone } = settings;
   useEffect(() => {
     let alive = true;
     let lastSync = 0;
     let granted = false;
+    const config = { boundaryHour: dayBoundaryHour, timeZone };
+    let day = dayOf(Date.now(), config);
     const run = () =>
       sync().then((ok) => {
         lastSync = Date.now();
@@ -74,11 +80,20 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
       // check again (it's granted in system settings, outside the app).
       if (state === 'active' && (!granted || Date.now() - lastSync > RESUME_SYNC_GAP_MS)) run();
     });
+    // The day rolls over (04:00) with the app open: sync, so the day just over gets its
+    // verdicts (a Slip left unanswered is missed from then).
+    const rollover = setInterval(() => {
+      const now = dayOf(Date.now(), config);
+      if (now === day) return;
+      day = now;
+      run();
+    }, ROLLOVER_CHECK_MS);
     return () => {
       alive = false;
       subscription.remove();
+      clearInterval(rollover);
     };
-  }, [sync]);
+  }, [sync, dayBoundaryHour, timeZone]);
 
   const grant = async () => {
     await source.requestPermission();

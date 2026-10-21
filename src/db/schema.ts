@@ -505,6 +505,25 @@ export const migrations: Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'day_mark is append-only'); END;
     `);
   }),
+
+  // v19: reasons on a First Junk Slip (WORK, GROGGY, BORED), picked from chips on Today. They
+  // replace the phone-on check, whose table stays as history. Append-only: the latest row for a
+  // day wins, until the day ends; a null reason clears an answer. WORK makes the day Earned.
+  `
+  CREATE TABLE first_junk_reason (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    reason TEXT CHECK (reason IN ('work', 'groggy', 'bored')),
+    junk_at INTEGER NOT NULL,
+    app TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX first_junk_reason_day ON first_junk_reason (day);
+  CREATE TRIGGER first_junk_reason_no_update BEFORE UPDATE ON first_junk_reason
+    BEGIN SELECT RAISE(ABORT, 'first_junk_reason is append-only'); END;
+  CREATE TRIGGER first_junk_reason_no_delete BEFORE DELETE ON first_junk_reason
+    BEGIN SELECT RAISE(ABORT, 'first_junk_reason is append-only'); END;
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

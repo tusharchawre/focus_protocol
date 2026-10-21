@@ -4,8 +4,8 @@
 export type DbTopic =
   /** Answers to Unconfirmed windows, and day types (sick, off). */
   | 'answers'
-  /** Phone-on checks. */
-  | 'checks'
+  /** Reasons picked on a First Junk Slip. */
+  | 'reasons'
   | 'habits'
   /** Journal entries. */
   | 'journal'

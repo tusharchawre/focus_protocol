@@ -386,28 +386,32 @@ describe('auto-checks', () => {
     expect(bedtimeVerdict([], DAY, config, { ...opts, now: at('2026-10-15 01:00') })).toBeNull();
   });
 
-  test('phone off until work is done follows First chill', () => {
-    expect(
-      noJunkUntilWorkVerdict(
-        {
-          status: 'earned',
-          at: 0,
-          app: YT,
-          rule: TIME_RULE,
-          utilityAt: null,
-        },
-        false,
-      ),
-    ).toBe('kept');
-    expect(
-      noJunkUntilWorkVerdict(
-        { status: 'slip', at: 0, app: YT, rule: TIME_RULE, utilityAt: null },
-        false,
-      ),
-    ).toBe('missed');
+  test('no Junk until work is done follows First Junk', () => {
+    const judged = (wouldSlip: boolean, reason: 'work' | 'groggy' | 'bored' | null = null) =>
+      ({
+        status: wouldSlip && reason !== 'work' ? 'slip' : 'earned',
+        at: 0,
+        app: YT,
+        rule: TIME_RULE,
+        wouldSlip,
+        reason,
+        utilityAt: null,
+      }) as const;
+    // Earned by the rule: kept at once.
+    expect(noJunkUntilWorkVerdict(judged(false), false)).toBe('kept');
+    // A would-be Slip waits for the day's end, whatever its reason so far.
+    expect(noJunkUntilWorkVerdict(judged(true), false)).toBeNull();
+    expect(noJunkUntilWorkVerdict(judged(true, 'work'), false)).toBeNull();
+    expect(noJunkUntilWorkVerdict(judged(true, 'groggy'), false)).toBeNull();
+    // At the day's end: WORK kept; GROGGY, BORED or no answer missed.
+    expect(noJunkUntilWorkVerdict(judged(true, 'work'), true)).toBe('kept');
+    expect(noJunkUntilWorkVerdict(judged(true, 'groggy'), true)).toBe('missed');
+    expect(noJunkUntilWorkVerdict(judged(true, 'bored'), true)).toBe('missed');
+    expect(noJunkUntilWorkVerdict(judged(true), true)).toBe('missed');
     expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, false)).toBeNull();
     expect(noJunkUntilWorkVerdict({ status: 'notYet', utilityAt: null }, true)).toBe('kept');
   });
+
 });
 
 test('app minutes this week, most used first', () => {

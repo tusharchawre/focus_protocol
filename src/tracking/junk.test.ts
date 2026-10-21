@@ -132,3 +132,55 @@ describe('No Junk until work is done', () => {
     expect(noJunkUntilWorkVerdict(firstChill(phoneOn, settings), true)).toBe('kept');
   });
 });
+
+describe('reason chips on a would-be Slip', () => {
+  // Wake 11:20, Instagram at 12:00 with no focus: under +2h, a Slip by the rule.
+  const slipDay = (junkReason: DayInput['junkReason']) =>
+    input(inApp(IG, '12:00', '12:10'), { junkReason });
+
+  test('no answer: Slip, and the chips are offered', () => {
+    expect(firstChill(slipDay(null), settings)).toMatchObject({
+      status: 'slip',
+      wouldSlip: true,
+      reason: null,
+    });
+  });
+
+  test('WORK makes it Earned; GROGGY and BORED leave it a Slip', () => {
+    expect(firstChill(slipDay('work'), settings)).toMatchObject({
+      status: 'earned',
+      wouldSlip: true,
+      reason: 'work',
+    });
+    for (const reason of ['groggy', 'bored'] as const) {
+      expect(firstChill(slipDay(reason), settings)).toMatchObject({ status: 'slip', reason });
+    }
+  });
+
+  test('Earned by the rule has no chips, and a stray reason changes nothing', () => {
+    // 14:00 is 2h40m after waking: Earned without any focus.
+    const day = input(inApp(IG, '14:00', '14:10'), { junkReason: 'bored' });
+    expect(firstChill(day, settings)).toMatchObject({
+      status: 'earned',
+      wouldSlip: false,
+      reason: null,
+    });
+    expect(noJunkUntilWorkVerdict(firstChill(day, settings), false)).toBe('kept');
+  });
+
+  test('the protocol waits for the day to end: WORK kept, unanswered missed', () => {
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay('work'), settings), false)).toBeNull();
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay('work'), settings), true)).toBe('kept');
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay(null), settings), true)).toBe('missed');
+    expect(noJunkUntilWorkVerdict(firstChill(slipDay('groggy'), settings), true)).toBe('missed');
+  });
+
+  test('Not Junk on the first open moves First Junk, and its reason goes with the day', () => {
+    // The 12:00 open marked Not Junk: First Junk is the 14:00 one, Earned by the rule.
+    const day = input([...inApp(IG, '12:00', '12:10'), ...inApp(YT, '14:00', '14:05')], {
+      overrides: [{ app: IG, start: at('12:00') }],
+      junkReason: 'groggy',
+    });
+    expect(firstChill(day, settings)).toMatchObject({ status: 'earned', app: YT, reason: null });
+  });
+});

@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { loadConfirmations, loadDayMarks } from '@/db/repos/answers';
 import { loadJunkOverrides } from '@/db/repos/junk';
+import { loadJunkReasons, reasonInForce } from '@/db/repos/reasons';
 import { listFocusSessions } from '@/db/repos/sessions';
 import { getAppRules, getBrowserApps, loadEvents } from '@/db/repos/tracking';
 import { dayConfig, type Settings } from '@/settings/model';
@@ -59,7 +60,7 @@ function sameRules(rules: Map<string, AppClass>) {
  * Everything the derived queries need for each day, with one query for all their events and
  * focus. Each day gets events from the evening before (`lookbackStart`, about 20:00, so a night
  * that began before midnight is seen whole) to 14 hours after it (the next morning, for "phone
- * off by bedtime"), app tags, focus, answers and the day's type. Focus is the sessions plus the
+ * off by bedtime"), app tags, focus, answers, the day's type and a Slip's reason. Focus is the sessions plus the
  * answered Unconfirmed windows (minus what sessions cover), so every number reads one list; the
  * mock adds its demo focus so EARNED/SLIP can be seen.
  */
@@ -77,7 +78,7 @@ export async function loadTrackingDays(
   const from = Math.min(...starts);
   const to = Math.min(Math.max(...windows.map((w) => w.end)) + 14 * HOUR, now + 1);
   const sorted = [...days].sort();
-  const [events, rules, focus, answers, marks, browsers, overrides] = await Promise.all([
+  const [events, rules, focus, answers, marks, browsers, overrides, reasons] = await Promise.all([
     loadEvents(db, source.device, from, to),
     getAppRules(db),
     listFocusSessions(db, from, to, now),
@@ -85,6 +86,7 @@ export async function loadTrackingDays(
     loadDayMarks(db, sorted[0], sorted[sorted.length - 1]),
     getBrowserApps(db),
     loadJunkOverrides(db, sorted[0], sorted[sorted.length - 1]),
+    loadJunkReasons(db, sorted[0], sorted[sorted.length - 1]),
   ]);
   const inForce = decisionsInForce(answers);
   const tags = sameRules(rules);
@@ -112,6 +114,7 @@ export async function loadTrackingDays(
       browsers: browserSet,
       junkGraceMin: settings.junkGraceMin,
       overrides: overrides.filter((o) => o.day === day).map(({ app, start }) => ({ app, start })),
+      junkReason: reasonInForce(reasons, day, w.end),
     };
   });
 }

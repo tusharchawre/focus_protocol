@@ -120,7 +120,7 @@ function ReviewScreenContent() {
       : ['tracking', 'history', 'sessions', 'answers', 'settings'],
   );
   const reasons = useDbQuery(`review-reasons:${week}`, (db) => loadReasons(db, prev, end), [
-    'checks',
+    'reasons',
     'journal',
   ]);
 
