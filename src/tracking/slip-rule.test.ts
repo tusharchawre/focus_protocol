@@ -42,6 +42,7 @@ describe('nudge decision (shared with Kotlin)', () => {
 describe('wake (shared with Kotlin WakeRule)', () => {
   for (const c of cases.wake) {
     test(c.name, () => {
+      const settings = { ...defaultSettings(), timeZone: c.timeZone, ...c.settings };
       const wake = wakeFor(
         {
           day: c.day,
@@ -51,7 +52,7 @@ describe('wake (shared with Kotlin WakeRule)', () => {
           focus: [],
           now: c.now,
         },
-        { ...defaultSettings(), timeZone: c.timeZone, ...c.settings },
+        settings,
       );
       expect({ status: wake.status, at: 'at' in wake ? wake.at : null }).toEqual(c.expected);
     });

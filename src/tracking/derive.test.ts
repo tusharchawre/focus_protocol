@@ -349,6 +349,8 @@ describe('chill credit', () => {
 });
 
 describe('auto-checks', () => {
+  const TIME_RULE = { kind: 'time', afterWakeMin: 120, wakeAt: 0, assumedWake: false } as const;
+
   const opts = { ...settings, bedtime: '04:00' };
 
   test('phone off by bedtime: kept when off before 4 AM', () => {
@@ -391,7 +393,7 @@ describe('auto-checks', () => {
           status: 'earned',
           at: 0,
           app: YT,
-          rule: { kind: 'time', time: '13:00' },
+          rule: TIME_RULE,
           utilityAt: null,
         },
         false,
@@ -399,7 +401,7 @@ describe('auto-checks', () => {
     ).toBe('kept');
     expect(
       noJunkUntilWorkVerdict(
-        { status: 'slip', at: 0, app: YT, rule: { kind: 'time', time: '13:00' }, utilityAt: null },
+        { status: 'slip', at: 0, app: YT, rule: TIME_RULE, utilityAt: null },
         false,
       ),
     ).toBe('missed');
