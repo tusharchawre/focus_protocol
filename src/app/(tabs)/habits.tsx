@@ -20,7 +20,7 @@ import { logHabit, setDayTotal, toggleCheckHabit } from '@/db/repos/logs';
 import { listRoutines } from '@/db/repos/routines';
 import { useDbQuery } from '@/db/use-db-query';
 import { expectDayTotal, useOptimisticHabits } from '@/habits/optimistic';
-import type { HabitDayState } from '@/habits/model';
+import type { HabitCategory, HabitDayState } from '@/habits/model';
 import { isRoutineLater, routineStartTime } from '@/habits/routine-window';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
@@ -37,6 +37,7 @@ import {
   Text,
   PressableScale,
   haptic,
+  Chip,
 } from '@/ui';
 
 /**
@@ -134,7 +135,11 @@ export default function HabitsScreen() {
     },
   };
 
-  const all = habits ?? [];
+  // All · Growth · Maintenance (design/screens/02): protocols count as growth; a routine card
+  // keeps only its habits of that kind.
+  const [filter, setFilter] = useState<'all' | HabitCategory>('all');
+  const everything = habits ?? [];
+  const all = filter === 'all' ? everything : everything.filter((h) => h.category === filter);
   const loose = all.filter((h) => h.routineId === null);
   const growth = loose.filter((h) => h.category === 'growth' && h.type !== 'avoid');
   const maintenance = loose.filter((h) => h.category === 'maintenance' && h.type !== 'avoid');
@@ -293,7 +298,7 @@ export default function HabitsScreen() {
           ...list,
         ],
   );
-  const countHabit = all.find((h) => h.id === countSheet?.habitId);
+  const countHabit = everything.find((h) => h.id === countSheet?.habitId);
 
   return (
     <>
@@ -303,7 +308,7 @@ export default function HabitsScreen() {
             Habits
           </Text>
           <View style={styles.headerActions}>
-            {all.length > 0 ? (
+            {everything.length > 0 ? (
               <PressableScale
                 onPress={() => push('/manage-habits')}
                 accessibilityRole="button"
@@ -320,7 +325,27 @@ export default function HabitsScreen() {
           </View>
         </View>
 
-        {habits !== undefined && all.length === 0 ? (
+        {everything.length > 0 ? (
+          <View style={styles.filters}>
+            {(
+              [
+                ['all', 'All'],
+                ['growth', 'Growth'],
+                ['maintenance', 'Maintenance'],
+              ] as const
+            ).map(([value, label]) => (
+              <Chip
+                key={value}
+                label={label}
+                size="lg"
+                variant={filter === value ? 'selected' : 'default'}
+                onPress={() => setFilter(value)}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {habits !== undefined && everything.length === 0 ? (
           <Animated.View entering={motion.enterItem(0)}>
             <EmptyHabits />
           </Animated.View>
@@ -370,6 +395,11 @@ function clock(ts: number, timeZone: string) {
 }
 
 const styles = StyleSheet.create({
+  filters: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 4,
+  },
   content: {
     gap: 10,
   },
