@@ -4,6 +4,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { notifyDbChanged } from '@/db/events';
 import { createHabit, setQuotaFrom, archiveHabit } from '@/db/repos/habits';
 import { addEntry } from '@/db/repos/journal';
 import { ensureRoutine } from '@/db/repos/routines';
@@ -94,4 +95,9 @@ export async function applyImport(
       }
     }
   });
+  // The repos' own notices fire inside the transaction, before it commits, so a screen that
+  // reloads on them reads the old rows and keeps them. Say it again once the writes are in.
+  notifyDbChanged('habits');
+  notifyDbChanged('routines');
+  notifyDbChanged('journal');
 }
