@@ -320,19 +320,25 @@ export const JUNK_BUCKETS = [
 
 export type JunkBucket = { label: string; count: number; minutes: number };
 
-/** Junk sessions grouped by length. */
+/**
+ * Junk sessions grouped by length. A session (same-app uses under a minute apart) is as long as
+ * the time spent in the app, not its span: the gaps a session bridges aren't Junk, so the
+ * buckets add up to the day's Junk total.
+ */
 export function junkBuckets(input: DayInput): JunkBucket[] {
-  const sessions = appSessions(dayUses(input).filter(junkTest(input)));
+  const uses = dayUses(input).filter(junkTest(input));
+  const used = appSessions(uses).map((session) =>
+    uses
+      .filter((u) => u.app === session.app && u.start >= session.start && u.end <= session.end)
+      .reduce((sum, u) => sum + ms(u), 0),
+  );
   return JUNK_BUCKETS.map((bucket, i) => {
     const from = i === 0 ? 0 : JUNK_BUCKETS[i - 1].upTo;
-    const inBucket = sessions.filter((s) => {
-      const m = ms(s) / MINUTE;
-      return m >= from && m < bucket.upTo;
-    });
+    const inBucket = used.filter((m) => m / MINUTE >= from && m / MINUTE < bucket.upTo);
     return {
       label: bucket.label,
       count: inBucket.length,
-      minutes: toMinutes(inBucket.reduce((sum, s) => sum + ms(s), 0)),
+      minutes: toMinutes(inBucket.reduce((sum, m) => sum + m, 0)),
     };
   });
 }

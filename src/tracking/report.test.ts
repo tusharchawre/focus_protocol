@@ -189,6 +189,20 @@ describe('sessions and junk', () => {
     ]);
   });
 
+  test('a session bridging a short detour counts only its time in the app', () => {
+    // YouTube 14:00–14:04:40, 40 s in WhatsApp, YouTube again to 14:10: one 9m20s session.
+    const events = [
+      ev('app_fg', '2026-10-14 14:00', YT),
+      { kind: 'app_fg' as const, ts: at('2026-10-14 14:04') + 40_000, app: CHAT },
+      { kind: 'app_fg' as const, ts: at('2026-10-14 14:05') + 20_000, app: YT },
+      ev('app_bg', '2026-10-14 14:10', YT),
+    ];
+    const day = input(events);
+    const buckets = junkBuckets(day);
+    expect(buckets.map((b) => b.count)).toEqual([0, 0, 1, 0]);
+    expect(buckets.reduce((sum, b) => sum + b.minutes, 0)).toBe(dayStats(day, settings).junk);
+  });
+
   test('median screen session', () => {
     const events = [
       ev('unlock', '2026-10-14 11:00'),

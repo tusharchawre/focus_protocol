@@ -8,7 +8,7 @@ import { defaultSettings } from '@/settings/model';
 
 import { appUses, dayWindow, type DayInput, junkTest } from './derive';
 import { type DayType, unionFocus } from './focus';
-import { dayStats, elapsed, hourBars } from './report';
+import { dayStats, elapsed, hourBars, junkBuckets } from './report';
 import type { AppClass, TrackingEvent } from './types';
 
 const config = { boundaryHour: 4, timeZone: 'UTC' };
@@ -128,6 +128,10 @@ describe('invariants over 300 random days', () => {
         0,
       ) / MIN;
     expect(Math.abs(sum('focus') + overlap - stats.focus)).toBeLessThanOrEqual(2);
+
+    // Session Profile's buckets add up to the day's Junk (rounded per bucket).
+    const profiled = junkBuckets(input).reduce((s, b) => s + b.minutes, 0);
+    expect(Math.abs(profiled - stats.junk)).toBeLessThanOrEqual(2);
   });
 });
 
