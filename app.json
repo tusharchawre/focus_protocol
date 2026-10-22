@@ -19,7 +19,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.tushar.focusprotocol",
-      "backgroundColor": "#000000"
+      "backgroundColor": "#000000",
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "output": "static",
@@ -57,6 +60,9 @@
         "projectId": "41975fbe-d04e-46cc-8328-7e2932d4e27a"
       }
     },
-    "owner": "tusharchawre0240"
+    "owner": "tusharchawre0240",
+    "updates": {
+      "url": "https://u.expo.dev/41975fbe-d04e-46cc-8328-7e2932d4e27a"
+    }
   }
 }

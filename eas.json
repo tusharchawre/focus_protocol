@@ -10,6 +10,15 @@
       "android": {
         "buildType": "apk"
       },
+      "bun": "1.4.2",
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      },
       "bun": "1.4.2"
     }
   }
