@@ -6,18 +6,11 @@ import { sameForDerivation, type Settings } from '@/settings/model';
 
 import type { DayInput, Interval } from './derive';
 import { focusWindows } from './focus';
-import {
-  type DayStats,
-  dayStats,
-  hourBars,
-  type JunkBucket,
-  junkBuckets,
-  leadIns,
-} from './report';
+import { type DayStats, dayStats, hourBars, type JunkBucket, junkBuckets } from './report';
 import type { TrackingEvent } from './types';
 
-/** How the day's Junk came: sessions by length and what led into them (Session Profile). */
-export type DayProfile = { buckets: JunkBucket[]; leads: { app: string; count: number }[] };
+/** The day's Junk sessions by length (Session Profile). */
+export type DayProfile = { buckets: JunkBucket[] };
 
 type Entry<T> = {
   sig: string;
@@ -90,7 +83,9 @@ export function hasCached(
   settings: Settings,
   pieces: readonly (keyof typeof caches)[],
 ) {
-  return pieces.every((p) => fresh(caches[p].get(input.events) as Entry<unknown> | undefined, input, settings));
+  return pieces.every((p) =>
+    fresh(caches[p].get(input.events) as Entry<unknown> | undefined, input, settings),
+  );
 }
 
 /** Whether this day (as it is now) has its stats cached, and its Unconfirmed windows if asked. */
@@ -113,11 +108,10 @@ export function cachedHeat(input: DayInput, settings: Settings): number[] {
   return cached(heatCache, input, settings, () => hourBars(input).map((b) => b.junk));
 }
 
-/** One day's Junk sessions by length and their lead-ins; from the cache when unchanged. */
+/** One day's Junk sessions by length; from the cache when unchanged. */
 export function cachedProfile(input: DayInput, settings: Settings): DayProfile {
   return cached(profileCache, input, settings, () => ({
     buckets: junkBuckets(input),
-    leads: leadIns(input),
   }));
 }
 

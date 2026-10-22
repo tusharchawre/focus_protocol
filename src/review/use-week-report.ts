@@ -13,6 +13,7 @@ import type { DayInput } from '@/tracking/derive';
 import { loadTrackingDays } from '@/tracking/load';
 import { useTracking } from '@/tracking/provider';
 import type { TrackingSource } from '@/tracking/types';
+import { whenIdle } from '@/hooks/when-idle';
 
 import {
   deriveWeekDay,
@@ -31,10 +32,11 @@ function topicsFor(start: Day, today: Day): DbTopic[] {
   return addDays(start, 6) >= addDays(today, -1) ? ['tracking', ...base] : base;
 }
 
-const keyFor = (device: string, start: Day, today: Day) => `review-week:${device}:${start}:${today}`;
+const keyFor = (device: string, start: Day, today: Day) =>
+  `review-week:${device}:${start}:${today}`;
 
-const loadWeek = (source: TrackingSource, settings: Settings, start: Day, today: Day) =>
-  (db: SQLiteDatabase) =>
+const loadWeek =
+  (source: TrackingSource, settings: Settings, start: Day, today: Day) => (db: SQLiteDatabase) =>
     loadTrackingDays(db, source, settings, weekWindow(start, today), Date.now());
 
 // ─── Derived weeks ───────────────────────────────────────────────────────────
@@ -84,14 +86,14 @@ function deriveInIdle(start: Day, loaded: DayInput[], settings: Settings, done: 
     for (const day of loaded) {
       if (weekDayDerived(day, start, settings)) continue;
       if (Date.now() - started > SLICE_MS) {
-        idle = requestIdleCallback(step);
+        idle = whenIdle(step);
         return;
       }
       deriveWeekDay(day, start, settings);
     }
     done();
   };
-  idle = requestIdleCallback(step);
+  idle = whenIdle(step);
   return () => {
     cancelled = true;
     if (idle !== undefined) cancelIdleCallback(idle);
@@ -110,6 +112,9 @@ export function useWeekReport(
   /** Out of sight (another tab): no reads, no derivation, no prefetch; the last report stands. */
   paused = false,
 ): WeekReport | null | undefined {
+  // Reads module caches that idle work fills in (weekReady, deriveWeek): the React Compiler
+  // would memoize those calls on their unchanged arguments and keep a stale "not ready".
+  'use no memo';
   const db = useSQLiteContext();
   const settings = useSettings();
   const today = useToday();
@@ -149,7 +154,7 @@ export function useWeekReport(
     const next = () => {
       const week = neighbours.shift();
       if (cancelled || !week) return;
-      idle = requestIdleCallback(() => {
+      idle = whenIdle(() => {
         const k = keyFor(source.device, week, today);
         prefetchDbQuery(db, k, loadWeek(source, settings, week, today), topicsFor(week, today))
           .then((days) => {

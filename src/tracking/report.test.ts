@@ -11,11 +11,9 @@ import {
   averages,
   dayStats,
   earlyJunkCost,
-  FRESH_UNLOCK,
   hourBars,
   junkBuckets,
   junkCluster,
-  leadIns,
   medianScreenSession,
   type DayStats,
 } from './report';
@@ -188,22 +186,6 @@ describe('sessions and junk', () => {
       ['1–5m', 1, 3],
       ['5–15m', 0, 0],
       ['15m +', 1, 20],
-    ]);
-  });
-
-  test('what led into junk: the app before it, or a fresh unlock', () => {
-    const events = [
-      ev('unlock', '2026-10-14 11:00'),
-      ...inApp(CHAT, '2026-10-14 11:00', '2026-10-14 11:05'),
-      ...inApp('com.google.android.apps.nexuslauncher', '2026-10-14 11:05', '2026-10-14 11:06'),
-      ...inApp(YT, '2026-10-14 11:06', '2026-10-14 11:20'),
-      ev('screen_off', '2026-10-14 11:20'),
-      ev('unlock', '2026-10-14 15:00'),
-      ...inApp(YT, '2026-10-14 15:00', '2026-10-14 15:10'),
-    ];
-    expect(leadIns(input(events))).toEqual([
-      { app: CHAT, count: 1 },
-      { app: FRESH_UNLOCK, count: 1 },
     ]);
   });
 

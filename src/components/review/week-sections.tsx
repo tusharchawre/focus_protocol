@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native';
 import { JunkHeatmap, JunkScatter } from '@/components/day-report/charts';
 import {
   afterWake,
-  appName,
   dayMinuteClock,
   duration,
   focusAmount,
@@ -15,12 +14,10 @@ import { Breathing, SectionBone } from '@/components/day-report/skeleton';
 import type { WeekReport } from '@/review/week-report';
 import { useSettings } from '@/settings/provider';
 import { formatClock } from '@/time';
-import { FRESH_UNLOCK } from '@/tracking/report';
-import { useAppNames } from '@/tracking/use-day-report';
 import { colors, Text } from '@/ui';
 
 // The Review's week sections: the Activity sheet's own sections, moved as they were (same
-// titles, tables, bars and chips), fed the selected week instead of the last seven days.
+// titles, tables and bars), fed the selected week instead of the last seven days.
 
 /** Screen padding (16 × 2): a chart's width on its first frame. */
 const INSET = 32;
@@ -209,9 +206,7 @@ function ImpactSection({ report }: { report: WeekReport }) {
 }
 
 function ProfileSection({ report }: { report: WeekReport }) {
-  const { buckets, leads } = report.profile;
-  const shown = leads.slice(0, 6);
-  const names = useAppNames(shown.map((l) => l.app).filter((app) => app !== FRESH_UNLOCK));
+  const { buckets } = report.profile;
   const count = buckets.reduce((s, b) => s + b.count, 0);
   if (count === 0) return null;
   const most = Math.max(...buckets.map((x) => x.minutes), 1);
@@ -233,26 +228,6 @@ function ProfileSection({ report }: { report: WeekReport }) {
           </Text>
         </View>
       ))}
-
-      {shown.length > 0 ? (
-        <>
-          <Text size={12} color={colors.muted} style={[styles.caps, styles.subTitle]}>
-            TRIGGERS
-          </Text>
-          <View style={styles.chips}>
-            {shown.map((l) => (
-              <View key={l.app} style={styles.chip}>
-                <Text size={13} tabular>
-                  {l.app === FRESH_UNLOCK ? 'Fresh unlock' : appName(names, l.app)}{' '}
-                  <Text size={13} color={colors.muted}>
-                    {l.count}
-                  </Text>
-                </Text>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : null}
     </Section>
   );
 }
@@ -316,22 +291,6 @@ const styles = StyleSheet.create({
     width: 48,
     textAlign: 'right',
   },
-  subTitle: {
-    marginTop: 8,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.chipBorder,
-    backgroundColor: colors.chip,
-  },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -339,16 +298,20 @@ const styles = StyleSheet.create({
   tableHead: {
     paddingBottom: 8,
   },
+  // Fixed columns with room for "10h 50m", so neighbours never run together.
   colFirst: {
-    width: 74,
+    width: 60,
+    marginLeft: 8,
     textAlign: 'right',
   },
   colSmall: {
-    width: 52,
+    width: 60,
+    marginLeft: 8,
     textAlign: 'right',
   },
   colScreen: {
-    width: 56,
+    width: 64,
+    marginLeft: 8,
     textAlign: 'right',
   },
   dayLine: {

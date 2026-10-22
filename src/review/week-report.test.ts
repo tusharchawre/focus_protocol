@@ -29,7 +29,12 @@ function stats(day: Day, overrides: Partial<DayStats> = {}): DayStats {
     firstJunk: { at: 0, app: 'brave' },
     firstJunkMinute: 480,
     firstJunkAfterWake: 150,
-    wake: { status: 'awake', at: 0, sleep: { start: 0, end: 0 }, settled: true } as DayStats['wake'],
+    wake: {
+      status: 'awake',
+      at: 0,
+      sleep: { start: 0, end: 0 },
+      settled: true,
+    } as DayStats['wake'],
     tail: 0,
     focusBefore: 60,
     focus: 120,
@@ -90,7 +95,12 @@ describe('stat line', () => {
       judged: 4,
       marked: 0,
     });
-    const withSick = weekReport(WEEK, TODAY, [...days.filter((d) => d.day !== '2026-10-13'), sick], 120);
+    const withSick = weekReport(
+      WEEK,
+      TODAY,
+      [...days.filter((d) => d.day !== '2026-10-13'), sick],
+      120,
+    );
     expect(withSick.totals).toMatchObject({ focus: 190, junk: 140, slip: 0, judged: 3, marked: 1 });
   });
 
@@ -141,22 +151,23 @@ describe('First-Junk Impact', () => {
     expect(report.impact.points.filter((p) => p.hollow)).toHaveLength(1);
     expect(report.impact.points.filter((p) => p.today)).toHaveLength(1);
     // Before +2h: days 1, 7, 9, 11, 13 (3 is Unknown, 5 sick); after: 0, 2, 4, 6, 8, 10, 12.
-    expect(report.impact.earlyCost).toEqual({ before: 300, after: 60, beforeDays: 5, afterDays: 7 });
+    expect(report.impact.earlyCost).toEqual({
+      before: 300,
+      after: 60,
+      beforeDays: 5,
+      afterDays: 7,
+    });
   });
 });
 
 describe('session profile', () => {
-  test('the week’s buckets and triggers summed, marked days and days outside left out', () => {
+  test('the week’s buckets summed, marked days and days outside left out', () => {
     const profile = (n: number): DayProfile => ({
       buckets: [
         { label: '< 1m', count: n, minutes: 0 },
         { label: '1–5m', count: 1, minutes: 3 },
         { label: '5–15m', count: 0, minutes: 0 },
         { label: '15m +', count: 0, minutes: 0 },
-      ],
-      leads: [
-        { app: 'fresh', count: n },
-        { app: 'whatsapp', count: 1 },
       ],
     });
     const days = [
@@ -165,16 +176,12 @@ describe('session profile', () => {
       data(stats('2026-10-14', { dayType: 'sick' }), undefined, profile(9)),
       data(stats('2026-10-11'), undefined, profile(9)),
     ];
-    const { buckets, leads } = weekReport(WEEK, TODAY, days, 120).profile;
+    const { buckets } = weekReport(WEEK, TODAY, days, 120).profile;
     expect(buckets.map((b) => [b.count, b.minutes])).toEqual([
       [5, 0],
       [2, 6],
       [0, 0],
       [0, 0],
-    ]);
-    expect(leads).toEqual([
-      { app: 'fresh', count: 5 },
-      { app: 'whatsapp', count: 2 },
     ]);
   });
 });

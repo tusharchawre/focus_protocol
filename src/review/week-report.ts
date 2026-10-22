@@ -71,7 +71,7 @@ export type WeekReport = {
     points: ImpactPoint[];
     earlyCost: ReturnType<typeof earlyJunkCost>;
   };
-  profile: { buckets: JunkBucket[]; leads: { app: string; count: number }[] };
+  profile: { buckets: JunkBucket[] };
 };
 
 const EMPTY_HOURS: number[] = Array.from({ length: 24 }, () => 0);
@@ -134,14 +134,12 @@ export function weekReport(
     }));
 
   const buckets = JUNK_BUCKETS.map((b) => ({ label: b.label, count: 0, minutes: 0 }));
-  const leads = new Map<string, number>();
   for (const { data } of week) {
     if (!data?.profile || !isNormal(data.stats)) continue;
     data.profile.buckets.forEach((b, i) => {
       buckets[i].count += b.count;
       buckets[i].minutes += b.minutes;
     });
-    for (const l of data.profile.leads) leads.set(l.app, (leads.get(l.app) ?? 0) + l.count);
   }
 
   return {
@@ -152,12 +150,7 @@ export function weekReport(
     heat,
     cluster,
     impact: { points, earlyCost: earlyJunkCost(impactStats, earnedAfterWakeMin) },
-    profile: {
-      buckets,
-      leads: [...leads]
-        .map(([app, count]) => ({ app, count }))
-        .sort((a, b) => b.count - a.count || a.app.localeCompare(b.app)),
-    },
+    profile: { buckets },
   };
 }
 

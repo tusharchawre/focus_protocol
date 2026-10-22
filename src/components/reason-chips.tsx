@@ -126,10 +126,14 @@ const styles = StyleSheet.create({
   caps: {
     letterSpacing: 1.2,
   },
+  // The three reasons share the first row; NOT JUNK wraps to a full-width second row (the four
+  // don't fit one row on a phone). Growing fills each row, so it reads as a grid.
   chip: {
+    flexGrow: 1,
     height: 32,
     paddingHorizontal: 12,
     borderRadius: 999,
+    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.chipBorder,

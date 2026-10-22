@@ -156,24 +156,26 @@ function StatLine({ totals }: { totals: WeekTotals | null }) {
     ['SLIP', t ? String(t.slip) : '–', colors.offTaskSoftText],
     ['UNKNOWN', t ? String(t.unknown) : '–', colors.text],
   ];
+  const extra =
+    t && t.marked > 0 ? `${t.marked} MARKED ${t.marked === 1 ? 'DAY' : 'DAYS'} OUT` : null;
+  // Each item stays whole, its dot after it: a narrow screen wraps between items, and no line
+  // starts with a dot.
   return (
     <View style={styles.stats} accessibilityRole="summary">
-      <Text size={12} color={colors.muted} style={styles.caps} tabular>
-        {items.map(([label, value, color], i) => (
-          <Text key={label} size={12} color={colors.muted}>
-            {i > 0 ? '  ·  ' : ''}
-            {label}{' '}
-            <Text size={12} color={t ? color : colors.muted} weight={600}>
-              {value}
-            </Text>
+      {items.map(([label, value, color], i) => (
+        <Text key={label} size={12} color={colors.muted} style={styles.caps} tabular>
+          {label}{' '}
+          <Text size={12} color={t ? color : colors.muted} weight={600}>
+            {value}
           </Text>
-        ))}
-        {t && t.marked > 0 ? (
-          <Text size={12} color={colors.muted}>
-            {`  ·  ${t.marked} MARKED ${t.marked === 1 ? 'DAY' : 'DAYS'} LEFT OUT`}
-          </Text>
-        ) : null}
-      </Text>
+          {i < items.length - 1 || extra ? '  ·' : ''}
+        </Text>
+      ))}
+      {extra ? (
+        <Text size={12} color={colors.muted} style={styles.caps}>
+          {extra}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -311,7 +313,11 @@ const styles = StyleSheet.create({
   stats: {
     minHeight: 40,
     paddingHorizontal: 4,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 4,
   },
   dots: {
     flexDirection: 'row',

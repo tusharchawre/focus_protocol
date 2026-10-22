@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 
 import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
+import { whenIdle } from '@/hooks/when-idle';
 
 import { runDailyBackup } from './backup';
 
@@ -20,7 +21,7 @@ export function useDailyBackup() {
   useEffect(() => {
     let idle: number | undefined;
     const timer = setTimeout(() => {
-      idle = requestIdleCallback(() => {
+      idle = whenIdle(() => {
         runDailyBackup(db, today, dailyBackupsToKeep).catch((error: unknown) =>
           console.warn('Daily backup failed', error),
         );

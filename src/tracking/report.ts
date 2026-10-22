@@ -337,43 +337,8 @@ export function junkBuckets(input: DayInput): JunkBucket[] {
   });
 }
 
-/** Home screens aren't a reason to open Junk; look past them to the app before. */
+/** Home screens are passed through, not used: left out of App Usage. */
 const isLauncher = (app: string) => /launcher|\.home$|homescreen|systemui/i.test(app);
-
-export const FRESH_UNLOCK = 'fresh';
-
-/**
- * What came right before each Junk session: the app in front just before it, or a fresh
- * unlock when the screen came on and Junk was the first app. Most frequent first.
- */
-export function leadIns(input: DayInput): { app: string; count: number }[] {
-  const isJunk = junkTest(input);
-  const sessions = appSessions(dayUses(input)).filter((s) => !isLauncher(s.app));
-  const screenOns = normalizeEvents(input.events)
-    .filter((e) => e.kind === 'screen_on' || e.kind === 'unlock' || e.kind === 'startup')
-    .map((e) => e.ts)
-    .sort((a, b) => a - b);
-  // The last screen-on at or before t, by binary search (a filter per session was quadratic).
-  const lastOnBefore = (t: number) => {
-    let lo = 0;
-    let hi = screenOns.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (screenOns[mid] <= t) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo > 0 ? screenOns[lo - 1] : -Infinity;
-  };
-  const counts = new Map<string, number>();
-  for (const [index, session] of sessions.entries()) {
-    if (!isJunk(session)) continue;
-    const previous = sessions[index - 1];
-    const lastOn = lastOnBefore(session.start);
-    const lead = previous && previous.end > lastOn ? previous.app : FRESH_UNLOCK;
-    counts.set(lead, (counts.get(lead) ?? 0) + 1);
-  }
-  return [...counts].map(([app, count]) => ({ app, count })).sort((a, b) => b.count - a.count);
-}
 
 // ─── Apps ────────────────────────────────────────────────────────────────────
 

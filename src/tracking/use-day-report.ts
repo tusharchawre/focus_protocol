@@ -8,6 +8,7 @@ import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
 import { sameForDerivation, type Settings } from '@/settings/model';
 import { addDays, type Day } from '@/time';
+import { whenIdle } from '@/hooks/when-idle';
 
 import {
   type DayInput,
@@ -91,6 +92,9 @@ export type DayReport =
 
 /** Everything Today and the day report show, derived from stored events. */
 export function useDayReport(): DayReport {
+  // Reads module caches that idle work fills in (completeHistory, deriveHistory): the React
+  // Compiler would memoize those calls on their unchanged arguments and keep stale history.
+  'use no memo';
   const settings = useSettings();
   const today = useToday();
   const now = useNow();
@@ -118,7 +122,7 @@ export function useDayReport(): DayReport {
     if (!todayIn || olderReady) return;
     let idle: number | undefined;
     const timer = setTimeout(() => {
-      idle = requestIdleCallback(() => {
+      idle = whenIdle(() => {
         olderAllowed = true;
         setOlderReady(true);
       });
@@ -161,9 +165,9 @@ export function useDayReport(): DayReport {
       }
       cachedStats(historyLoaded[i], settings);
       if (i < UNANSWERED_DAYS) cachedUnconfirmed(historyLoaded[i], settings);
-      idle = requestIdleCallback(step);
+      idle = whenIdle(step);
     };
-    idle = requestIdleCallback(step);
+    idle = whenIdle(step);
     return () => {
       cancelled = true;
       if (idle !== undefined) cancelIdleCallback(idle);
@@ -213,7 +217,8 @@ const historyDayReady = (input: DayInput, index: number, settings: Settings) =>
 
 /** The loaded history once every day of it is derived, else the last one that was. */
 function completeHistory(loaded: DayInput[] | undefined, settings: Settings) {
-  if (loaded && loaded.every((d, i) => historyDayReady(d, i, settings))) lastCompleteHistory = loaded;
+  if (loaded && loaded.every((d, i) => historyDayReady(d, i, settings)))
+    lastCompleteHistory = loaded;
   return lastCompleteHistory ?? NO_DAYS;
 }
 
