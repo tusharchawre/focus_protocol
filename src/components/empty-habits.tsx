@@ -43,7 +43,6 @@ export function EmptyHabits() {
         name: 'Reading',
         type: 'timed',
         category: 'growth',
-        pillar: 'Intelligent',
         quota: 30,
         schedule: daily,
       },

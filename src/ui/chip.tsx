@@ -12,7 +12,7 @@ type ChipProps = {
   variant?: ChipVariant;
   size?: ChipSize;
   weight?: TextWeight;
-  /** Small caps tag style: 12px uppercase, 1px letter-spacing, e.g. "CRAFT PILLAR". */
+  /** Small caps tag style: 12px uppercase, 1px letter-spacing, e.g. "MAINTENANCE". */
   caps?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;

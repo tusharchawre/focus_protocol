@@ -43,6 +43,9 @@ import { goBack, push } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
 import { dayOf } from '@/time';
+import { appName, duration } from '@/components/day-report/format';
+import { junkDuring } from '@/tracking/report';
+import { useAppNames, useDayReport } from '@/tracking/use-day-report';
 import {
   Button,
   Card,
@@ -173,9 +176,6 @@ export default function SessionScreen() {
       ]}>
       <View style={styles.header}>
         <BackLink />
-        {activity.pillar ? (
-          <Chip label={`${activity.pillar} pillar`} size="sm" weight={600} caps />
-        ) : null}
       </View>
 
       {/* The activity as a title; switching is one tap away instead of a row of pills. */}
@@ -265,7 +265,7 @@ export default function SessionScreen() {
         <Text size={16} weight={600}>
           Staying on it
         </Text>
-        <StatusRow label="Phone" value="not tracked yet" />
+        <PhoneJunk since={session.start} />
       </Card>
 
       <View style={styles.actions}>
@@ -475,16 +475,55 @@ function TagCard({ session, activity }: { session: Session; activity: Habit }) {
   );
 }
 
-function StatusRow({ label, value }: { label: string; value: string }) {
+function StatusRow({
+  label,
+  value,
+  color = colors.muted,
+}: {
+  label: string;
+  value: string;
+  color?: string;
+}) {
   return (
     <View style={styles.statusRow}>
       <Text size={15} color={colors.muted}>
         {label}
       </Text>
-      <Text size={15} color={colors.muted}>
+      <Text size={15} color={color} tabular>
         {value}
       </Text>
     </View>
+  );
+}
+
+/**
+ * Junk on the phone since the session started ("Brave 2m"), from the same tracking as Today:
+ * it fills in when the app syncs, i.e. on coming back to it.
+ */
+function PhoneJunk({ since }: { since: number }) {
+  const report = useDayReport();
+  const ready = report.status === 'ready' ? report : null;
+  const junk = ready ? junkDuring(ready.today, since, ready.today.now) : null;
+  const names = useAppNames(junk?.top ? [junk.top.app] : []);
+  if (!ready || !junk) {
+    const value =
+      report.status === 'unavailable'
+        ? 'not tracked here'
+        : report.status === 'permission'
+          ? 'needs usage access'
+          : '–';
+    return <StatusRow label="Phone" value={value} />;
+  }
+  if (junk.minutes === 0 || !junk.top) {
+    return <StatusRow label="Phone" value="no Junk" color={colors.good} />;
+  }
+  const more = junk.minutes - junk.top.minutes;
+  return (
+    <StatusRow
+      label="Phone"
+      value={`${appName(names, junk.top.app)} ${duration(junk.top.minutes)}${more > 0 ? ` · +${duration(more)}` : ''}`}
+      color={colors.offTask}
+    />
   );
 }
 

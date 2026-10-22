@@ -45,7 +45,6 @@ export function ActivitySheet({
               </Text>
               <Text size={13} color={logged >= target ? colors.good : colors.muted}>
                 {logged >= target ? 'quota met today' : `${logged}/${target}m today`}
-                {habit.pillar ? ` · ${habit.pillar}` : ''}
               </Text>
             </View>
             {current ? <CheckIcon color={colors.text} /> : null}

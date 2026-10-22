@@ -353,6 +353,30 @@ export function junkBuckets(input: DayInput): JunkBucket[] {
   });
 }
 
+/**
+ * Junk in [from, to] (a live session so far): minutes in Junk apps, clipped to the span, and the
+ * app with the most. Judged like every other number (junkTest: browser grace, Not Junk).
+ */
+export function junkDuring(
+  input: DayInput,
+  from: number,
+  to: number,
+): { minutes: number; top: { app: string; minutes: number } | null } {
+  const isJunk = junkTest(input);
+  const byApp = new Map<string, number>();
+  for (const u of appUses(input.events, input.now)) {
+    const overlap = Math.min(u.end, to) - Math.max(u.start, from);
+    if (overlap <= 0 || !isJunk(u)) continue;
+    byApp.set(u.app, (byApp.get(u.app) ?? 0) + overlap);
+  }
+  const total = [...byApp.values()].reduce((sum, v) => sum + v, 0);
+  const best = [...byApp].sort((a, b) => b[1] - a[1])[0];
+  return {
+    minutes: toMinutes(total),
+    top: best ? { app: best[0], minutes: toMinutes(best[1]) } : null,
+  };
+}
+
 /** Home screens are passed through, not used: left out of App Usage. */
 const isLauncher = (app: string) => /launcher|\.home$|homescreen|systemui/i.test(app);
 

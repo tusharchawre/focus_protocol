@@ -13,6 +13,7 @@ import {
   earlyJunkCost,
   hourBars,
   junkBuckets,
+  junkDuring,
   junkCluster,
   medianScreenSession,
   type DayStats,
@@ -201,6 +202,24 @@ describe('sessions and junk', () => {
     const buckets = junkBuckets(day);
     expect(buckets.map((b) => b.count)).toEqual([0, 0, 1, 0]);
     expect(buckets.reduce((sum, b) => sum + b.minutes, 0)).toBe(dayStats(day, settings).junk);
+  });
+
+  test('Junk during a span: clipped to it, top app first, browser grace applies', () => {
+    const events = [
+      ...inApp(YT, '2026-10-14 13:50', '2026-10-14 14:05'),
+      ...inApp(CHAT, '2026-10-14 14:10', '2026-10-14 14:20'),
+      ...inApp(YT, '2026-10-14 14:30', '2026-10-14 14:32'),
+    ];
+    const day = input(events);
+    // A session from 14:00 to 15:00: 5 + 2 minutes of YouTube; WhatsApp isn't Junk.
+    expect(junkDuring(day, at('2026-10-14 14:00'), at('2026-10-14 15:00'))).toEqual({
+      minutes: 7,
+      top: { app: YT, minutes: 7 },
+    });
+    expect(junkDuring(day, at('2026-10-14 15:00'), at('2026-10-14 16:00'))).toEqual({
+      minutes: 0,
+      top: null,
+    });
   });
 
   test('median screen session', () => {
