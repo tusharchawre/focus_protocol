@@ -43,14 +43,25 @@ export function ReasonChips({
 
   const pick = (reason: JunkReason) => {
     const next = current === reason ? null : reason;
-    setPicked({ reason: next, from: chill.reason });
-    void setJunkReason(db, {
+    const shown = { reason: next, from: chill.reason };
+    setPicked(shown);
+    // Refused (the day just ended) or failed: the chip goes back to what's saved.
+    const undo = () => setPicked((p) => (p === shown ? undefined : p));
+    setJunkReason(db, {
       day: today.day,
       reason: next,
       junkAt: chill.at,
       app: chill.app,
       dayEnd: dayWindow(today.day, today.config).end,
-    });
+    }).then(
+      (saved) => {
+        if (!saved) undo();
+      },
+      (error) => {
+        console.warn('Saving the First Junk reason failed', error);
+        undo();
+      },
+    );
   };
 
   return (

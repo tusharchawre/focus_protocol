@@ -23,6 +23,10 @@ import type { TrackingEvent, TrackingSource } from './types';
 const OVERLAP_MS = 10 * 60_000;
 /** How far back a first sync (or a new source) reaches. */
 const HISTORY_DAYS = 7;
+/** A day's events stop arriving this long after it ends (loadTrackingDays reads that far). */
+const FINAL_AFTER_MS = 14 * 60 * 60_000;
+/** (habit, day) pairs that will never get an auto-mark: skipped by later syncs this launch. */
+const settledUnmarked = new Set<string>();
 
 /**
  * Pulls new events from the source into device_event (append-only; duplicates are skipped),
@@ -110,7 +114,11 @@ async function runAutoChecks(
   );
   const dueOn = (day: Day) =>
     habits.filter(
-      (h) => h.createdDay <= day && isScheduledOn(h, day) && !touched.has(`${h.id}|${day}`),
+      (h) =>
+        h.createdDay <= day &&
+        isScheduledOn(h, day) &&
+        !touched.has(`${h.id}|${day}`) &&
+        !settledUnmarked.has(`${h.id}|${day}`),
     );
   const days = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => addDays(today, -i)).filter(
     (day) => dueOn(day).length > 0,
@@ -133,6 +141,11 @@ async function runAutoChecks(
             })
           : noJunkUntilWorkVerdict(firstChill(input, settings), now >= dayWindow(day, config).end);
       if (verdict && (await writeIfUntouched(db, habit.id, day, verdict))) written++;
+      // No verdict for good (an Unknown First Junk): once its events are final and reasons
+      // closed, stop reloading the day on every sync.
+      else if (!verdict && now >= dayWindow(day, config).end + FINAL_AFTER_MS) {
+        settledUnmarked.add(`${habit.id}|${day}`);
+      }
     }
   }
   return written;

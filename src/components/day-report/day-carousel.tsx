@@ -37,7 +37,7 @@ const GLYPH = '#C7C7CC';
 /** Line glyphs on a 24-unit grid (thermometer, sun), and what the day means. */
 const PAGES: Record<Exclude<DayType, 'normal'>, { detail: string; glyph: string }> = {
   sick: {
-    detail: 'Not judged · no debt · streaks kept',
+    detail: 'Not judged · streaks kept',
     glyph: 'M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0zM11.5 11v6',
   },
   off: {

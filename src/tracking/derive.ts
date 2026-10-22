@@ -403,6 +403,23 @@ export type FirstChill =
 /** Why the first Junk came before work was done; WORK counts it as Earned. */
 export type JunkReason = 'work' | 'groggy' | 'bored';
 
+/** One pick: the reason (null clears it) for the First Junk at `junkAt` in `app`. */
+export type JunkReasonMark = { reason: JunkReason | null; junkAt: number; app: string };
+
+/**
+ * The reason standing for the First Junk at `at` in `app`: the latest pick that answered it.
+ * A pick for an open since marked Not Junk doesn't carry over to the next First Junk.
+ */
+export function reasonFor(
+  marks: readonly JunkReasonMark[] | undefined,
+  at: number,
+  app: string,
+): JunkReason | null {
+  let reason: JunkReason | null = null;
+  for (const m of marks ?? []) if (m.junkAt === at && m.app === app) reason = m.reason;
+  return reason;
+}
+
 export type DayInput = {
   day: Day;
   config: DayConfig;
@@ -426,8 +443,11 @@ export type DayInput = {
   junkGraceMin?: number;
   /** Sessions marked "Not Junk" (junk_override), by app and session start. */
   overrides?: JunkOverride[];
-  /** The reason picked for a would-be Slip before the day ended (first_junk_reason). */
-  junkReason?: JunkReason | null;
+  /**
+   * Reasons picked for this day's would-be Slips before it ended (first_junk_reason), oldest
+   * first. Each answers one First Junk (its time and app): the latest for the current one counts.
+   */
+  junkReasons?: readonly JunkReasonMark[];
 };
 
 /** One Junk session marked Not Junk. */
@@ -563,7 +583,7 @@ export function firstChill(input: DayInput, settings: ChillSettings): FirstChill
     focusMinutesBeforeChill: settings.focusMinutesBeforeChill,
     earnedAfterWakeMin: settings.earnedAfterWakeMin,
   });
-  const reason = slip ? (input.junkReason ?? null) : null;
+  const reason = slip ? reasonFor(input.junkReasons, chill.start, chill.app) : null;
   return {
     status: !slip || reason === 'work' ? 'earned' : reason ? 'slip' : 'unknown',
     at: chill.start,

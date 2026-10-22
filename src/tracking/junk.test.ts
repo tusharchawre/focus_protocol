@@ -130,7 +130,9 @@ describe('No Junk until work is done', () => {
     const late = input(inApp(IG, '15:00', '15:10'));
     expect(noJunkUntilWorkVerdict(firstChill(late, settings), true)).toBe('kept');
     expect(noJunkUntilWorkVerdict(firstChill(input([]), settings), true)).toBe('kept');
-    const early = input(inApp(IG, '12:00', '12:10'), { junkReason: 'bored' });
+    const early = input(inApp(IG, '12:00', '12:10'), {
+      junkReasons: [{ reason: 'bored', junkAt: at('12:00'), app: IG }],
+    });
     expect(noJunkUntilWorkVerdict(firstChill(early, settings), true)).toBe('missed');
     const unanswered = input(inApp(IG, '12:00', '12:10'));
     expect(noJunkUntilWorkVerdict(firstChill(unanswered, settings), true)).toBeNull();
@@ -147,8 +149,10 @@ describe('No Junk until work is done', () => {
 
 describe('reason chips on a would-be Slip', () => {
   // Wake 11:20, Instagram at 12:00 with no focus: under +2h, a Slip by the rule.
-  const slipDay = (junkReason: DayInput['junkReason']) =>
-    input(inApp(IG, '12:00', '12:10'), { junkReason });
+  const slipDay = (reason: 'work' | 'groggy' | 'bored' | null) =>
+    input(inApp(IG, '12:00', '12:10'), {
+      junkReasons: reason ? [{ reason, junkAt: at('12:00'), app: IG }] : [],
+    });
 
   test('no answer: Unknown, never a Slip by default, and the chips are offered', () => {
     expect(firstChill(slipDay(null), settings)).toMatchObject({
@@ -171,7 +175,9 @@ describe('reason chips on a would-be Slip', () => {
 
   test('Earned by the rule has no chips, and a stray reason changes nothing', () => {
     // 14:00 is 2h40m after waking: Earned without any focus.
-    const day = input(inApp(IG, '14:00', '14:10'), { junkReason: 'bored' });
+    const day = input(inApp(IG, '14:00', '14:10'), {
+      junkReasons: [{ reason: 'bored', junkAt: at('14:00'), app: IG }],
+    });
     expect(firstChill(day, settings)).toMatchObject({
       status: 'earned',
       wouldSlip: false,
@@ -189,12 +195,27 @@ describe('reason chips on a would-be Slip', () => {
     expect(noJunkUntilWorkVerdict(firstChill(slipDay(null), settings), true)).toBeNull();
   });
 
-  test('Not Junk on the first open moves First Junk, and its reason goes with the day', () => {
-    // The 12:00 open marked Not Junk: First Junk is the 14:00 one, Earned by the rule.
-    const day = input([...inApp(IG, '12:00', '12:10'), ...inApp(YT, '14:00', '14:05')], {
+  test('Not Junk on the first open moves First Junk, and its reason stays with that open', () => {
+    // 12:00 Instagram answered GROGGY, then marked Not Junk: First Junk is 12:30 YouTube, also a
+    // would-be Slip. The GROGGY was about Instagram: YouTube is Unknown until it's answered.
+    const reasons = [{ reason: 'groggy' as const, junkAt: at('12:00'), app: IG }];
+    const day = input([...inApp(IG, '12:00', '12:10'), ...inApp(YT, '12:30', '12:35')], {
       overrides: [{ app: IG, start: at('12:00') }],
-      junkReason: 'groggy',
+      junkReasons: reasons,
     });
-    expect(firstChill(day, settings)).toMatchObject({ status: 'earned', app: YT, reason: null });
+    expect(firstChill(day, settings)).toMatchObject({ status: 'unknown', app: YT, reason: null });
+    const answered = {
+      ...day,
+      junkReasons: [...reasons, { reason: 'work' as const, junkAt: at('12:30'), app: YT }],
+    };
+    expect(firstChill(answered, settings)).toMatchObject({ status: 'earned', reason: 'work' });
+  });
+
+  test('the latest pick for the open counts; a cleared pick (null) clears it', () => {
+    const mark = (reason: 'work' | 'groggy' | null) => ({ reason, junkAt: at('12:00'), app: IG });
+    const day = (marks: ReturnType<typeof mark>[]) =>
+      firstChill(input(inApp(IG, '12:00', '12:10'), { junkReasons: marks }), settings);
+    expect(day([mark('work'), mark('groggy')])).toMatchObject({ status: 'slip', reason: 'groggy' });
+    expect(day([mark('groggy'), mark(null)])).toMatchObject({ status: 'unknown', reason: null });
   });
 });

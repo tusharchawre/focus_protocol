@@ -4,12 +4,7 @@ import { focusOf, type FocusSession, type Session } from '@/db/repos/sessions';
 import { streakOf } from '@/habits/progress';
 import { defaultSettings } from '@/settings/model';
 
-import {
-  type DayInput,
-  firstChill,
-  noJunkUntilWorkVerdict,
-  retroPromptAt,
-} from './derive';
+import { type DayInput, firstChill, noJunkUntilWorkVerdict, retroPromptAt } from './derive';
 import {
   type Confirmation,
   confirmedFocus,

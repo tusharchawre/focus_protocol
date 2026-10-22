@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { testDb } from '../testing/test-db';
-import { loadJunkReasons, reasonInForce, setJunkReason } from './reasons';
+import { lastReason, loadJunkReasons, reasonsInForce, setJunkReason } from './reasons';
 
 const DAY = '2026-10-15';
 const END = 1_000;
@@ -19,9 +19,9 @@ describe('First Junk reasons', () => {
     const { db } = await testDb();
     await setJunkReason(db, pick('groggy', 100));
     await setJunkReason(db, pick('work', 200));
-    expect(reasonInForce(await loadJunkReasons(db, DAY, DAY), DAY, END)).toBe('work');
+    expect(lastReason(await loadJunkReasons(db, DAY, DAY), DAY, END)?.reason).toBe('work');
     await setJunkReason(db, pick(null, 300));
-    expect(reasonInForce(await loadJunkReasons(db, DAY, DAY), DAY, END)).toBeNull();
+    expect(lastReason(await loadJunkReasons(db, DAY, DAY), DAY, END)?.reason).toBeNull();
     // Every change is kept (append-only).
     expect((await loadJunkReasons(db, DAY, DAY)).map((r) => r.reason)).toEqual([
       'groggy',
@@ -39,6 +39,7 @@ describe('First Junk reasons', () => {
       `INSERT INTO first_junk_reason (day, reason, junk_at, app, created_at)
        VALUES ('${DAY}', 'work', 10, 'a', ${END + 5})`,
     );
-    expect(reasonInForce(await loadJunkReasons(db, DAY, DAY), DAY, END)).toBe('bored');
+    expect(lastReason(await loadJunkReasons(db, DAY, DAY), DAY, END)?.reason).toBe('bored');
+    expect(reasonsInForce(await loadJunkReasons(db, DAY, DAY), DAY, END)).toHaveLength(1);
   });
 });

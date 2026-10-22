@@ -181,7 +181,8 @@ test('a manual mark landing mid-sync from another connection always wins', async
   // A Slip is decided once its day is over, so the race is on yesterday (13 Oct), answered BORED.
   raw.exec(
     `INSERT INTO first_junk_reason (day, reason, junk_at, app, created_at)
-     VALUES ('2026-10-13', 'bored', 0, 'com.google.android.youtube', ${Date.parse('2026-10-13T12:00:00Z')})`,
+     VALUES ('2026-10-13', 'bored', ${Date.parse('2026-10-13T11:00:00Z')}, 'com.google.android.youtube',
+       ${Date.parse('2026-10-13T12:00:00Z')})`,
   );
   for (let d = 7; d <= 12; d++) {
     raw.exec(
@@ -240,7 +241,7 @@ test('a would-be Slip is marked at the day rollover: WORK kept, GROGGY missed, U
   ]);
   // 11 Oct never answered (Unknown); 12 GROGGY; 13 DID WORK FIRST; today BORED (still editable).
   const reason = (day: string, r: string) =>
-    `('${day}', '${r}', 0, '${youtube}', ${Date.parse(`${day}T12:00:00Z`)})`;
+    `('${day}', '${r}', ${Date.parse(`${day}T11:00:00Z`)}, '${youtube}', ${Date.parse(`${day}T12:00:00Z`)})`;
   raw.exec(
     `INSERT INTO first_junk_reason (day, reason, junk_at, app, created_at) VALUES
        ${reason('2026-10-12', 'groggy')}, ${reason('2026-10-13', 'work')}, ${reason('2026-10-14', 'bored')}`,

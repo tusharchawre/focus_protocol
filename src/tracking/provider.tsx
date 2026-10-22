@@ -81,7 +81,8 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
       if (state === 'active' && (!granted || Date.now() - lastSync > RESUME_SYNC_GAP_MS)) run();
     });
     // The day rolls over (04:00) with the app open: sync, so the day just over gets its
-    // verdicts (a Slip left unanswered is missed from then).
+    // verdicts (a would-be Slip answered GROGGY or BORED is missed; one never answered stays
+    // Unknown, with no mark).
     const rollover = setInterval(() => {
       const now = dayOf(Date.now(), config);
       if (now === day) return;

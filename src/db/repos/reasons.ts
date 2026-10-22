@@ -70,21 +70,25 @@ export async function loadJunkReasons(db: SQLiteDatabase, from: Day, to: Day) {
     from,
     to,
   );
-  return rows.map(
-    (r): ReasonMark => ({
-      id: r.id,
-      day: r.day,
-      reason: r.reason,
-      junkAt: r.junk_at,
-      app: r.app,
-      createdAt: r.created_at,
-    }),
-  );
+  return rows.map((r): ReasonMark => ({
+    id: r.id,
+    day: r.day,
+    reason: r.reason,
+    junkAt: r.junk_at,
+    app: r.app,
+    createdAt: r.created_at,
+  }));
 }
 
-/** The reason in force for a day: its latest row written before the day ended. */
-export function reasonInForce(marks: ReasonMark[], day: Day, dayEnd: number): JunkReason | null {
-  let reason: JunkReason | null = null;
-  for (const m of marks) if (m.day === day && m.createdAt < dayEnd) reason = m.reason;
-  return reason;
+/**
+ * A day's picks that count, oldest first: those written before the day ended. Which one stands
+ * for a First Junk is `reasonFor` (derive.ts): the latest that answered that very open.
+ */
+export function reasonsInForce(marks: readonly ReasonMark[], day: Day, dayEnd: number) {
+  return marks.filter((m) => m.day === day && m.createdAt < dayEnd);
+}
+
+/** The day's last pick that counts, whichever open it answered (the journal's data drop). */
+export function lastReason(marks: readonly ReasonMark[], day: Day, dayEnd: number) {
+  return reasonsInForce(marks, day, dayEnd).at(-1) ?? null;
 }

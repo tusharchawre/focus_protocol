@@ -27,7 +27,7 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 ## Stack
 - Expo (latest stable SDK) + TypeScript (strict), expo-router for navigation
 - expo-sqlite for storage; schema and migrations in `src/db/`
-- No backend, no network calls, no analytics
+- No backend, no analytics, no network calls; the one exception is expo-updates checking EAS Update for new app code (the release flow in README.md). User data never leaves the phone
 - Charts: react-native-svg (keep dependencies minimal)
 
 ## Data rules

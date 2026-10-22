@@ -326,12 +326,22 @@ export type JunkBucket = { label: string; count: number; minutes: number };
  * buckets add up to the day's Junk total.
  */
 export function junkBuckets(input: DayInput): JunkBucket[] {
-  const uses = dayUses(input).filter(junkTest(input));
-  const used = appSessions(uses).map((session) =>
-    uses
-      .filter((u) => u.app === session.app && u.start >= session.start && u.end <= session.end)
-      .reduce((sum, u) => sum + ms(u), 0),
-  );
+  // One pass, grouped as appSessions does (same app, under a minute apart), adding up the
+  // time in the app rather than the span.
+  const uses = dayUses(input)
+    .filter(junkTest(input))
+    .sort((a, b) => a.start - b.start);
+  const used: number[] = [];
+  let last: { app: string; end: number } | null = null;
+  for (const u of uses) {
+    if (last && last.app === u.app && u.start - last.end < MINUTE) {
+      used[used.length - 1] += ms(u);
+      last.end = Math.max(last.end, u.end);
+    } else {
+      used.push(ms(u));
+      last = { app: u.app, end: u.end };
+    }
+  }
   return JUNK_BUCKETS.map((bucket, i) => {
     const from = i === 0 ? 0 : JUNK_BUCKETS[i - 1].upTo;
     const inBucket = used.filter((m) => m / MINUTE >= from && m / MINUTE < bucket.upTo);

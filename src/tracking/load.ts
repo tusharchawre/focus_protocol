@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { loadConfirmations, loadDayMarks } from '@/db/repos/answers';
 import { loadJunkOverrides } from '@/db/repos/junk';
-import { loadJunkReasons, reasonInForce } from '@/db/repos/reasons';
+import { loadJunkReasons, reasonsInForce } from '@/db/repos/reasons';
 import { listFocusSessions } from '@/db/repos/sessions';
 import { getAppRules, getBrowserApps, loadEvents } from '@/db/repos/tracking';
 import { dayConfig, type Settings } from '@/settings/model';
@@ -114,7 +114,7 @@ export async function loadTrackingDays(
       browsers: browserSet,
       junkGraceMin: settings.junkGraceMin,
       overrides: overrides.filter((o) => o.day === day).map(({ app, start }) => ({ app, start })),
-      junkReason: reasonInForce(reasons, day, w.end),
+      junkReasons: reasonsInForce(reasons, day, w.end),
     };
   });
 }

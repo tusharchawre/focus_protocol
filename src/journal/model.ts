@@ -2,6 +2,7 @@
 // already records (First Junk reasons, old phone-on checks, session notes). Pure, so it can be tested.
 
 import { type Day, formatMinutes } from '@/time';
+import { lastReason, type ReasonMark } from '@/db/repos/reasons';
 
 export type EntryType = 'rule' | 'learning' | 'data_drop' | 'problem' | 'purpose';
 
@@ -181,38 +182,25 @@ export function checkDrops(
     }));
 }
 
-/** A reason row picked on a would-be Slip (first_junk_reason). */
-export type ReasonForDrop = {
-  id: number;
-  day: Day;
-  reason: 'work' | 'groggy' | 'bored' | null;
-  junkAt: number;
-  app: string;
-  createdAt: number;
-};
-
 const FIRST_JUNK_REASON = { work: 'DID WORK FIRST', groggy: 'GROGGY', bored: 'BORED' };
 
 /**
- * The reason that stood for each day's First Junk, as one data drop a day ("GROGGY · Instagram
- * 13:40"): the latest row written before the day ended. Cleared or unanswered days have none.
+ * The reason that stood at each day's end, as one data drop a day ("GROGGY · Instagram 13:40"):
+ * the day's last pick written before it ended (lastReason). Cleared or unanswered days have none.
  */
 export function reasonDrops(
-  marks: ReasonForDrop[],
+  marks: readonly ReasonMark[],
   dayEnd: (day: Day) => number,
   appLabel: (app: string) => string,
   clock: (ts: number) => string,
 ): JournalItem[] {
-  const latest = new Map<Day, ReasonForDrop>();
-  for (const m of [...marks].sort((a, b) => a.id - b.id)) {
-    if (m.createdAt < dayEnd(m.day)) latest.set(m.day, m);
-  }
-  return [...latest.values()]
-    .filter((m) => m.reason !== null)
+  return [...new Set(marks.map((m) => m.day))]
+    .map((day) => lastReason(marks, day, dayEnd(day)))
+    .filter((m): m is ReasonMark & { reason: NonNullable<ReasonMark['reason']> } => !!m?.reason)
     .map((m) => ({
       key: `reason:${m.day}`,
       type: 'data_drop' as const,
-      text: `${FIRST_JUNK_REASON[m.reason!]} · ${appLabel(m.app)} ${clock(m.junkAt)}`,
+      text: `${FIRST_JUNK_REASON[m.reason]} · ${appLabel(m.app)} ${clock(m.junkAt)}`,
       ts: m.createdAt,
       day: m.day,
       origin: 'FIRST JUNK',
