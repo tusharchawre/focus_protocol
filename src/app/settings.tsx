@@ -8,14 +8,16 @@ import { useDbQuery } from '@/db/use-db-query';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useToday } from '@/hooks/use-today';
 import { push } from '@/navigation';
-import type { Settings } from '@/settings/model';
+import { type Field, FIELD_GROUPS, formatField } from '@/settings/fields';
+import { setSetting } from '@/db/repos/settings';
+import { SettingEditor } from '@/components/setting-editor';
 import { useSettings } from '@/settings/provider';
 import { useMockModeValue } from '@/tracking/mock-mode';
 import { useTracking } from '@/tracking/provider';
-import { formatDayLabel, formatMinutes, formatTimeOfDay } from '@/time';
+import { formatDayLabel } from '@/time';
 import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
 
-/** Settings (gear on Today): app tags, backup and restore, and every tunable (read-only for now). */
+/** Settings (gear on Today): app tags, backup and restore, and every setting, each editable. */
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const today = useToday();
@@ -24,6 +26,8 @@ export default function SettingsScreen() {
   const { refresh: refreshTracking } = useTracking();
   const backups = useDbQuery(`backups:${today}`, async () => listDailyBackups(), ['all']);
   const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
+  // The setting being edited; `key` remounts the sheet so each opening starts from the value.
+  const [editing, setEditing] = useState<{ field: Field; open: boolean; key: number } | null>(null);
 
   // A ref-backed guard: a quick double tap mustn't export twice or open two pickers.
   const { run } = useSingleFlight();
@@ -163,54 +167,47 @@ export default function SettingsScreen() {
         </>
       ) : null}
 
-      <Label style={styles.section}>Tunables</Label>
-      <Card style={styles.card}>
-        {tunables(settings).map(([label, value], i) => (
-          <View key={label} style={[styles.tunable, i > 0 && styles.tunableDivider]}>
-            <Text size={14} color={colors.muted} style={styles.flex}>
-              {label}
-            </Text>
-            <Text size={14} tabular style={styles.tunableValue}>
-              {value}
-            </Text>
-          </View>
-        ))}
-      </Card>
-      <Text size={13} color={colors.muted} style={styles.note}>
-        Editing comes later; these are the values the app uses today.
-      </Text>
+      {FIELD_GROUPS.map((group) => (
+        <View key={group.title} style={styles.group}>
+          <Label style={styles.section}>{group.title}</Label>
+          <Card style={styles.card}>
+            {group.fields.map((field, i) => (
+              <PressableScale
+                key={field.key}
+                onPress={() => setEditing({ field, open: true, key: (editing?.key ?? 0) + 1 })}
+                accessibilityRole="button"
+                accessibilityLabel={`${field.label}, ${formatField(field, settings)}`}
+                accessibilityHint="Edits this setting"
+                style={[styles.tunable, i > 0 && styles.tunableDivider]}>
+                <Text size={14} color={colors.muted} style={styles.flex}>
+                  {field.label}
+                </Text>
+                <Text size={14} tabular numberOfLines={1} style={styles.tunableValue}>
+                  {formatField(field, settings)}
+                </Text>
+                <ChevronRightIcon color={colors.muted} size={14} />
+              </PressableScale>
+            ))}
+          </Card>
+        </View>
+      ))}
+      {editing ? (
+        <SettingEditor
+          key={editing.key}
+          field={editing.field}
+          settings={settings}
+          visible={editing.open}
+          onClose={() => setEditing((e) => (e ? { ...e, open: false } : e))}
+          onClosed={() => setEditing(null)}
+          onSave={(value) => {
+            void setSetting(db, editing.field.key, value as never);
+            haptic.success();
+            setEditing((e) => (e ? { ...e, open: false } : e));
+          }}
+        />
+      ) : null}
     </Screen>
   );
-}
-
-const range = (r: { start: string; end: string }) =>
-  `${formatTimeOfDay(r.start)}–${formatTimeOfDay(r.end)}`;
-
-/** Every user-tunable value, as label and current value. */
-function tunables(s: Settings): [string, string][] {
-  return [
-    ['Name', s.name || '—'],
-    ['Anchor', s.anchor || '—'],
-    ['Day starts at', formatTimeOfDay(`${String(s.dayBoundaryHour).padStart(2, '0')}:00`)],
-    ['Timezone', s.timeZone],
-    ['Wake target', formatTimeOfDay(s.wakeTarget)],
-    ['Wake-up routine open for', `${s.wakeRoutineOpenHours}h`],
-    ['Night routine opens before bedtime', formatMinutes(s.nightRoutineLeadMinutes)],
-    ['Phone off by', formatTimeOfDay(s.bedtimeProtocol)],
-    ['PriceLabs block', range(s.priceLabsBlock)],
-    ['Vessify cap', range(s.vessifyCap)],
-    ['Idle in a work block = Unconfirmed from', formatMinutes(s.unconfirmedMinMin)],
-    ['Suggest a rest day from', formatTimeOfDay(s.suggestRestAfter)],
-    ['…when idle at least', formatMinutes(s.suggestRestIdleMin)],
-    ['Focus before First Junk', formatMinutes(s.focusMinutesBeforeChill)],
-    ['No focus logged: earned after waking +', formatMinutes(s.earnedAfterWakeMin)],
-    ['Night = idle for at least', formatMinutes(s.overnightMinMinutes)],
-    ['Night has to overlap', range(s.sleepWindow)],
-    ['Glances ignored under', formatMinutes(s.glanceMaxMinutes)],
-    ['Browser counts as Junk after', formatMinutes(s.junkGraceMin)],
-    ['Week starts on', ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][s.weekStartsOn]],
-    ['Daily backups kept', String(s.dailyBackupsToKeep)],
-  ];
 }
 
 function Row({
@@ -281,9 +278,12 @@ const styles = StyleSheet.create({
     gap: 12,
     minHeight: 44,
   },
+  group: {
+    gap: 12,
+  },
   tunableValue: {
     flexShrink: 1,
-    maxWidth: '62%',
+    maxWidth: '55%',
     textAlign: 'right',
     paddingVertical: 10,
   },
