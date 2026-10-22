@@ -3,7 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 
 import { duration } from '@/components/day-report/format';
+import { ExportSheet } from '@/components/export-sheet';
 import { WeekSections, WeekSectionsSkeleton } from '@/components/review/week-sections';
+import { push } from '@/navigation';
 import { loadReviewHabits } from '@/db/repos/review';
 import { useDbQuery } from '@/db/use-db-query';
 import type { Habit } from '@/habits/model';
@@ -13,8 +15,9 @@ import { type DayDot, reviewWeeks, shownWeek, weekDays, weekRows } from '@/revie
 import type { WeekTotals } from '@/review/week-report';
 import { useWeekReport } from '@/review/use-week-report';
 import { useSettings } from '@/settings/provider';
-import { addDays, type Day, formatMinutes } from '@/time';
+import { addDays, type Day, formatMinutes, formatWeekRange } from '@/time';
 import {
+  Button,
   Card,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -64,6 +67,7 @@ function ReviewScreenContent() {
     today,
   });
   const [picked, setPicked] = useState<Day | null>(null);
+  const [exporting, setExporting] = useState<{ open: boolean; key: number } | null>(null);
   const week = shownWeek(range, picked);
   const rows = input ? weekRows(input, week) : [];
   const report = useWeekReport(week, range, paused);
@@ -122,6 +126,40 @@ function ReviewScreenContent() {
             </View>
           ))}
         </Card>
+      ) : null}
+
+      {/* The weekly loop with Claude: export the data, talk it through, import the reply. */}
+      <Card style={styles.claude}>
+        <Text size={12} color={colors.muted} style={styles.caps}>
+          CLAUDE REVIEW
+        </Text>
+        <View style={styles.claudeButtons}>
+          <Button
+            label="Export"
+            size="lg"
+            style={styles.flex}
+            onPress={() => setExporting((e) => ({ open: true, key: (e?.key ?? 0) + 1 }))}
+          />
+          <Button
+            label="Import reply"
+            variant="secondary"
+            size="lg"
+            style={styles.flex}
+            onPress={() => push('/import')}
+          />
+        </View>
+      </Card>
+      {exporting ? (
+        <ExportSheet
+          key={exporting.key}
+          visible={exporting.open}
+          today={today}
+          week={week}
+          weekLabel={formatWeekRange(week)}
+          firstDay={range.first}
+          onClose={() => setExporting((e) => (e ? { ...e, open: false } : e))}
+          onClosed={() => setExporting(null)}
+        />
       ) : null}
 
       {charts === null ? null : mounted && charts ? (
@@ -263,6 +301,15 @@ const DOT_STYLE = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  claude: {
+    gap: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+  },
+  claudeButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   content: {
     gap: 12,
     paddingBottom: 120,

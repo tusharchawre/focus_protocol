@@ -5,6 +5,7 @@
   "dependencies": {
     "expo": "~57.0.29",
     "expo-background-task": "~57.0.21",
+    "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.22",
     "expo-dev-client": "~57.0.20",
     "expo-document-picker": "~57.0.3",

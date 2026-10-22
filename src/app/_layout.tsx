@@ -128,6 +128,7 @@ function App({
                       }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="import" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="day-report"
