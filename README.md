@@ -1,18 +1,65 @@
 # Focus Protocol
 
-Personal, local-first habit and focus tracker. Expo + TypeScript + SQLite, no backend.
+A personal habit and focus tracker for one Android phone. It records what happened, never blocks
+anything: when the first distracting app of the day opened, whether work came first, where the
+day's time went, and how the week's habits added up. No account, no backend; data lives in SQLite
+on the phone.
 
-- Spec: `docs/product-spec.md`
-- Mockups: `design/`
-- Working rules: `CLAUDE.md`
+<p>
+  <img src="docs/screenshots/today.png" width="24%" />
+  <img src="docs/screenshots/today-rows.png" width="24%" />
+  <img src="docs/screenshots/activity.png" width="24%" />
+  <img src="docs/screenshots/review.png" width="24%" />
+</p>
+
+## What it does
+
+- **First Junk.** Apps are tagged Growth, Neutral or Junk. The first Junk open after waking is the
+  day's marker. It's *Earned* with 60m of focus before it (or, with no focus, 2h+ after waking),
+  otherwise a would-be Slip you answer with DID WORK FIRST / GROGGY / BORED / NOT JUNK.
+  Unanswered stays *Unknown*, never a Slip by default.
+- **Waking, not midnight.** The day runs 04:00 → 04:00; waking is found from the longest idle
+  stretch overnight. Junk before waking is "Tail" and never counts as First Junk.
+- **Focus needs evidence.** Timer sessions, logged sessions and answered idle work-block windows
+  count; nothing else.
+- **Today:** First Junk, an hourly Timeline, today's numbers vs the 7-day average, one row per
+  habit (routines collapsed), Up next.
+- **Activity** (tap the card): verdict, tiles, Timeline, unanswered windows, app usage.
+- **Habits:** routines, growth quotas, protocols; sick days and days off pause the right ones.
+- **Review:** one week at a time: totals, a dot per day per habit, the 7-day trend, Junk heatmap,
+  First-Junk Impact (14 days), session profile.
+- **Journal:** Rules, Learnings, Data drops, Problems, Purpose; append-only.
+- **Settings:** every tunable (work blocks, thresholds, day start, backups) is editable.
+
+<p>
+  <img src="docs/screenshots/habits.png" width="24%" />
+  <img src="docs/screenshots/review-week.png" width="24%" />
+</p>
+
+## How it's built
+
+Expo (SDK 57) + TypeScript, expo-router, expo-sqlite, Reanimated, react-native-svg. One Kotlin
+module (`modules/usage-tracker`) reads Android UsageStats events, app labels and icons. Every
+number is derived on read from append-only rows; nothing computed is stored.
+
+- `src/tracking/`: events → wake, First Junk, stats (`derive.ts`, `report.ts`, `focus.ts`)
+- `src/review/`, `src/journal/`, `src/habits/`: the screens' logic, pure and tested
+- `src/db/`: schema, migrations, repos
+- `docs/how-tracking-works.md`: the rules in detail
+
+## Develop
 
 ```bash
 bun install
-bunx expo start      # open in Expo Go
-bun test             # unit tests
-bunx tsc --noEmit    # typecheck
+bunx expo start            # Expo Go (iOS sim: mock tracking from Settings › UI kit)
+bun run test               # unit tests
+bun run typecheck
 bunx expo lint
+bun scripts/bench.ts       # perf budgets on 90 seeded days
+bun scripts/icons.ts       # re-render icons from assets/brand
 ```
+
+Tracking only works on Android with Usage access. On iOS or Expo Go, mock scenarios stand in.
 
 ## Release (Android)
 
