@@ -240,7 +240,7 @@ export default function HabitsScreen() {
         subtitle={
           open
             ? title === 'Growth'
-              ? 'counts toward your score'
+              ? 'in Review totals'
               : 'streak only'
             : summarize((allDone ? list : list.filter((h) => !isFinished(h))).map((h) => h.name))
         }

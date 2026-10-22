@@ -238,7 +238,7 @@ function UiKit() {
         <View style={styles.choices}>
           <ChoiceCard
             title="Growth"
-            subtitle="adds to score + pillar"
+            subtitle="in Review totals"
             selected={choice === 'growth'}
             onPress={() => setChoice('growth')}
           />

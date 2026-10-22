@@ -283,7 +283,7 @@ function HabitForm({ editing, routines }: { editing: Habit | null; routines: Rou
         <View style={styles.choices}>
           <ChoiceCard
             title="Growth"
-            subtitle="adds to score + pillar"
+            subtitle="in Review totals"
             selected={category === 'growth'}
             onPress={() => setCategory('growth')}
           />
