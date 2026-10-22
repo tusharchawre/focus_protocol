@@ -29,6 +29,11 @@ on the phone.
 - **Review:** one week at a time: totals, a dot per day per habit, the 7-day trend, Junk heatmap,
   First-Junk Impact (14 days), session profile.
 - **Journal:** Rules, Learnings, Data drops, Problems, Purpose; append-only.
+- **Claude review** (on Review): **Export** a range (7 days, 30, a week, custom) as one markdown
+  file (Rules, habits, each day, the journal, and the reply format), talk it through with Claude,
+  then **Import reply**: paste Claude's answer, tick what to keep, Apply. The reply is one fenced
+  `focus-import v1` JSON block (learnings, rules, new habits, quota changes, archives); anything
+  malformed rejects the whole reply, so nothing is half-applied.
 - **Settings:** every tunable (work blocks, thresholds, day start, backups) is editable.
 
 <p>
@@ -44,6 +49,7 @@ number is derived on read from append-only rows; nothing computed is stored.
 
 - `src/tracking/`: events → wake, First Junk, stats (`derive.ts`, `report.ts`, `focus.ts`)
 - `src/review/`, `src/journal/`, `src/habits/`: the screens' logic, pure and tested
+- `src/claude/`: the export markdown and the `focus-import v1` reader and apply
 - `src/db/`: schema, migrations, repos
 - `docs/how-tracking-works.md`: the rules in detail
 
