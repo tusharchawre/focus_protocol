@@ -25,6 +25,12 @@ import {
   setStrict,
   setWindow,
   privateHint,
+  activePass,
+  endPass,
+  planPass,
+  quickPassesLeft,
+  takeQuickPass,
+  upcomingPasses,
   settle,
   strictLock,
   windowMinutes,
@@ -292,5 +298,51 @@ describe('strictLock (the Mac app refusing to quit)', () => {
     expect(strictLock({ ...allDay, strict: false }, NOW).locked).toBe(false);
     expect(strictLock({ ...allDay, armedAt: 0 }, NOW).locked).toBe(false);
     expect(strictLock({ ...allDay, sites: [], apps: [] }, NOW).locked).toBe(false);
+  });
+});
+
+describe('passes', () => {
+  const armed = (): BlockerState => ({
+    ...defaultState(TZ),
+    window: { start: '22:00', end: '00:00' },
+    armedAt: 1,
+  });
+  const yt = { url: 'https://youtube.com/watch?v=1' };
+
+  test('a quick pass opens everything for its minutes, 3 in any 7 days', () => {
+    let s = armed();
+    expect(check(s, NOW, yt)).toMatchObject({ blocked: true });
+    s = takeQuickPass(s, 15, 'Someone else', NOW)!;
+    expect(check(s, NOW + 14 * 60_000, yt)).toEqual({ blocked: false });
+    expect(check(s, NOW + 15 * 60_000, yt)).toMatchObject({ blocked: true });
+    expect(strictLock({ ...s, strict: true }, NOW + 60_000).locked).toBe(false);
+    s = takeQuickPass(s, 5, 'x', NOW + 3_600_000)!;
+    s = takeQuickPass(s, 5, 'x', NOW + 7_200_000)!;
+    expect(quickPassesLeft(s, NOW + 7_200_000)).toBe(0);
+    expect(takeQuickPass(s, 5, 'x', NOW + 7_200_001)).toBeNull();
+    // A week after the first, one frees up.
+    expect(quickPassesLeft(s, NOW + 7 * 86_400_000 + 1)).toBe(1);
+    // Never longer than 30 minutes.
+    const long = takeQuickPass(armed(), 600, 'x', NOW)!;
+    expect(activePass(long, NOW)!.until).toBe(NOW + 30 * 60_000);
+  });
+
+  test('a planned pass starts 24 hours ahead at the earliest once armed; ending one is at once', () => {
+    const s = planPass(armed(), NOW + 3_600_000, NOW + 3 * 86_400_000, 'Travel', true, NOW)!;
+    expect(check(s, NOW + 7_200_000, yt)).toMatchObject({ blocked: true });
+    expect(check(s, NOW + LOOSEN_DELAY_MS + 1, yt)).toEqual({ blocked: false });
+    expect(upcomingPasses(s, NOW)).toHaveLength(1);
+    const ended = endPass(s, activePass(s, NOW + LOOSEN_DELAY_MS + 1)!, NOW + LOOSEN_DELAY_MS + 2);
+    expect(check(ended, NOW + LOOSEN_DELAY_MS + 3, yt)).toMatchObject({ blocked: true });
+    // Before the blocker has run, a plan can start right away; never longer than 7 days.
+    expect(planPass(defaultState(TZ), NOW, NOW + 3_600_000, 'x', false, NOW)!.passes![0].at).toBe(
+      NOW,
+    );
+    expect(planPass(armed(), NOW, NOW + 10 * 86_400_000, 'x', true, NOW)).toBeNull();
+  });
+
+  test('passes survive a save', () => {
+    const s = takeQuickPass(armed(), 15, 'Work', NOW)!;
+    expect(parseState(JSON.stringify(s), TZ).passes).toEqual(s.passes);
   });
 });

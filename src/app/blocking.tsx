@@ -15,7 +15,12 @@ import type { NativeApp } from '../../modules/usage-tracker';
 import {
   addApp,
   addSites,
+  activePass,
+  endPass,
   isPrivate,
+  planPass,
+  takeQuickPass,
+  upcomingPasses,
   privateHint,
   type BlockerState,
   cancelPending,
@@ -40,6 +45,7 @@ import {
 import { AppPicker } from '@/components/blocker/app-picker';
 import { DayBar } from '@/components/blocker/day-bar';
 import { subscribeDbChanges } from '@/db/events';
+import { PlanPassSheet, QuickPassSheet } from '@/components/blocker/pass-sheet';
 import { WindowSheet } from '@/components/blocker/window-sheet';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
@@ -73,6 +79,11 @@ const STATUS: Record<Status, { label: string; color: string }> = {
   empty: { label: 'Nothing listed', color: colors.muted },
   preview: { label: 'Preview', color: colors.muted },
 };
+
+/** "Fri 09:00". */
+function shortWhen(ts: number, tz: string) {
+  return `${new Date(ts).toLocaleDateString(undefined, { weekday: 'short' })} ${formatClock(ts, tz)}`;
+}
 
 /** Settings → Blocking: sites (every browser) and apps blocked outside one open window a day. */
 export default function BlockingScreen() {
@@ -140,9 +151,16 @@ function BlockingBody({
     })();
   };
   const closeSheet = () => setSheet((s) => (s ? { ...s, open: false } : s));
+  // Passes: a quick one now, or one planned for travel (src/components/blocker/pass-sheet.tsx).
+  const [passSheet, setPassSheet] = useState<{ open: boolean; key: number } | null>(null);
+  const [planSheet, setPlanSheet] = useState<{ open: boolean; key: number } | null>(null);
+  const closePass = () => setPassSheet((s) => (s ? { ...s, open: false } : s));
+  const closePlan = () => setPlanSheet((s) => (s ? { ...s, open: false } : s));
+  const pass = activePass(state, now);
+  const planned = upcomingPasses(state, now);
   const closePicker = () => setPicker((s) => (s ? { ...s, open: false } : s));
 
-  const open = isOpenAt(window, now, tz);
+  const open = isOpenAt(window, now, tz) || pass !== null;
   const status: Status = !snap.native
     ? snap.enabled
       ? state.sites.length === 0 && state.apps.length === 0
@@ -161,11 +179,13 @@ function BlockingBody({
   const headline =
     status === 'off'
       ? 'Not running'
-      : !window
-        ? 'Blocked all day'
-        : open
-          ? `Closes in ${formatMinutes(minutesUntil(window.end, now, tz))}`
-          : `Opens in ${formatMinutes(minutesUntil(window.start, now, tz))}`;
+      : pass
+        ? `Pass · open till ${formatClock(pass.until, tz)}`
+        : !window
+          ? 'Blocked all day'
+          : open
+            ? `Closes in ${formatMinutes(minutesUntil(window.end, now, tz))}`
+            : `Opens in ${formatMinutes(minutesUntil(window.start, now, tz))}`;
   const config = dayConfig(settings);
   const today = dayOf(now, config);
   const blockedToday = snap.hits.filter((h) => dayOf(h.at, config) === today).length;
@@ -195,6 +215,31 @@ function BlockingBody({
             ? `${blockedToday} blocked today${snap.native ? '' : ' on this Mac'} · Strict ${strictWanted ? 'on' : 'off'}`
             : 'The blocker runs on the Android phone; here you can only try the screen.'}
         </Text>
+        {pass ? (
+          <Button
+            label="End pass now"
+            variant="secondary"
+            onPress={() => save(endPass(snap.state, pass, currentTime()))}
+          />
+        ) : status === 'blocking' ? (
+          <Button
+            label="Need it? Take a pass"
+            variant="secondary"
+            onPress={() => setPassSheet((x) => ({ open: true, key: (x?.key ?? 0) + 1 }))}
+          />
+        ) : null}
+        {planned.map((p) => (
+          <View key={p.made} style={styles.plannedRow}>
+            <Text size={13} color={colors.muted} style={styles.flex}>
+              {`Planned pass ${shortWhen(p.at, tz)} → ${shortWhen(p.until, tz)}`}
+            </Text>
+            <Chip
+              label="Cancel"
+              size="sm"
+              onPress={() => save(endPass(snap.state, p, currentTime()))}
+            />
+          </View>
+        ))}
         {status === 'off' ? (
           <View style={styles.setup}>
             <View style={styles.divider} />
@@ -450,6 +495,40 @@ function BlockingBody({
         />
       ) : null}
 
+      {passSheet ? (
+        <QuickPassSheet
+          key={passSheet.key}
+          visible={passSheet.open}
+          state={state}
+          now={now}
+          onClose={closePass}
+          onClosed={() => setPassSheet(null)}
+          onTake={(minutes, reason) => {
+            const next = takeQuickPass(snap.state, minutes, reason, currentTime());
+            if (next) save(next);
+            closePass();
+          }}
+          onPlan={() => {
+            closePass();
+            setPlanSheet((x) => ({ open: true, key: (x?.key ?? 0) + 1 }));
+          }}
+        />
+      ) : null}
+      {planSheet ? (
+        <PlanPassSheet
+          key={planSheet.key}
+          visible={planSheet.open}
+          armed={snap.armed}
+          tz={tz}
+          onClose={closePlan}
+          onClosed={() => setPlanSheet(null)}
+          onPlan={(from, to, reason) => {
+            const next = planPass(snap.state, from, to, reason, snap.armed, currentTime());
+            if (next) save(next);
+            closePlan();
+          }}
+        />
+      ) : null}
       {sheet ? (
         <WindowSheet
           key={sheet.key}
@@ -638,6 +717,11 @@ function SiteList({
 }
 
 const styles = StyleSheet.create({
+  plannedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   warning: {
     gap: 10,
     borderColor: colors.offTask,

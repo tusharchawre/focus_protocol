@@ -11,6 +11,20 @@ import { hiddenCandidates, hiddenSite, isHidden } from './hidden';
 
 export type BlockWindow = { start: string; end: string };
 
+/**
+ * A pass opens every site and app from `at` until `until`. Quick: taken on the spot, after a
+ * wait, 3 in any 7 days, up to 30 minutes. Planned (travel): set ahead, and once the blocker
+ * has run it can only start 24 hours later, like any other loosening.
+ */
+export type Pass = {
+  at: number;
+  until: number;
+  kind: 'quick' | 'planned';
+  reason: string;
+  /** When it was asked for. */
+  made: number;
+};
+
 export type Pending =
   | { at: number; kind: 'remove'; site: string }
   | { at: number; kind: 'removeApp'; app: string }
@@ -41,6 +55,8 @@ export type BlockerState = {
   /** When a blocker first ran (phone or Mac); from then on, loosening waits a day. 0: never. */
   armedAt: number;
   pending: Pending[];
+  /** Passes: everything open for a while (taken now, or planned ahead), kept 30 days. */
+  passes?: Pass[];
 };
 
 export const LOOSEN_DELAY_MS = 24 * 60 * 60 * 1000;
@@ -317,6 +333,12 @@ export function parseState(json: string | null, tz: string): BlockerState {
         ? raw.sites.filter((s): s is string => typeof s === 'string').map(hide)
         : [],
       ...(Object.keys(hints).length ? { hints } : {}),
+      passes: Array.isArray(raw.passes)
+        ? raw.passes.filter(
+            (p): p is Pass =>
+              !!p && typeof p.at === 'number' && typeof p.until === 'number' && p.until > p.at,
+          )
+        : [],
       apps: Array.isArray(raw.apps)
         ? raw.apps.filter((a) => typeof a === 'string')
         : defaultState(tz).apps,
@@ -404,7 +426,7 @@ export function check(
   input: { app?: string; appName?: string; url?: string },
 ): CheckResult {
   const s = settle(state, now);
-  if (isOpenAt(s.window, now, s.tz)) return { blocked: false };
+  if (isOpenNow(s, now)) return { blocked: false };
   if (input.url) {
     const site = blockedBy(s.sites, input.url);
     if (site) {
@@ -435,6 +457,98 @@ export function strictLock(
 ): { locked: boolean; opens: string | null } {
   const s = settle(state, now);
   const blocking = s.sites.length > 0 || s.apps.length > 0;
-  const locked = s.strict && s.armedAt > 0 && blocking && !isOpenAt(s.window, now, s.tz);
+  const locked = s.strict && s.armedAt > 0 && blocking && !isOpenNow(s, now);
   return { locked, opens: s.window?.start ?? null };
+}
+
+// ─── Passes ──────────────────────────────────────────────────────────────────
+
+/** Quick passes allowed in any 7 days. */
+export const QUICK_PASSES = 3;
+export const QUICK_PASS_MINUTES = [5, 15, 30] as const;
+/** The wait before a quick pass can be taken (the app counts it down). */
+export const PASS_WAIT_SECONDS = 60;
+/** The longest planned pass. */
+export const MAX_PLANNED_MS = 7 * 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const KEEP_PASSES_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The pass in force at `now`, if any. */
+export function activePass(state: BlockerState, now: number): Pass | null {
+  return (state.passes ?? []).find((p) => p.at <= now && now < p.until) ?? null;
+}
+
+/** Planned passes still to come. */
+export function upcomingPasses(state: BlockerState, now: number): Pass[] {
+  return (state.passes ?? []).filter((p) => p.at > now).sort((a, b) => a.at - b.at);
+}
+
+/** Quick passes left in the last 7 days. */
+export function quickPassesLeft(state: BlockerState, now: number): number {
+  const used = (state.passes ?? []).filter((p) => p.kind === 'quick' && p.made > now - WEEK_MS);
+  return Math.max(0, QUICK_PASSES - used.length);
+}
+
+/** When the oldest quick pass of the last 7 days stops counting (the next one frees up). */
+export function nextQuickPassAt(state: BlockerState, now: number): number | null {
+  const used = (state.passes ?? [])
+    .filter((p) => p.kind === 'quick' && p.made > now - WEEK_MS)
+    .map((p) => p.made)
+    .sort((a, b) => a - b);
+  return used.length >= QUICK_PASSES ? used[0] + WEEK_MS : null;
+}
+
+function withPass(state: BlockerState, pass: Pass, now: number): BlockerState {
+  const kept = (state.passes ?? []).filter((p) => p.until > now - KEEP_PASSES_MS);
+  return { ...state, passes: [...kept, pass] };
+}
+
+/** A quick pass from now, or null when none are left. */
+export function takeQuickPass(
+  state: BlockerState,
+  minutes: number,
+  reason: string,
+  now: number,
+): BlockerState | null {
+  if (quickPassesLeft(state, now) <= 0) return null;
+  const m = Math.min(Math.max(1, minutes), Math.max(...QUICK_PASS_MINUTES));
+  return withPass(
+    state,
+    { at: now, until: now + m * 60_000, kind: 'quick', reason, made: now },
+    now,
+  );
+}
+
+/**
+ * A planned pass (travel): [from, to). Once the blocker has run it starts 24 hours from now at
+ * the earliest; at most 7 days long.
+ */
+export function planPass(
+  state: BlockerState,
+  from: number,
+  to: number,
+  reason: string,
+  armed: boolean,
+  now: number,
+): BlockerState | null {
+  const start = Math.max(from, armed ? now + LOOSEN_DELAY_MS : now);
+  if (to <= start || to - start > MAX_PLANNED_MS) return null;
+  return withPass(state, { at: start, until: to, kind: 'planned', reason, made: now }, now);
+}
+
+/** Ends the pass in force (or drops a planned one) now: tightening, so at once. */
+export function endPass(state: BlockerState, pass: Pass, now: number): BlockerState {
+  return {
+    ...state,
+    passes: (state.passes ?? []).flatMap((p) => {
+      if (p.at !== pass.at || p.made !== pass.made) return [p];
+      if (p.at > now) return [];
+      return [{ ...p, until: now }];
+    }),
+  };
+}
+
+/** Open now: inside the window, or a pass. */
+export function isOpenNow(state: BlockerState, now: number): boolean {
+  return isOpenAt(state.window, now, state.tz) || activePass(state, now) !== null;
 }

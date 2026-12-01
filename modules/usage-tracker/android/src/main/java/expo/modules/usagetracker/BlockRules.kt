@@ -96,7 +96,12 @@ internal class BlockRules(
   val private: Set<String> = emptySet(),
   /** Private sites' fingerprints ('#…'): matched by fingerprint, never named. */
   val hidden: Set<String> = emptySet(),
+  /** Passes [at, until) in ms: everything open meanwhile (src/blocker/model.ts takeQuickPass, planPass). */
+  val passes: List<LongArray> = emptyList(),
 ) {
+  /** The pass in force at `now`, as its end, or null. */
+  fun passUntil(now: Long): Long? = passes.firstOrNull { it[0] <= now && now < it[1] }?.get(1)
+
   /** What the block page, the message and the log call an entry. */
   fun displayName(entry: BlockEntry): String =
     if (entry.label in private || entry.label.startsWith("#")) PRIVATE_NAME else entry.label
@@ -105,6 +110,7 @@ internal class BlockRules(
     get() = entries.isEmpty() && apps.isEmpty() && hidden.isEmpty()
 
   fun isOpen(now: Long): Boolean {
+    if (passUntil(now) != null) return true
     val w = window ?: return false
     return within(minuteOfDay(now), w[0], w[1])
   }
@@ -215,9 +221,19 @@ internal object BlockState {
         BlockUrl.entry(privateList.optString(i))?.let { private.add(it.label) }
       }
     }
+    val passes = ArrayList<LongArray>()
+    val passList = o.optJSONArray("passes")
+    if (passList != null) {
+      for (i in 0 until passList.length()) {
+        val p = passList.optJSONObject(i) ?: continue
+        val at = p.optLong("at", -1)
+        val until = p.optLong("until", -1)
+        if (at >= 0 && until > at) passes.add(longArrayOf(at, until))
+      }
+    }
     val hidden = sites.filter { it.startsWith("#") }.toSet()
     val plain = sites.filterNot { it.startsWith("#") }.mapNotNull(BlockUrl::entry)
-    return BlockRules(plain, window, strict, zone, apps, dayStart, private, hidden)
+    return BlockRules(plain, window, strict, zone, apps, dayStart, private, hidden, passes)
   }
 
   private fun window(value: Any?): IntArray? {
