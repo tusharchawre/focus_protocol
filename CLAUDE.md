@@ -35,14 +35,15 @@ Build only what the spec's Roadmap lists under **v1 · Phone core**. Ignore v2/v
 - The day runs **11 AM → 4 AM**: day boundary is 4 AM, not midnight. Put this in one helper (`dayOf(timestamp)`) and use it everywhere.
 
 ## Design reference (source of truth for UI)
-- `design/` holds the approved mockups: PNGs in `design/png/`, exact HTML in `design/screens/`. Read `design/README.md` before building any screen.
+- The redesign (approved 2026-12-02) is the source of truth: the canvas at claude.ai/artifact/P5yjHgAPPRq7dTKTFP3j8J (Today, Habits, Blocking, Journal, Review, Activity, Settings, New habit, Focus session, Mac wide window). Read the page's artboard before changing a screen. `design/` holds the older mockups (PNGs in `design/png/`, HTML in `design/screens/`, `design/README.md`); where they differ, the redesign wins.
 - Every screen must match its mockup. Take values from the HTML, not from memory or the PNG.
 - After building a screen, screenshot the simulator (`xcrun simctl io booted screenshot`) and compare with the PNG; fix gaps before calling it done.
 - When the spec and a mockup disagree: the **spec wins on behaviour**, the **mockup wins on look**.
 - Today's top card: **FIRST JUNK** time and app (the first Junk use after waking, not first phone-on; calls and hotspot don't count), Timeline and stats. Data only, no verdict badge: Earned / Slip / Clean / Unknown lives in the Activity sheet.
 
 ## Design tokens (match exactly)
-- Background `#000000` · Card `#161616` + 1px border `#262626`, radius 24 · Chip `#1F1F1F` + border `#333`
+- Background `#000000` · Card `#161616` + 1px border `#262626` · Chip `#1F1F1F` + border `#333`
+- Corners (`radius` in `src/ui/tokens.ts`): cards, buttons, fields 12 · selected part of a switch 9 · chips 8 · app/site logos 9 (rounded squares) · sheets 16. No pills except the bottom tab bar; round only for dots, rings, progress and day bars. Fewer boxes: sections sit on the page with dividers where a card adds nothing
 - Text `#F5F5F5` · Muted `#8E8E93` · Good `#3DD26B` · Off-task/missed `#FF9F43` · Action `#5B9BF5`
 - Fonts: Instrument Serif (headings, big numbers, timers), Instrument Sans (everything else) via expo-font, loaded from `assets/fonts` (overlaps merged by `scripts/fix-fonts.py`; the Google Fonts originals fill in d/e/4 at small sizes on Android)
 - Touch targets ≥ 44px; small labels uppercase with 1.2 letter-spacing; no emoji
