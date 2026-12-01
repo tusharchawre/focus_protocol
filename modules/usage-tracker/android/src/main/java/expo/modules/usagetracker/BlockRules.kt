@@ -60,7 +60,13 @@ internal class BlockRules(
   val apps: Set<String> = emptySet(),
   /** The app's day start hour (04:00), for the block page. */
   val dayStart: Int = 4,
+  /** Entries (by label) whose names never show: the page and the log say "A private site". */
+  val private: Set<String> = emptySet(),
 ) {
+  /** What the block page, the message and the log call an entry. */
+  fun displayName(entry: BlockEntry): String =
+    if (entry.label in private) PRIVATE_NAME else entry.label
+
   val isEmpty: Boolean
     get() = entries.isEmpty() && apps.isEmpty()
 
@@ -91,6 +97,8 @@ internal class BlockRules(
   }
 
   companion object {
+    const val PRIVATE_NAME = "A private site"
+
     /** [start, end), wrapping past midnight when end < start; empty when they're equal. */
     fun within(minute: Int, start: Int, end: Int): Boolean =
       if (start <= end) minute in start until end else minute >= start || minute < end
@@ -163,7 +171,14 @@ internal object BlockState {
     val tz = o.optString("tz")
     val zone = if (tz.isEmpty()) TimeZone.getDefault() else TimeZone.getTimeZone(tz)
     val dayStart = o.optInt("dayStart", 4).coerceIn(0, 23)
-    return BlockRules(sites.mapNotNull(BlockUrl::entry), window, strict, zone, apps, dayStart)
+    val private = HashSet<String>()
+    val privateList = o.optJSONArray("private")
+    if (privateList != null) {
+      for (i in 0 until privateList.length()) {
+        BlockUrl.entry(privateList.optString(i))?.let { private.add(it.label) }
+      }
+    }
+    return BlockRules(sites.mapNotNull(BlockUrl::entry), window, strict, zone, apps, dayStart, private)
   }
 
   private fun window(value: Any?): IntArray? {

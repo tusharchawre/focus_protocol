@@ -68,6 +68,16 @@ export default function BlockingScreen() {
   const [now, setNow] = useState(currentTime);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Private sites: the next one added is private; which ones are shown by name right now.
+  const [addPrivate, setAddPrivate] = useState(false);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleReveal = (site: string) =>
+    setRevealed((r) => {
+      const next = new Set(r);
+      if (next.has(site)) next.delete(site);
+      else next.add(site);
+      return next;
+    });
   // The window sheet; `key` remounts it so each opening starts from the window in force.
   const [sheet, setSheet] = useState<{ open: boolean; key: number } | null>(null);
   const [picker, setPicker] = useState<{ open: boolean; key: number } | null>(null);
@@ -106,13 +116,14 @@ export default function BlockingScreen() {
     haptic.success();
   };
   const onAdd = () => {
-    const next = addSite(snap.state, draft, currentTime());
+    const next = addSite(snap.state, draft, currentTime(), { private: addPrivate });
     if (!next) {
       setError(draft.trim() ? 'Not a site. Type it like youtube.com' : 'Type a site first');
       return;
     }
     setDraft('');
     setError(null);
+    setAddPrivate(false);
     save(next);
   };
   const closeSheet = () => setSheet((s) => (s ? { ...s, open: false } : s));
@@ -205,23 +216,34 @@ export default function BlockingScreen() {
       <Card style={styles.list}>
         {state.sites.map((site) => {
           const pending = state.pending.find((p) => p.kind === 'remove' && p.site === site);
+          const hidden = state.private.includes(site) && !revealed.has(site);
+          const isPrivateSite = state.private.includes(site);
           return (
             <View key={site} style={[styles.siteRow, styles.rowDivider]}>
               <View style={styles.monogram}>
-                <Text serif size={19} color={pending ? colors.muted : colors.text}>
-                  {site.charAt(0).toUpperCase()}
+                <Text serif size={19} color={pending || hidden ? colors.muted : colors.text}>
+                  {hidden ? '•' : site.charAt(0).toUpperCase()}
                 </Text>
               </View>
-              <View style={styles.flex}>
+              <PressableScale
+                disabled={!isPrivateSite}
+                onPress={() => toggleReveal(site)}
+                accessibilityRole={isPrivateSite ? 'button' : undefined}
+                accessibilityLabel={hidden ? 'Private site, show its name' : site}
+                style={styles.flex}>
                 <Text size={16} color={pending ? colors.muted : colors.text} numberOfLines={1}>
-                  {site}
+                  {hidden ? 'Private site' : site}
                 </Text>
                 {pending ? (
                   <Text size={13} color={colors.offTask}>
                     Unblocks {when(pending.at)}
                   </Text>
+                ) : isPrivateSite ? (
+                  <Text size={13} color={colors.muted}>
+                    {hidden ? '•••••••• · tap to show' : 'Private · tap to hide'}
+                  </Text>
                 ) : null}
-              </View>
+              </PressableScale>
               {pending ? (
                 <Chip
                   label="Keep"
@@ -231,7 +253,7 @@ export default function BlockingScreen() {
               ) : (
                 <IconButton
                   variant="chip"
-                  accessibilityLabel={`Remove ${site}`}
+                  accessibilityLabel={hidden ? 'Remove this private site' : `Remove ${site}`}
                   onPress={() => save(removeSite(snap.state, site, snap.armed, currentTime()))}>
                   <MinusIcon color={colors.text} size={16} />
                 </IconButton>
@@ -247,15 +269,18 @@ export default function BlockingScreen() {
               setError(null);
             }}
             onSubmitEditing={onAdd}
-            placeholder="Add a site, like instagram.com"
+            placeholder={
+              addPrivate ? 'Private site, hidden as you type' : 'Add a site, like instagram.com'
+            }
             placeholderTextColor={colors.muted}
             selectionColor={colors.action}
             keyboardAppearance="dark"
             keyboardType="url"
             autoCapitalize="none"
             autoCorrect={false}
+            secureTextEntry={addPrivate}
             returnKeyType="done"
-            accessibilityLabel="Add a site"
+            accessibilityLabel={addPrivate ? 'Add a private site' : 'Add a site'}
             style={styles.input}
           />
           <IconButton
@@ -264,6 +289,19 @@ export default function BlockingScreen() {
             onPress={onAdd}>
             <PlusIcon color={draft.trim() ? colors.onLight : colors.muted} size={18} />
           </IconButton>
+        </View>
+        <View style={styles.privateRow}>
+          <Text size={13} color={colors.muted} style={styles.flex}>
+            Private: blocked the same, but its name never shows, here or on the block page.
+          </Text>
+          <Switch
+            value={addPrivate}
+            onValueChange={setAddPrivate}
+            trackColor={{ false: colors.chipBorder, true: colors.good }}
+            thumbColor={colors.text}
+            ios_backgroundColor={colors.chipBorder}
+            accessibilityLabel="Add as a private site"
+          />
         </View>
         {error ? (
           <Text size={13} color={colors.offTask} style={styles.error}>
@@ -560,6 +598,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.chipBorder,
     backgroundColor: colors.chip,
+  },
+  privateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 12,
   },
   addRow: {
     flexDirection: 'row',

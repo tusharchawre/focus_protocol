@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import cases from './cases.json';
 import {
   addApp,
+  isPrivate,
   addSite,
   blockedBy,
   type BlockerState,
@@ -184,5 +185,23 @@ describe('apps', () => {
   test('saved state without apps gets the default apps', () => {
     const { apps: _apps, ...old } = defaultState('UTC');
     expect(parseState(JSON.stringify(old), TZ).apps).toEqual(DEFAULT_APPS);
+  });
+});
+
+describe('private sites', () => {
+  test('added private at once, blocked like any other, dropped from private when removed', () => {
+    const s = addSite(defaultState(TZ), 'secret.example', NOW, { private: true })!;
+    expect(s.sites).toContain('secret.example');
+    expect(isPrivate(s, 'secret.example')).toBe(true);
+    expect(blockedBy(s.sites, 'www.secret.example/x')).toBe('secret.example');
+    const removing = removeSite(s, 'secret.example', true, NOW);
+    expect(isPrivate(removing, 'secret.example')).toBe(true);
+    const gone = settle(removing, NOW + LOOSEN_DELAY_MS);
+    expect(gone.sites).not.toContain('secret.example');
+    expect(gone.private).toEqual([]);
+  });
+  test('saved state without the list has no private sites', () => {
+    const { private: _p, ...old } = defaultState('UTC');
+    expect(parseState(JSON.stringify(old), TZ).private).toEqual([]);
   });
 });

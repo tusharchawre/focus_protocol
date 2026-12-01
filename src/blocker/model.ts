@@ -21,6 +21,8 @@ export type BlockerState = {
   sites: string[];
   /** Package names of apps blocked outside the window, e.g. com.google.android.youtube. */
   apps: string[];
+  /** Sites from `sites` whose names never show: masked in lists, unnamed on the block page. */
+  private: string[];
   /** When the sites open each day; null: never. */
   window: BlockWindow | null;
   /** Covers this app's Accessibility page, App info and uninstall while sites are blocked. */
@@ -44,6 +46,7 @@ export function defaultState(tz: string): BlockerState {
       'com.netflix.mediaclient',
       'com.amazon.avod.thirdpartyclient',
     ],
+    private: [],
     window: { start: '22:00', end: '00:00' },
     strict: true,
     tz,
@@ -119,9 +122,12 @@ export function settle(state: BlockerState, now: number): BlockerState {
   const due = state.pending.filter((p) => p.at <= now).sort((a, b) => a.at - b.at);
   if (due.length === 0) return state;
   let { sites, apps, window, strict } = state;
+  let priv = state.private ?? [];
   for (const p of due) {
-    if (p.kind === 'remove') sites = sites.filter((s) => s !== p.site);
-    else if (p.kind === 'removeApp') apps = apps.filter((a) => a !== p.app);
+    if (p.kind === 'remove') {
+      sites = sites.filter((s) => s !== p.site);
+      priv = priv.filter((s) => s !== p.site);
+    } else if (p.kind === 'removeApp') apps = apps.filter((a) => a !== p.app);
     else if (p.kind === 'window') window = p.window;
     else strict = p.value;
   }
@@ -129,20 +135,31 @@ export function settle(state: BlockerState, now: number): BlockerState {
     ...state,
     sites,
     apps,
+    private: priv,
     window,
     strict,
     pending: state.pending.filter((p) => p.at > now),
   };
 }
 
-/** Adds at once (and drops a pending removal of the same site); null if it isn't a site. */
-export function addSite(state: BlockerState, input: string, now: number): BlockerState | null {
+/**
+ * Adds at once (and drops a pending removal of the same site); null if it isn't a site. A
+ * private site's name is never shown, only revealed on request. Making a site private is never
+ * looser, so it works at once too; making one public again goes through remove and re-add.
+ */
+export function addSite(
+  state: BlockerState,
+  input: string,
+  now: number,
+  options: { private?: boolean } = {},
+): BlockerState | null {
   const site = normalizeSite(input);
   if (!site) return null;
   const s = settle(state, now);
   return {
     ...s,
     sites: s.sites.includes(site) ? s.sites : [...s.sites, site],
+    private: options.private && !s.private.includes(site) ? [...s.private, site] : s.private,
     pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
   };
 }
@@ -158,6 +175,7 @@ export function removeSite(
     return {
       ...s,
       sites: s.sites.filter((x) => x !== site),
+      private: s.private.filter((x) => x !== site),
       pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
     };
   }
@@ -246,6 +264,7 @@ export function parseState(json: string | null, tz: string): BlockerState {
     return {
       v: 1,
       sites: Array.isArray(raw.sites) ? raw.sites.filter((s) => typeof s === 'string') : [],
+      private: Array.isArray(raw.private) ? raw.private.filter((x) => typeof x === 'string') : [],
       apps: Array.isArray(raw.apps)
         ? raw.apps.filter((a) => typeof a === 'string')
         : defaultState(tz).apps,
@@ -295,4 +314,8 @@ export function windowSegments(
       [0, e],
     ] as [number, number][]
   ).filter(([a, b]) => b > a);
+}
+
+export function isPrivate(state: BlockerState, site: string): boolean {
+  return state.private.includes(site);
 }

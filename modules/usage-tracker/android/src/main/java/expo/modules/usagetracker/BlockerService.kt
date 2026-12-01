@@ -164,14 +164,16 @@ class BlockerService : AccessibilityService() {
     }
     val run = if (last == null || last.pkg != pkg || tick - last.at > STRIKE_MS) Strike(pkg, tick) else last
     strike = run
-    val message = listOf("${entry.label} is blocked", rules.opensText())
+    // A private site is never named: not on the page, in the message or in the log.
+    val name = rules.displayName(entry)
+    val message = listOf("$name is blocked", rules.opensText())
       .filter { it.isNotEmpty() }.joinToString(" · ")
-    Log.i(TAG, "blocked ${entry.label} in $pkg, step ${run.step}")
+    Log.i(TAG, "blocked a site in $pkg, step ${run.step}")
     when (run.step) {
       0 -> {
-        s.recordHit(now, entry.label)
+        s.recordHit(now, name)
         // The tab goes to the block page (served on the phone), or about:blank without it.
-        if (!leavePage(pkg, bar, server?.url(entry.label) ?: BLANK)) {
+        if (!leavePage(pkg, bar, server?.url(name) ?: BLANK)) {
           toast(message)
           performGlobalAction(GLOBAL_ACTION_BACK)
         }
