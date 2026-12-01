@@ -1,6 +1,7 @@
 package expo.modules.usagetracker
 
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -49,6 +50,37 @@ internal object BlockUrl {
   }
 }
 
+/**
+ * Private sites are on the list only as a fingerprint: '#' and the first 32 hex characters of a
+ * SHA-256 of "focus-protocol:" + the site (src/blocker/hidden.ts makes the same). An address is
+ * checked by fingerprinting the site parts it could fall under.
+ */
+internal object Fingerprint {
+  private const val PREFIX = "focus-protocol:"
+  private const val MAX_SEGMENTS = 8
+
+  fun of(site: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest((PREFIX + site).toByteArray(Charsets.UTF_8))
+    val hex = StringBuilder()
+    for (b in digest) hex.append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xff))
+    return "#" + hex.substring(0, 32)
+  }
+
+  /** Each host from the full one up (two labels at least), with each path prefix. */
+  fun candidates(url: ParsedUrl): Set<String> {
+    val labels = url.host.split('.')
+    val segments = url.path.split('/').filter { it.isNotEmpty() }.take(MAX_SEGMENTS)
+    val paths = mutableListOf("")
+    for (i in 1..segments.size) paths.add("/" + segments.subList(0, i).joinToString("/"))
+    val out = HashSet<String>()
+    for (i in 0..labels.size - 2) {
+      val host = labels.subList(i, labels.size).joinToString(".")
+      for (path in paths) out.add(of(host + path))
+    }
+    return out
+  }
+}
+
 /** The rules in force at one moment, after the pending changes due by then. */
 internal class BlockRules(
   val entries: List<BlockEntry>,
@@ -60,15 +92,17 @@ internal class BlockRules(
   val apps: Set<String> = emptySet(),
   /** The app's day start hour (04:00), for the block page. */
   val dayStart: Int = 4,
-  /** Entries (by label) whose names never show: the page and the log say "A private site". */
+  /** Entries (by label) whose names never show, from an older save: "A private site". */
   val private: Set<String> = emptySet(),
+  /** Private sites' fingerprints ('#…'): matched by fingerprint, never named. */
+  val hidden: Set<String> = emptySet(),
 ) {
   /** What the block page, the message and the log call an entry. */
   fun displayName(entry: BlockEntry): String =
-    if (entry.label in private) PRIVATE_NAME else entry.label
+    if (entry.label in private || entry.label.startsWith("#")) PRIVATE_NAME else entry.label
 
   val isEmpty: Boolean
-    get() = entries.isEmpty() && apps.isEmpty()
+    get() = entries.isEmpty() && apps.isEmpty() && hidden.isEmpty()
 
   fun isOpen(now: Long): Boolean {
     val w = window ?: return false
@@ -78,7 +112,10 @@ internal class BlockRules(
   /** The entry an address falls under, or null. */
   fun match(text: String): BlockEntry? {
     val url = BlockUrl.parse(text) ?: return null
-    return entries.firstOrNull { BlockUrl.matches(it, url) }
+    entries.firstOrNull { BlockUrl.matches(it, url) }?.let { return it }
+    if (hidden.isEmpty()) return null
+    val fp = Fingerprint.candidates(url).firstOrNull { it in hidden } ?: return null
+    return BlockEntry("", fp)
   }
 
   /** When the sites open, "22:00", or null: never. */
@@ -178,7 +215,9 @@ internal object BlockState {
         BlockUrl.entry(privateList.optString(i))?.let { private.add(it.label) }
       }
     }
-    return BlockRules(sites.mapNotNull(BlockUrl::entry), window, strict, zone, apps, dayStart, private)
+    val hidden = sites.filter { it.startsWith("#") }.toSet()
+    val plain = sites.filterNot { it.startsWith("#") }.mapNotNull(BlockUrl::entry)
+    return BlockRules(plain, window, strict, zone, apps, dayStart, private, hidden)
   }
 
   private fun window(value: Any?): IntArray? {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import cases from './cases.json';
+import { hiddenSite } from './hidden';
 import {
   addApp,
   check,
@@ -96,8 +97,13 @@ describe('changes', () => {
 
   test('several sites at once, private ones kept private', () => {
     const { state, bad } = addSites(base(), 'x.com, Instagram.com\nnope', NOW, { private: true });
-    expect(state!.sites).toEqual(['youtube.com', 'reddit.com', 'x.com', 'instagram.com']);
-    expect(state!.private).toEqual(['x.com', 'instagram.com']);
+    expect(state!.sites).toEqual([
+      'youtube.com',
+      'reddit.com',
+      hiddenSite('x.com'),
+      hiddenSite('instagram.com'),
+    ]);
+    expect(JSON.stringify(state)).not.toContain('instagram');
     expect(bad).toEqual(['nope']);
     expect(addSites(base(), '  ', NOW).state).toBeNull();
   });
@@ -201,20 +207,34 @@ describe('apps', () => {
 });
 
 describe('private sites', () => {
-  test('added private at once, blocked like any other, dropped from private when removed', () => {
+  test('kept only as a fingerprint, blocked like any other, deleted like any other', () => {
     const s = addSite(defaultState(TZ), 'secret.example', NOW, { private: true })!;
-    expect(s.sites).toContain('secret.example');
-    expect(isPrivate(s, 'secret.example')).toBe(true);
-    expect(blockedBy(s.sites, 'www.secret.example/x')).toBe('secret.example');
-    const removing = removeSite(s, 'secret.example', true, NOW);
-    expect(isPrivate(removing, 'secret.example')).toBe(true);
+    const fp = hiddenSite('secret.example');
+    expect(s.sites).toContain(fp);
+    expect(JSON.stringify(s)).not.toContain('secret');
+    expect(isPrivate(fp)).toBe(true);
+    expect(blockedBy(s.sites, 'https://www.secret.example/x')).toBe(fp);
+    expect(blockedBy(s.sites, 'https://m.secret.example/')).toBe(fp);
+    expect(blockedBy(s.sites, 'https://notsecret.example/')).toBeNull();
+    const removing = removeSite(s, fp, true, NOW);
+    expect(removing.sites).toContain(fp);
     const gone = settle(removing, NOW + LOOSEN_DELAY_MS);
-    expect(gone.sites).not.toContain('secret.example');
-    expect(gone.private).toEqual([]);
+    expect(gone.sites).not.toContain(fp);
   });
-  test('saved state without the list has no private sites', () => {
-    const { private: _p, ...old } = defaultState('UTC');
-    expect(parseState(JSON.stringify(old), TZ).private).toEqual([]);
+
+  test('an older save with plain private names turns them into fingerprints', () => {
+    const old = {
+      ...defaultState('UTC'),
+      sites: ['youtube.com', 'secret.example'],
+      private: ['secret.example'],
+      pending: [{ at: NOW + 1, kind: 'remove', site: 'secret.example' }],
+    };
+    const s = parseState(JSON.stringify(old), TZ);
+    expect(s.sites).toEqual(['youtube.com', hiddenSite('secret.example')]);
+    expect(s.pending).toEqual([
+      { at: NOW + 1, kind: 'remove', site: hiddenSite('secret.example') },
+    ]);
+    expect(JSON.stringify(s)).not.toContain('secret');
   });
 });
 

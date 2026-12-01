@@ -26,12 +26,16 @@ export type BlockerSnapshot = {
   native: boolean;
 };
 
-async function readSynced(db: SQLiteDatabase, tz: string): Promise<BlockerState | null> {
+/** The synced copy, and its text as saved (an older save may still hold plain private names). */
+async function readSynced(
+  db: SQLiteDatabase,
+  tz: string,
+): Promise<{ state: BlockerState; text: string } | null> {
   const row = await db.getFirstAsync<{ value: string }>(
     'SELECT value FROM settings WHERE key = ?',
     KEY,
   );
-  return row ? parseState(row.value, tz) : null;
+  return row ? { state: parseState(row.value, tz), text: row.value } : null;
 }
 
 async function writeSynced(db: SQLiteDatabase, state: BlockerState) {
@@ -47,9 +51,12 @@ async function writeSynced(db: SQLiteDatabase, state: BlockerState) {
  * reaches the phone's service; the phone's own reaches the Mac on the next sync).
  */
 export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<BlockerSnapshot> {
-  const synced = await readSynced(db, tz);
+  const saved = await readSynced(db, tz);
+  const synced = saved?.state ?? null;
   if (!UsageTracker) {
     const state = synced ?? defaultState(tz);
+    // Re-saved as read: private sites from an older save become fingerprints on disk too.
+    if (saved && saved.text !== JSON.stringify(state)) await writeSynced(db, state);
     const hits = Platform.OS === 'web' ? await macHits() : [];
     return {
       state,
@@ -68,7 +75,8 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
   if (raw.armedAt > 0 && !state.armedAt) state = { ...state, armedAt: raw.armedAt };
   const json = JSON.stringify(state);
   if (raw.state !== json) UsageTracker.setBlockerState(json);
-  if (!synced || JSON.stringify(synced) !== json) await writeSynced(db, state);
+  // Compared with the text as saved, so an older save's plain private names are rewritten.
+  if (!saved || saved.text !== json) await writeSynced(db, state);
   let hits: BlockerSnapshot['hits'] = [];
   try {
     hits = (JSON.parse(raw.hits) as [number, string][]).map(([at, site]) => ({ at, site }));

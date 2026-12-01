@@ -7,6 +7,8 @@
 // or an app, widening the window, Strict off. Pending changes are applied by whoever reads the state when they're due.
 import { isWithinMinutes, minuteOfDay, parseTimeOfDay } from '@/time';
 
+import { hiddenCandidates, hiddenSite, isHidden } from './hidden';
+
 export type BlockWindow = { start: string; end: string };
 
 export type Pending =
@@ -22,7 +24,6 @@ export type BlockerState = {
   /** Package names of apps blocked outside the window, e.g. com.google.android.youtube. */
   apps: string[];
   /** Sites from `sites` whose names never show: masked in lists, unnamed on the block page. */
-  private: string[];
   /** When the sites open each day; null: never. */
   window: BlockWindow | null;
   /** Covers this app's Accessibility page, App info and uninstall while sites are blocked. */
@@ -50,7 +51,6 @@ export function defaultState(tz: string): BlockerState {
       'com.netflix.mediaclient',
       'com.amazon.avod.thirdpartyclient',
     ],
-    private: [],
     window: { start: '22:00', end: '00:00' },
     strict: true,
     tz,
@@ -102,7 +102,11 @@ export function siteMatches(site: string, url: ParsedUrl): boolean {
 export function blockedBy(sites: string[], text: string): string | null {
   const url = parseUrl(text);
   if (!url) return null;
-  return sites.find((site) => siteMatches(site, url)) ?? null;
+  const plain = sites.find((site) => !isHidden(site) && siteMatches(site, url));
+  if (plain) return plain;
+  if (!sites.some(isHidden)) return null;
+  const candidates = hiddenCandidates(url);
+  return sites.find((site) => isHidden(site) && candidates.has(site)) ?? null;
 }
 
 export function isOpenAt(window: BlockWindow | null, now: number, tz: string): boolean {
@@ -128,11 +132,9 @@ export function settle(state: BlockerState, now: number): BlockerState {
   const due = state.pending.filter((p) => p.at <= now).sort((a, b) => a.at - b.at);
   if (due.length === 0) return state;
   let { sites, apps, window, strict } = state;
-  let priv = state.private ?? [];
   for (const p of due) {
     if (p.kind === 'remove') {
       sites = sites.filter((s) => s !== p.site);
-      priv = priv.filter((s) => s !== p.site);
     } else if (p.kind === 'removeApp') apps = apps.filter((a) => a !== p.app);
     else if (p.kind === 'window') window = p.window;
     else strict = p.value;
@@ -141,7 +143,6 @@ export function settle(state: BlockerState, now: number): BlockerState {
     ...state,
     sites,
     apps,
-    private: priv,
     window,
     strict,
     pending: state.pending.filter((p) => p.at > now),
@@ -150,8 +151,8 @@ export function settle(state: BlockerState, now: number): BlockerState {
 
 /**
  * Adds at once (and drops a pending removal of the same site); null if it isn't a site. A
- * private site's name is never shown, only revealed on request. Making a site private is never
- * looser, so it works at once too; making one public again goes through remove and re-add.
+ * private site goes on the list only as its fingerprint (src/blocker/hidden.ts): its name is
+ * never stored, shown or synced, and it can only be deleted.
  */
 export function addSite(
   state: BlockerState,
@@ -159,13 +160,13 @@ export function addSite(
   now: number,
   options: { private?: boolean } = {},
 ): BlockerState | null {
-  const site = normalizeSite(input);
-  if (!site) return null;
+  const normal = normalizeSite(input);
+  if (!normal) return null;
+  const site = options.private ? hiddenSite(normal) : normal;
   const s = settle(state, now);
   return {
     ...s,
     sites: s.sites.includes(site) ? s.sites : [...s.sites, site],
-    private: options.private && !s.private.includes(site) ? [...s.private, site] : s.private,
     pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
   };
 }
@@ -200,7 +201,6 @@ export function removeSite(
     return {
       ...s,
       sites: s.sites.filter((x) => x !== site),
-      private: s.private.filter((x) => x !== site),
       pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
     };
   }
@@ -285,11 +285,20 @@ export function cancelPending(state: BlockerState, pending: Pending, now: number
 export function parseState(json: string | null, tz: string): BlockerState {
   if (!json) return defaultState(tz);
   try {
-    const raw = JSON.parse(json) as Partial<BlockerState>;
+    const raw = JSON.parse(json) as Partial<BlockerState> & { private?: unknown };
+    // Saved before fingerprints: its private sites were plain names in a list of their own.
+    // Turned into fingerprints here, so the names are gone from the next save on.
+    const old = new Set(
+      Array.isArray(raw.private)
+        ? raw.private.filter((x): x is string => typeof x === 'string')
+        : [],
+    );
+    const hide = (site: string) => (old.has(site) ? hiddenSite(site) : site);
     return {
       v: 1,
-      sites: Array.isArray(raw.sites) ? raw.sites.filter((s) => typeof s === 'string') : [],
-      private: Array.isArray(raw.private) ? raw.private.filter((x) => typeof x === 'string') : [],
+      sites: Array.isArray(raw.sites)
+        ? raw.sites.filter((s): s is string => typeof s === 'string').map(hide)
+        : [],
       apps: Array.isArray(raw.apps)
         ? raw.apps.filter((a) => typeof a === 'string')
         : defaultState(tz).apps,
@@ -299,7 +308,9 @@ export function parseState(json: string | null, tz: string): BlockerState {
       dayStart: typeof raw.dayStart === 'number' ? raw.dayStart : 4,
       updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
       armedAt: typeof raw.armedAt === 'number' ? raw.armedAt : 0,
-      pending: Array.isArray(raw.pending) ? raw.pending : [],
+      pending: Array.isArray(raw.pending)
+        ? raw.pending.map((p) => (p.kind === 'remove' ? { ...p, site: hide(p.site) } : p))
+        : [],
     };
   } catch {
     return defaultState(tz);
@@ -343,8 +354,9 @@ export function windowSegments(
   ).filter(([a, b]) => b > a);
 }
 
-export function isPrivate(state: BlockerState, site: string): boolean {
-  return state.private.includes(site);
+/** A private site: on the list only as its fingerprint. */
+export function isPrivate(site: string): boolean {
+  return isHidden(site);
 }
 
 export const PRIVATE_NAME = 'A private site';
@@ -367,7 +379,7 @@ export function check(
   if (input.url) {
     const site = blockedBy(s.sites, input.url);
     if (site) {
-      return { blocked: true, kind: 'site', name: s.private.includes(site) ? PRIVATE_NAME : site };
+      return { blocked: true, kind: 'site', name: isHidden(site) ? PRIVATE_NAME : site };
     }
   }
   if (input.app && s.apps.includes(input.app)) {
