@@ -1,9 +1,10 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
+import { ThisMacCard } from '@/components/this-mac-card';
 import { duration } from '@/components/day-report/format';
 import { dayTypeLabel, dayTypeName, useDayType, useMarkDay } from '@/components/day-type';
 import { markBootReady } from '@/boot/ready';
@@ -137,6 +138,7 @@ export default function TodayScreen() {
         <Animated.View entering={motion.enterItem(1)}>
           <FirstJunkCard report={report} answers={answers} />
         </Animated.View>
+        {Platform.OS === 'web' ? <ThisMacCard day={day} /> : null}
         {restIdle !== null ? (
           <Animated.View entering={motion.enterItem(1)} exiting={motion.fadeOut}>
             <Card style={styles.restCard}>

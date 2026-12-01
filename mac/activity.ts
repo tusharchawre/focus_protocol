@@ -16,6 +16,7 @@ import {
   strictLock,
 } from '../src/blocker/model';
 import { dayOf } from '../src/time';
+import { MAC_IDLE_APPS } from '../src/tracking/mac-day';
 
 export type Activity =
   | { kind: 'app'; app: string; name: string; url?: string; browser?: boolean; ts?: number }
@@ -124,6 +125,13 @@ export class MacActivity {
         this.event('screen_on', null, ts);
         if (a.kind === 'unlock') this.event('unlock', null, ts);
       }
+      return {};
+    }
+    // The lock screen or screen saver in front: the Mac is idle, like the phone's screen off.
+    if (MAC_IDLE_APPS.has(a.app)) {
+      if (this.current) this.event('app_bg', this.current, ts);
+      if (this.current !== null) this.event('screen_off', null, ts);
+      this.current = null;
       return {};
     }
     const host = a.url ? parseUrl(a.url)?.host : undefined;
