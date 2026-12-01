@@ -3,7 +3,8 @@
 // bottom; a wide one gets a sidebar, with the screen in a centred column beside it.
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import type { ComponentType } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { COLUMN, colors, fonts, useWindowShape } from '@/ui';
@@ -96,11 +97,17 @@ const TABS = [
   { name: 'review', href: '/review', label: 'Review', Icon: ChartIcon },
 ] as const;
 
+/** The floating bar's gap to the window's edges. */
+const BAR_GAP = 16;
+
 export default function TabLayout() {
   const side = useWindowShape() === 'landscape';
+  const { width } = useWindowDimensions();
+  // Always a gap at the sides: centred at its widest, inset by BAR_GAP when the window is narrow.
+  const inset = Math.max(BAR_GAP, (width - COLUMN.portrait) / 2 + BAR_GAP);
   const list = (
     <TabList asChild>
-      <View style={side ? styles.sidebar : styles.bar}>
+      <View style={side ? styles.sidebar : { ...styles.bar, marginHorizontal: inset }}>
         {side ? (
           <Text style={styles.brand} numberOfLines={1}>
             Focus Protocol
@@ -118,6 +125,14 @@ export default function TabLayout() {
   const slot = (
     <View style={styles.slotWrap}>
       <TabSlot style={[styles.slot, { maxWidth: COLUMN[side ? 'landscape' : 'portrait'] }]} />
+      {side ? null : (
+        // Content fades out above the bar instead of being cut off against it.
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`${colors.background}00`, colors.background]}
+          style={styles.fade}
+        />
+      )}
     </View>
   );
   return (
@@ -133,14 +148,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   slotWrap: { flex: 1, minHeight: 0, minWidth: 0, alignItems: 'center' },
   slot: { flex: 1, minHeight: 0, width: '100%' },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 28 },
   bar: {
     flexDirection: 'row',
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: COLUMN.portrait - 32,
+    alignSelf: 'stretch',
     height: 64,
-    marginTop: 8,
-    marginBottom: 16,
+    marginTop: 4,
+    marginBottom: BAR_GAP,
     padding: 6,
     borderRadius: 32,
     backgroundColor: colors.chip,
