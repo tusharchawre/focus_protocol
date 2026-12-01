@@ -2,18 +2,17 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { type BlockWindow, isNarrower, windowMinutes } from '@/blocker/model';
-import { TimeStepper } from '@/components/setting-editor';
 import { formatMinutes } from '@/time';
-import { BottomSheet, Button, colors, Label, SegmentedControl, Text } from '@/ui';
+import { BottomSheet, Button, colors, PressableScale, Text, TimeRangeWheel } from '@/ui';
 
 import { DayBar } from './day-bar';
 
 const NEW_WINDOW: BlockWindow = { start: '22:00', end: '00:00' };
 
 /**
- * Edits when the sites open: opens and closes, or never, with the day bar as a live preview.
- * Once the blocker has run, a window that opens time blocked now waits 24 hours; the sheet
- * says so before Save.
+ * Edits when the sites and apps open: one dial for opens and closes, with the day bar as a live
+ * preview, or blocked all day. Once the blocker has run, a window that opens time blocked now
+ * waits 24 hours; the sheet says so before Save.
  */
 export function WindowSheet({
   current,
@@ -37,21 +36,17 @@ export function WindowSheet({
   onSave: (window: BlockWindow | null) => void;
 }) {
   const [draft, setDraft] = useState<BlockWindow | null>(current);
-  // The times to come back to after switching to Never and back.
+  // The times to come back to after "Block all day" and back.
   const [last, setLast] = useState<BlockWindow>(current ?? NEW_WINDOW);
   const changed = JSON.stringify(draft) !== JSON.stringify(current);
   const valid = draft === null || draft.start !== draft.end;
   const waits = armed && changed && !isNarrower(draft, current);
-  const edit = (next: BlockWindow) => {
-    setDraft(next);
-    setLast(next);
-  };
 
   return (
     <BottomSheet visible={visible} onClose={onClose} onClosed={onClosed}>
       <View style={styles.head}>
         <Text size={17} weight={600}>
-          When sites open
+          When sites and apps open
         </Text>
         <Text size={13} color={colors.muted}>
           {draft ? `${formatMinutes(windowMinutes(draft))} a day` : 'Never: blocked all day'}
@@ -60,32 +55,32 @@ export function WindowSheet({
 
       <DayBar window={draft} now={now} timeZone={timeZone} boundaryHour={boundaryHour} />
 
-      <SegmentedControl
-        options={[
-          { value: 'window', label: 'Open window' },
-          { value: 'never', label: 'Never open' },
-        ]}
-        value={draft ? 'window' : 'never'}
-        onChange={(v) => setDraft(v === 'never' ? null : last)}
-        accessibilityLabel="When sites open"
-      />
-
       {draft ? (
-        <View style={styles.times}>
-          <Label>Opens</Label>
-          <TimeStepper
-            time={draft.start}
-            onChange={(start) => edit({ ...draft, start })}
-            label="Opens"
-          />
-          <Label>Closes</Label>
-          <TimeStepper
-            time={draft.end}
-            onChange={(end) => edit({ ...draft, end })}
-            label="Closes"
-          />
+        <TimeRangeWheel
+          start={draft.start}
+          end={draft.end}
+          labels={['Opens', 'Closes']}
+          onChange={(next) => {
+            setDraft(next);
+            setLast(next);
+          }}
+        />
+      ) : (
+        <View style={styles.never}>
+          <Text serif size={34}>
+            Blocked all day
+          </Text>
         </View>
-      ) : null}
+      )}
+
+      <PressableScale
+        onPress={() => setDraft(draft ? null : last)}
+        accessibilityRole="button"
+        style={styles.link}>
+        <Text size={14} color={colors.action}>
+          {draft ? 'Block all day instead' : `Open ${last.start}–${last.end} instead`}
+        </Text>
+      </PressableScale>
 
       {!valid ? (
         <Text size={12} color={colors.offTask} style={styles.caps}>
@@ -111,8 +106,16 @@ const styles = StyleSheet.create({
   head: {
     gap: 4,
   },
-  times: {
-    gap: 8,
+  never: {
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  link: {
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
   },
   caps: {
     letterSpacing: 1.2,
