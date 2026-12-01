@@ -148,17 +148,26 @@ function lanAddress(): string | null {
   return null;
 }
 
-/** What the phone scans: where the Mac is and the token. */
+/** One of the Mac's names from System Settings › Sharing (scutil), or null. */
+function scutil(key: 'ComputerName' | 'LocalHostName'): string | null {
+  try {
+    const out = Bun.spawnSync(['scutil', '--get', key]).stdout.toString().trim();
+    return out || null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the phone scans: where the Mac is (Wi-Fi address, then its .local name) and the token. */
 export function pairCode() {
+  const local = scutil('LocalHostName');
   return {
     app: 'focus-protocol',
     host: lanAddress(),
-    hostname: hostname(),
+    hostname: local ? `${local}.local` : hostname(),
     port: SYNC_PORT,
     token: pairing().token,
-    name: hostname()
-      .replace(/\.local$/, '')
-      .replace(/-/g, ' '),
+    name: scutil('ComputerName') ?? hostname(),
   };
 }
 
