@@ -105,7 +105,9 @@ function App({
                   {mockMode ? null : <DailyBackup />}
                   <Stack
                     screenOptions={{
-                      headerShown: false,
+                      // The Mac window has no swipe back: every pushed screen gets a back arrow.
+                      headerShown: Platform.OS === 'web',
+                      title: '',
                       // Pushed screens slide in from the right on both platforms; iOS can swipe
                       // back from anywhere on the screen.
                       animation: 'slide_from_right',
@@ -118,7 +120,7 @@ function App({
                       headerTintColor: colors.text,
                       headerLeft: Platform.OS === 'web' ? () => <WebBack /> : undefined,
                     }}>
-                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                     <Stack.Screen name="add-habit" />
                     <Stack.Screen name="session" />
                     <Stack.Screen name="log-session" />
@@ -140,8 +142,9 @@ function App({
                     <Stack.Screen
                       name="day-report"
                       options={{
-                        // A native bottom sheet on both platforms, nearly full height.
-                        presentation: 'formSheet',
+                        // A native bottom sheet on both platforms, nearly full height. The Mac
+                        // window: a page with a back arrow (there's no sheet to swipe down).
+                        presentation: Platform.OS === 'web' ? 'card' : 'formSheet',
                         sheetAllowedDetents: [0.92],
                         sheetGrabberVisible: true,
                         sheetCornerRadius: 28,

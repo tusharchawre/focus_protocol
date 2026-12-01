@@ -84,7 +84,7 @@ function TabButton({ label, Icon, isFocused, ...props }: TabButtonProps) {
 export default function TabLayout() {
   return (
     <Tabs style={styles.root}>
-      <TabSlot />
+      <TabSlot style={styles.slot} />
       <TabList asChild>
         <View style={styles.bar}>
           <TabTrigger name="index" href="/" asChild>
@@ -107,6 +107,8 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
+  // Bounded, so each tab's ScrollView scrolls instead of growing past the window.
+  slot: { flex: 1, minHeight: 0 },
   bar: {
     flexDirection: 'row',
     height: 64,
