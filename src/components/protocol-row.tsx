@@ -5,14 +5,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { AvoidOutcome } from '@/db/repos/logs';
 import type { HabitDayState } from '@/habits/model';
-import {
-  CheckIcon,
-  colors,
-  motion,
-  radius,
-  Text,
-  haptic,
-} from '@/ui';
+import { CheckIcon, colors, motion, radius, Text, haptic } from '@/ui';
 
 /** Plain config object: worklets can only capture serializable values, not the motion module. */
 const SNAP_BACK = motion.springs.settle;

@@ -72,9 +72,11 @@ function keyValue(key: string, rid: string): string | number {
 export async function apply(
   db: SyncDb,
   changes: Change[],
-): Promise<{ applied: number; skipped: number }> {
+): Promise<{ applied: number; skipped: number; same: number }> {
   let applied = 0;
   let skipped = 0;
+  // Already here as sent (a full sync sends everything again): nothing to do, nothing logged.
+  let same = 0;
   await db.execAsync('UPDATE sync_flag SET applying = 1');
   {
     for (const change of changes) {
@@ -91,6 +93,16 @@ export async function apply(
       if (latest?.at != null && latest.at > change.at) {
         skipped++;
         continue;
+      }
+      if (latest?.at != null && latest.at === change.at) {
+        const here = await db.getFirstAsync<{ x: number }>(
+          `SELECT 1 AS x FROM ${table.name} WHERE ${table.key} = ?`,
+          keyValue(table.key, change.rid),
+        );
+        if (change.op === 'del' ? !here : here) {
+          same++;
+          continue;
+        }
       }
       if (change.op === 'del') {
         await db.runAsync(
@@ -132,7 +144,24 @@ export async function apply(
     }
   }
   await db.execAsync('UPDATE sync_flag SET applying = 0');
-  return { applied, skipped };
+  return { applied, skipped, same };
+}
+
+/** How many of this device's own changes come after `since` (a sync's size, for its progress). */
+export async function countPending(db: SyncDb, since: number): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    "SELECT count(*) AS n FROM sync_change WHERE origin = 'local' AND seq > ?",
+    since,
+  );
+  return row?.n ?? 0;
+}
+
+/** The last of this device's own changes (where a full sync leaves the counters). */
+export async function lastLocalSeq(db: SyncDb): Promise<number> {
+  const row = await db.getFirstAsync<{ seq: number | null }>(
+    "SELECT max(seq) AS seq FROM sync_change WHERE origin = 'local'",
+  );
+  return row?.seq ?? 0;
 }
 
 /** This device's sync bookkeeping (sync_state): pairing, how far it has sent and received. */

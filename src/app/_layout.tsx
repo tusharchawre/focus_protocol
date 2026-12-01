@@ -11,6 +11,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { BootSplash } from '@/components/boot-splash';
+import { SyncBar } from '@/components/sync-bar';
+import { WebBack } from '@/components/web-back';
 import { useMacSync } from '@/sync/use-mac-sync';
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
@@ -114,6 +116,7 @@ function App({
                       headerStyle: { backgroundColor: colors.background },
                       headerShadowVisible: false,
                       headerTintColor: colors.text,
+                      headerLeft: Platform.OS === 'web' ? () => <WebBack /> : undefined,
                     }}>
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="add-habit" />
@@ -148,6 +151,7 @@ function App({
                     <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
                   </Stack>
+                  <SyncBar />
                 </TrackingProvider>
               </SettingsProvider>
             </SQLiteProvider>

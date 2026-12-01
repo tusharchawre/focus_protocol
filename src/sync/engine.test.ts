@@ -44,7 +44,25 @@ describe('the phone syncing with the Mac server over HTTP', () => {
       name: 'Stretch 10m',
     });
     // Nothing new on either side: a quiet sync.
-    expect(await syncWithMac(phone)).toEqual({ state: 'ok', received: 0, sent: 0 });
+    expect(await syncWithMac(phone)).toEqual({ state: 'ok', received: 0, sent: 0, full: false });
+
+    // A row lost on the Mac without a trace (no change logged): the full sync puts it back,
+    // and passes over everything that's already there.
+    await phone.runAsync("INSERT INTO settings (key, value) VALUES ('probe', '\"x\"')");
+    expect(await syncWithMac(phone)).toMatchObject({ state: 'ok', sent: 1, full: false });
+    const probe = macDb.query("SELECT value FROM settings WHERE key = 'probe'");
+    expect(probe.get()).toEqual({ value: '"x"' });
+    macDb.exec(
+      "UPDATE sync_flag SET applying = 1; DELETE FROM settings WHERE key = 'probe'; UPDATE sync_flag SET applying = 0",
+    );
+    expect(await syncWithMac(phone)).toMatchObject({ state: 'ok', sent: 0, full: false });
+    expect(probe.get()).toBeNull();
+    expect(await syncWithMac(phone, { full: true })).toMatchObject({ state: 'ok', full: true });
+    expect(probe.get()).toEqual({ value: '"x"' });
+    const peerLog = macDb.query("SELECT count(*) AS n FROM sync_change WHERE origin = 'peer'");
+    const before = (peerLog.get() as { n: number }).n;
+    expect(await syncWithMac(phone, { full: true })).toMatchObject({ state: 'ok', received: 0 });
+    expect((peerLog.get() as { n: number }).n).toBe(before);
     server.stop(true);
   });
 

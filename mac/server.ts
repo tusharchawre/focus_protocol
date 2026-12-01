@@ -11,7 +11,8 @@ import { homedir, hostname, networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
 import QRCode from 'qrcode';
 
-import { apply, type Change, collect, getState, setState, type SyncDb } from '../src/sync/changes';
+import { apply, collect, countPending, getState, setState, type SyncDb } from '../src/sync/changes';
+import { pack, readChanges } from '../src/sync/wire';
 
 import { type Activity, MacActivity } from './activity';
 import { blockPage } from './block-page';
@@ -267,6 +268,24 @@ export function startServer(port = PORT) {
         return Response.json({ ok: true, app: 'focus-protocol', data: DATA });
       }
       if (url.pathname === '/api/pair') return Response.json(pairCode());
+      if (url.pathname === '/api/sync/progress') {
+        const raw = syncDb();
+        const state = (key: string) => {
+          try {
+            const row = raw.query('SELECT value FROM sync_state WHERE key = ?').get(key) as {
+              value: string;
+            } | null;
+            return Number(row?.value ?? 0) || null;
+          } catch {
+            return null; // before the app's first start made the tables
+          }
+        };
+        return Response.json({
+          progress: progress(),
+          lastPhoneSync: state('lastPhoneSync'),
+          lastFullSync: state('lastFullSync'),
+        });
+      }
       if (url.pathname === '/api/pair.svg') {
         const svg = await QRCode.toString(JSON.stringify(pairCode()), {
           type: 'svg',
@@ -306,6 +325,34 @@ export function startServer(port = PORT) {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
+/**
+ * The phone's sync as the Mac sees it, for the window's progress bar: the size the phone
+ * announced (/sync/hello) and how much has gone each way since.
+ */
+type Session = { done: number; total: number; full: boolean; at: number };
+let session: Session | null = null;
+const SESSION_STALE_MS = 20_000;
+
+function progress(now = Date.now()) {
+  if (!session || session.done >= session.total || now - session.at > SESSION_STALE_MS) return null;
+  return { done: session.done, total: session.total, full: session.full };
+}
+
+function moved(count: number) {
+  if (session) session = { ...session, done: session.done + count, at: Date.now() };
+}
+
+/** JSON, gzipped when the phone takes it (pulls of thousands of rows). */
+function packedJson(req: Request, body: unknown) {
+  const text = JSON.stringify(body);
+  if (text.length < 1024 || !/gzip/.test(req.headers.get('accept-encoding') ?? '')) {
+    return new Response(text, { headers: { 'content-type': 'application/json' } });
+  }
+  return new Response(Bun.gzipSync(text), {
+    headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+  });
+}
+
 /** The phone's side of sync, on the Wi-Fi. Every request carries the pairing token. */
 export function startSyncServer(port = SYNC_PORT) {
   return Bun.serve({
@@ -329,24 +376,51 @@ export function startSyncServer(port = SYNC_PORT) {
       const db = asyncDb(syncDb());
       try {
         if (url.pathname === '/sync/hello') {
-          return json({ ok: true, app: 'focus-protocol', name: pairCode().name, schema });
+          // The phone says how much it will push; the Mac counts what it will pull.
+          const since = Number(url.searchParams.get('since') ?? 0);
+          const pending = await countPending(db, since);
+          const push = Number(url.searchParams.get('push') ?? 0);
+          const full = url.searchParams.get('full') === '1';
+          session = { done: 0, total: pending + push, full, at: Date.now() };
+          return json({ ok: true, app: 'focus-protocol', name: pairCode().name, schema, pending });
+        }
+        if (url.pathname === '/sync/done' && req.method === 'POST') {
+          const { full } = (await req.json().catch(() => ({}))) as { full?: boolean };
+          if (session) session = { ...session, done: session.total, at: Date.now() };
+          await setState(db, 'lastPhoneSync', String(Date.now()));
+          if (full) await setState(db, 'lastFullSync', String(Date.now()));
+          return json({ ok: true });
         }
         if (url.pathname === '/sync/pull') {
           const since = Number(url.searchParams.get('since') ?? 0);
           const limit = Math.min(5000, Number(url.searchParams.get('limit') ?? 2000));
           const batch = await collect(db, since, limit);
           await setState(db, 'lastPhoneSync', String(Date.now()));
+          moved(batch.changes.length);
+          if (url.searchParams.get('wire') === '2') {
+            const { changes, ...rest } = batch;
+            return packedJson(req, { ok: true, ...rest, ...pack(changes) });
+          }
           return json({ ok: true, ...batch });
         }
         if (url.pathname === '/sync/push' && req.method === 'POST') {
-          const { changes } = (await req.json()) as { changes: Change[] };
+          // v2 runs from a current phone, v1's list from an older one.
+          const changes = readChanges((await req.json()) as Parameters<typeof readChanges>[0]);
+          moved(changes.length);
           const raw = syncDb();
           raw.exec('BEGIN IMMEDIATE');
           try {
             const result = await apply(db, changes);
             raw.exec('COMMIT');
             await setState(db, 'lastPhoneSync', String(Date.now()));
-            if (result.applied) console.log(`↓ ${result.applied} changes from the phone`);
+            if (result.applied || result.skipped) {
+              console.log(
+                `↓ ${result.applied} changes from the phone` +
+                  (result.skipped
+                    ? ` (${result.skipped} older than the Mac's, kept the Mac's)`
+                    : ''),
+              );
+            }
             return json({ ok: true, ...result });
           } catch (error) {
             raw.exec('ROLLBACK');

@@ -1,5 +1,5 @@
 // Periodic background sync on Android, so a week away from the app doesn't lose events
-// (Android keeps only about 7 days of usage history). Defined at module load, as the task
+// (Android keeps only about 7 days of usage history), and a sync with the paired Mac. Defined at module load, as the task
 // manager requires; registered from the tracking provider once the real source is in use.
 import * as BackgroundTask from 'expo-background-task';
 import { openDatabaseAsync } from 'expo-sqlite';
@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 
 import { BUSY_TIMEOUT_MS, DATABASE_NAME } from '@/db/migrate';
 import { getSettings } from '@/db/repos/settings';
+import { syncWithMac } from '@/sync/engine';
 
 import { androidSource } from './android';
 import { readMockMode } from './mode';
@@ -32,6 +33,9 @@ if (source) {
     try {
       await db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
       await syncTracking(db, source, await getSettings(db));
+      // Then the Mac, when it's on the same Wi-Fi (the day's full sync, if it's due).
+      const mac = await syncWithMac(db);
+      if (mac.state === 'error') console.warn('Background Mac sync failed', mac.message);
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch (error) {
       console.warn('Background tracking sync failed', error);
