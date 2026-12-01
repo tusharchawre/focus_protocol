@@ -5,6 +5,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { dayOf, deviceTimeZone } from '@/time';
 
+import { syncMigrationSql } from '../sync/tables';
+
 export type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
 
 /**
@@ -524,6 +526,11 @@ export const migrations: Migration[] = [
   CREATE TRIGGER first_junk_reason_no_delete BEFORE DELETE ON first_junk_reason
     BEGIN SELECT RAISE(ABORT, 'first_junk_reason is append-only'); END;
   `,
+
+  // v20: sync with the Mac. Triggers log every change to the synced tables in sync_change; sync
+  // sends the rows behind them and keeps the newest per row (src/sync/). Existing rows are
+  // backfilled at time 0, so the first sync sends everything and any later edit wins.
+  syncMigrationSql(),
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {
