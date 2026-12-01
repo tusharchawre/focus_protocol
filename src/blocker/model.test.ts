@@ -24,6 +24,7 @@ import {
   setStrict,
   setWindow,
   settle,
+  strictLock,
   windowMinutes,
   windowSegments,
 } from './model';
@@ -243,5 +244,29 @@ describe('check: what the Mac asks', () => {
     expect(newest(a, b)).toBe(b);
     expect(newest(b, a)).toBe(b);
     expect(newest(null, a)).toBe(a);
+  });
+});
+
+describe('strictLock (the Mac app refusing to quit)', () => {
+  const armed = (): BlockerState => ({
+    ...defaultState(TZ),
+    window: { start: '22:00', end: '00:00' },
+    strict: true,
+    armedAt: 1,
+  });
+
+  test('locked outside the window, with Strict on and the blocker armed', () => {
+    expect(strictLock(armed(), NOW)).toEqual({
+      locked: !isOpenAt(armed().window, NOW, TZ),
+      opens: '22:00',
+    });
+    expect(strictLock({ ...armed(), window: null }, NOW)).toEqual({ locked: true, opens: null });
+  });
+
+  test('never locked with Strict off, before arming, or with nothing listed', () => {
+    const allDay = { ...armed(), window: null };
+    expect(strictLock({ ...allDay, strict: false }, NOW).locked).toBe(false);
+    expect(strictLock({ ...allDay, armedAt: 0 }, NOW).locked).toBe(false);
+    expect(strictLock({ ...allDay, sites: [], apps: [] }, NOW).locked).toBe(false);
   });
 });

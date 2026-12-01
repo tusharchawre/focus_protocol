@@ -113,18 +113,33 @@ export async function listApps(): Promise<{ packageName: string; label: string }
 }
 
 /** Label and icon for each blocked app that's on this device. */
-export async function appInfos(packages: string[]): Promise<Map<string, NativeApp>> {
+export async function appInfos(
+  packages: string[],
+  db?: SQLiteDatabase,
+): Promise<Map<string, NativeApp>> {
   if (packages.length === 0) return new Map();
   if (UsageTracker) {
     const apps = await UsageTracker.getApps(packages);
     return new Map(apps.map((a) => [a.packageName, a]));
   }
-  const mac = await listApps();
-  return new Map(
-    mac
-      .filter((a) => packages.includes(a.packageName))
-      .map((a) => [a.packageName, { packageName: a.packageName, label: a.label, icon: null }]),
-  );
+  // The Mac: its own apps by bundle id, and the phone's by the labels and icons it synced.
+  const found = new Map<string, NativeApp>();
+  if (db) {
+    const marks = packages.map(() => '?').join(', ');
+    const rows = await db.getAllAsync<{ package: string; name: string; icon: string | null }>(
+      `SELECT package, name, icon FROM app_info WHERE package IN (${marks})`,
+      ...packages,
+    );
+    for (const r of rows) {
+      found.set(r.package, { packageName: r.package, label: r.name, icon: r.icon });
+    }
+  }
+  for (const a of await listApps()) {
+    if (packages.includes(a.packageName) && !found.has(a.packageName)) {
+      found.set(a.packageName, { packageName: a.packageName, label: a.label, icon: null });
+    }
+  }
+  return found;
 }
 
 /** Switches the blocker on directly; false when the app isn't allowed to (open settings then). */

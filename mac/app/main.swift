@@ -18,10 +18,13 @@ private let browserTabs: [String: String] = [
     "company.thebrowser.Browser": "active tab",
     "com.apple.Safari": "current tab",
 ]
+/// The smallest each window shape gets (content size).
+private let portraitMin = NSSize(width: 405, height: 720)
+private let landscapeMin = NSSize(width: 1024, height: 576)
 /// No input for this long: away (like the phone's screen going off).
 private let awayAfter: Double = 120
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     private var statusItem: NSStatusItem!
     private var server: Process?
     private var window: NSWindow?
@@ -36,6 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var restarts = 0
     private let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     private let stateItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
+    private let syncItem = NSMenuItem(title: "Phone not paired yet", action: nil, keyEquivalent: "")
+    private var quitItems: [NSMenuItem] = []
+    private var statusTimer: Timer?
+    /// Strict on the Mac (mac/activity.ts strict): while locked, Quit is refused.
+    private var strictLocked = false
+    private var strictOpens: String?
+    /// Browsers whose tabs AppleScript may read (Automation), as last reported to the server.
+    private var automation: [String: Bool] = [:]
     private let loginItem = NSMenuItem(title: "Start at login", action: #selector(toggleLogin), keyEquivalent: "")
     private let logURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/focus-protocol.log")
@@ -54,12 +65,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(.separator())
         stateItem.isEnabled = false
         menu.addItem(stateItem)
+        syncItem.isEnabled = false
+        menu.addItem(syncItem)
         menu.addItem(withTitle: "Show log", action: #selector(openLog), keyEquivalent: "").target = self
         menu.addItem(.separator())
         loginItem.target = self
         menu.addItem(loginItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Focus Protocol", action: #selector(quit), keyEquivalent: "q").target = self
+        let menuQuit = menu.addItem(withTitle: "Quit Focus Protocol", action: #selector(quit), keyEquivalent: "q")
+        menuQuit.target = self
+        quitItems.append(menuQuit)
         statusItem.menu = menu
 
         // First launch: start at login, since the Mac tracks and blocks in the background.
@@ -70,12 +85,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshLoginItem()
         // `kill` and logout send SIGTERM, which skips applicationWillTerminate: stop the server first.
         signal(SIGTERM, SIG_IGN)
-        termSource.setEventHandler { [weak self] in self?.quit() }
+        termSource.setEventHandler { [weak self] in self?.forceQuit() }
         termSource.resume()
         startServer()
         openWindow()
         // Once the server is up: watch what's in front, to count it and to block.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.startWatching() }
+        // The menu's sync line and Strict, now and every 30 seconds.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.refreshStatus() }
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refreshStatus() }
+    }
+
+    // MARK: Strict and the menu's status
+
+    private func get(_ path: String, done: @escaping ([String: Any]?) -> Void) {
+        var request = URLRequest(url: appURL.appendingPathComponent(path))
+        request.timeoutInterval = 2
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            DispatchQueue.main.async { done(json) }
+        }.resume()
+    }
+
+    private func refreshStatus() {
+        get("api/sync/progress") { [weak self] body in
+            guard let self, let body else { return }
+            let image: String
+            if let progress = body["progress"] as? [String: Any],
+               let done = progress["done"] as? Int, let total = progress["total"] as? Int {
+                self.syncItem.title = "Syncing with the phone · \(done) of \(total)"
+                image = "arrow.triangle.2.circlepath"
+            } else if let last = body["lastPhoneSync"] as? Double {
+                self.syncItem.title = "Phone synced \(self.ago(last))"
+                image = Date().timeIntervalSince1970 * 1000 - last < 86_400_000 ? "circle.inset.filled" : "circle.dashed"
+            } else {
+                self.syncItem.title = "Phone not paired yet"
+                image = "circle.dashed"
+            }
+            let icon = NSImage(systemSymbolName: image, accessibilityDescription: "Focus Protocol")
+            icon?.isTemplate = true
+            self.statusItem.button?.image = icon
+        }
+        get("api/blocker/strict") { [weak self] body in
+            guard let self, let body else { return }
+            self.strictLocked = body["locked"] as? Bool ?? false
+            self.strictOpens = body["opens"] as? String
+            let title = self.strictLocked
+                ? "Quit (Strict: \(self.strictOpens.map { "opens at \($0)" } ?? "blocked all day"))"
+                : "Quit Focus Protocol"
+            for item in self.quitItems {
+                item.title = title
+                item.isEnabled = !self.strictLocked
+            }
+            // Strict keeps it starting at login too.
+            if self.strictLocked && SMAppService.mainApp.status != .enabled {
+                try? SMAppService.mainApp.register()
+                self.refreshLoginItem()
+            }
+        }
+    }
+
+    private func ago(_ ms: Double) -> String {
+        let min = Int((Date().timeIntervalSince1970 * 1000 - ms) / 60_000)
+        if min < 1 { return "just now" }
+        if min < 60 { return "\(min) min ago" }
+        if min < 24 * 60 { return "\(min / 60) h ago" }
+        return "\(min / (24 * 60)) d ago"
+    }
+
+    /// Asks the server right now (the cached answer can be 30 s old), waiting at most a second.
+    private func lockedNow() -> Bool {
+        let wait = DispatchSemaphore(value: 0)
+        var locked = strictLocked
+        var request = URLRequest(url: appURL.appendingPathComponent("api/blocker/strict"))
+        request.timeoutInterval = 1
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            if let data, let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                locked = body["locked"] as? Bool ?? locked
+            }
+            wait.signal()
+        }.resume()
+        _ = wait.wait(timeout: .now() + 1)
+        return locked
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Logging out, restarting or shutting down always works.
+        let reason = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
+        let system: [OSType] = [OSType(kAELogOut), OSType(kAEReallyLogOut), OSType(kAEShowRestartDialog),
+                                OSType(kAEShowShutdownDialog), OSType(kAERestart), OSType(kAEShutDown)]
+        if quitting || (reason.map { system.contains($0) } ?? false) { return .terminateNow }
+        if lockedNow() {
+            let alert = NSAlert()
+            alert.messageText = "Strict is on"
+            alert.informativeText = strictOpens.map { "Focus Protocol stays open while sites are blocked. It can quit after \($0), when they open." }
+                ?? "Focus Protocol stays open while sites are blocked all day. Turn Strict off on the Blocking screen (it takes 24 hours)."
+            alert.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        quitting = true
+        server?.terminate()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -90,6 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let config = WKWebViewConfiguration()
             let web = WKWebView(frame: .zero, configuration: config)
             web.setValue(false, forKey: "drawsBackground")
+            web.navigationDelegate = self
+            web.uiDelegate = self
             let win = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 420, height: 820),
                 // A real title bar (black, no title): the page sits under it, so the window drags by it.
@@ -102,12 +220,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             win.titleVisibility = .hidden
             win.backgroundColor = .black
             win.appearance = NSAppearance(named: .darkAqua)
-            win.minSize = NSSize(width: 360, height: 600)
+            win.contentMinSize = NSSize(width: portraitMin.width, height: landscapeMin.height)
             win.contentView = web
             win.isReleasedWhenClosed = false
             win.delegate = self
-            // Back where it was last time; centred only the first time.
-            if !win.setFrameUsingName("FocusProtocolWindow") { win.center() }
+            // Back where it was last time (snapped to a shape); the first time, tall and centred.
+            if win.setFrameUsingName("FocusProtocolWindow") {
+                snap(win, landscape: nil, animate: false)
+            } else {
+                setShape(win, landscape: false, animate: false)
+            }
             win.setFrameAutosaveName("FocusProtocolWindow")
             window = win
             webView = web
@@ -119,6 +241,111 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: window shapes (Raycast-style): tall 9:16 or wide 16:9, nothing in between
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow else { return }
+        snap(win, landscape: nil, animate: true)
+    }
+
+    /// Snaps the window to the nearer shape (or the one asked for), keeping its height and
+    /// centre, inside the screen.
+    private func snap(_ win: NSWindow, landscape wanted: Bool?, animate: Bool) {
+        guard let visible = (win.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let content = win.contentRect(forFrameRect: win.frame)
+        let landscape = wanted ?? (content.width > content.height)
+        let ratio: CGFloat = landscape ? 16.0 / 9.0 : 9.0 / 16.0
+        let minimum = landscape ? landscapeMin : portraitMin
+        let chrome = win.frame.height - content.height
+        var height = max(content.height, minimum.height)
+        height = min(height, visible.height - chrome)
+        var width = (height * ratio).rounded()
+        if width > visible.width {
+            width = visible.width
+            height = (width / ratio).rounded()
+        }
+        let size = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: height)).size
+        var origin = NSPoint(x: win.frame.midX - size.width / 2, y: win.frame.midY - size.height / 2)
+        origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
+        origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
+        let frame = NSRect(origin: origin, size: size)
+        if frame != win.frame { win.setFrame(frame, display: true, animate: animate) }
+    }
+
+    /// Window › Tall / Wide: a size for the screen, centred.
+    private func setShape(_ win: NSWindow, landscape: Bool, animate: Bool) {
+        guard let visible = (win.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let height = landscape ? visible.width * 0.8 * 9 / 16 : visible.height * 0.85
+        let width = landscape ? visible.width * 0.8 : height * 9 / 16
+        let size = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: height)).size
+        let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
+        win.setFrame(NSRect(origin: origin, size: size), display: true, animate: animate)
+        snap(win, landscape: landscape, animate: animate)
+    }
+
+    @objc private func makeTall() {
+        openWindow()
+        if let window { setShape(window, landscape: false, animate: true) }
+    }
+
+    @objc private func makeWide() {
+        openWindow()
+        if let window { setShape(window, landscape: true, animate: true) }
+    }
+
+    // MARK: web view
+
+    /// Links away from the app open in the default browser, not in the window.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let url = action.request.url, let scheme = url.scheme, ["http", "https"].contains(scheme),
+           url.host != "127.0.0.1", url.host != "localhost" {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    /// window.open(…) from the page: the default browser too.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { NSWorkspace.shared.open(url) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    /// The page's own navigation (window.fp, set by the app's root layout).
+    private func go(_ path: String) {
+        openWindow()
+        webView?.evaluateJavaScript("window.fp && window.fp.go('\(path)')")
+    }
+
+    @objc private func goToday() { go("/") }
+    @objc private func goHabits() { go("/habits") }
+    @objc private func goJournal() { go("/journal") }
+    @objc private func goReview() { go("/review") }
+    @objc private func goSettings() { go("/settings") }
+    @objc private func goBack() {
+        webView?.evaluateJavaScript("window.fp && window.fp.back()")
     }
 
     /// The server takes a moment on first start: wait for /api/status, then load the app.
@@ -150,7 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Hide Focus Protocol", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "Quit Focus Protocol", action: #selector(quit), keyEquivalent: "q").target = self
+        appMenu.addItem(withTitle: "Settings…", action: #selector(goSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        let appQuit = appMenu.addItem(withTitle: "Quit Focus Protocol", action: #selector(quit), keyEquivalent: "q")
+        appQuit.target = self
+        quitItems.append(appQuit)
         appItem.submenu = appMenu
         main.addItem(appItem)
 
@@ -166,8 +397,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         editItem.submenu = edit
         main.addItem(editItem)
 
+        let viewItem = NSMenuItem()
+        let view = NSMenu(title: "View")
+        view.addItem(withTitle: "Today", action: #selector(goToday), keyEquivalent: "1").target = self
+        view.addItem(withTitle: "Habits", action: #selector(goHabits), keyEquivalent: "2").target = self
+        view.addItem(withTitle: "Journal", action: #selector(goJournal), keyEquivalent: "3").target = self
+        view.addItem(withTitle: "Review", action: #selector(goReview), keyEquivalent: "4").target = self
+        view.addItem(.separator())
+        view.addItem(withTitle: "Back", action: #selector(goBack), keyEquivalent: "[").target = self
+        viewItem.submenu = view
+        main.addItem(viewItem)
+
         let windowItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
+        let tall = windowMenu.addItem(withTitle: "Tall (9:16)", action: #selector(makeTall), keyEquivalent: "p")
+        tall.keyEquivalentModifierMask = [.command, .option]
+        tall.target = self
+        let wide = windowMenu.addItem(withTitle: "Wide (16:9)", action: #selector(makeWide), keyEquivalent: "l")
+        wide.keyEquivalentModifierMask = [.command, .option]
+        wide.target = self
+        windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Reload", action: #selector(reload), keyEquivalent: "r").target = self
@@ -233,7 +482,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return nil }
         let source = "tell application id \"\(id)\" to if (count of windows) > 0 then get URL of \(tab) of front window"
         var error: NSDictionary?
-        return NSAppleScript(source: source)?.executeAndReturnError(&error).stringValue
+        let url = NSAppleScript(source: source)?.executeAndReturnError(&error).stringValue
+        // -1743: not allowed (System Settings › Privacy & Security › Automation). Its sites can't
+        // be blocked until it is: the Blocking screen says so.
+        let code = error?[NSAppleScript.errorNumber] as? Int
+        let allowed = code != -1743
+        if code == nil || code == -1743, automation[id] != allowed {
+            automation[id] = allowed
+            post("api/blocker/automation", ["id": id, "name": app.localizedName ?? id, "allowed": allowed])
+        }
+        return url
     }
 
     private func report(_ app: NSRunningApplication, url: String?) {
@@ -384,6 +642,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp
+        if service.status == .enabled && strictLocked {
+            NSSound.beep()
+            return
+        }
         if service.status == .enabled {
             try? service.unregister()
         } else {
@@ -397,6 +659,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func quit() {
+        NSApp.terminate(nil)
+    }
+
+    /// SIGTERM (`kill`, logout's last step): always quits, Strict or not.
+    private func forceQuit() {
         quitting = true
         server?.terminate()
         NSApp.terminate(nil)

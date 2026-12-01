@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, type Href, router, Stack, ThemeProvider } from 'expo-router';
 import * as NavigationBar from 'expo-navigation-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,6 +13,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { BootSplash } from '@/components/boot-splash';
 import { SyncBar } from '@/components/sync-bar';
 import { WebHeader } from '@/components/web-back';
+import { goBack } from '@/navigation';
 import { useMacSync } from '@/sync/use-mac-sync';
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
@@ -86,6 +87,14 @@ function App({
   setMockMode: (mode: MockMode | null) => void;
 }) {
   const databaseName = mockMode?.database ?? DATABASE_NAME;
+  // The Mac app's menus (⌘1–4, ⌘, and ⌘[) call these from Swift.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    (window as { fp?: unknown }).fp = {
+      go: (path: string) => router.navigate(path as Href),
+      back: () => goBack(),
+    };
+  }, []);
   // The Mac window: each pushed screen in a centred column (the tabs lay out their own).
   const shape = useWindowShape();
   const column =

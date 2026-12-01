@@ -382,3 +382,18 @@ export function newest(a: BlockerState | null, b: BlockerState | null): BlockerS
   if (!b) return a;
   return b.updatedAt > a.updatedAt ? b : a;
 }
+
+/**
+ * Strict on the Mac: while it's on, the blocker has run (armed) and something is blocked right
+ * now, the Mac app refuses to quit. `opens`: when the window next opens ("22:00"), or null when
+ * it's blocked all day.
+ */
+export function strictLock(
+  state: BlockerState,
+  now: number,
+): { locked: boolean; opens: string | null } {
+  const s = settle(state, now);
+  const blocking = s.sites.length > 0 || s.apps.length > 0;
+  const locked = s.strict && s.armedAt > 0 && blocking && !isOpenAt(s.window, now, s.tz);
+  return { locked, opens: s.window?.start ?? null };
+}

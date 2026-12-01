@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import {
   type GestureResponderEvent,
+  Platform,
   Pressable,
   type PressableProps,
   type StyleProp,
   StyleSheet,
+  View,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -42,6 +44,25 @@ export function PressableScale({
   // The style's own opacity (a disabled button's 0.4) times the press dim; the animated value
   // alone would override it and leave disabled buttons looking enabled.
   const baseOpacity = (StyleSheet.flatten(style)?.opacity as number | undefined) ?? 1;
+  // The Mac window: a right-click does what a long press does (open past days, log a
+  // session, Not junk), since holding the mouse button down isn't something people try.
+  const ref = useRef<View>(null);
+  const longPress = useRef(props.onLongPress);
+  useEffect(() => {
+    longPress.current = props.onLongPress;
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = ref.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+    const onMenu = (e: MouseEvent) => {
+      if (!longPress.current) return;
+      e.preventDefault();
+      longPress.current(e as unknown as GestureResponderEvent);
+    };
+    node.addEventListener('contextmenu', onMenu);
+    return () => node.removeEventListener('contextmenu', onMenu);
+  }, []);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
     opacity: opacity.get() * baseOpacity,
@@ -50,6 +71,7 @@ export function PressableScale({
   return (
     <AnimatedPressable
       {...props}
+      ref={ref}
       onPressIn={(e: GestureResponderEvent) => {
         scale.set(withSpring(pressedScale, springs.press));
         opacity.set(withTiming(pressedOpacity, timing(durations.fast / 2)));

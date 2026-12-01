@@ -341,6 +341,27 @@ export function startServer(port = PORT) {
         });
       }
       if (url.pathname === '/api/blocker/hits') return Response.json(activity().hits());
+      if (url.pathname === '/api/blocker/strict') return Response.json(activity().strict());
+      if (url.pathname === '/api/blocker/automation') {
+        if (req.method === 'POST') {
+          const { id, name, allowed } = (await req.json()) as {
+            id: string;
+            name: string;
+            allowed: boolean;
+          };
+          activity().automation.set(id, { name, allowed });
+          return Response.json({ ok: true });
+        }
+        const denied = [...activity().automation.values()].filter((b) => !b.allowed);
+        return Response.json({ denied: denied.map((b) => b.name) });
+      }
+      if (url.pathname === '/api/open-automation-settings' && req.method === 'POST') {
+        Bun.spawn([
+          'open',
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+        ]);
+        return Response.json({ ok: true });
+      }
       if (url.pathname === '/api/apps') return Response.json(macApps());
       return new Response(Bun.file(webFile(url.pathname)));
     },

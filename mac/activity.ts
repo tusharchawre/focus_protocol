@@ -7,7 +7,14 @@
 import type { Database } from 'bun:sqlite';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-import { type BlockerState, check, defaultState, parseState, parseUrl } from '../src/blocker/model';
+import {
+  type BlockerState,
+  check,
+  defaultState,
+  parseState,
+  parseUrl,
+  strictLock,
+} from '../src/blocker/model';
 import { dayOf } from '../src/time';
 
 export type Activity =
@@ -71,6 +78,17 @@ export class MacActivity {
     const json = this.setting('blocker');
     return json ? parseState(json, tz) : defaultState(tz);
   }
+
+  /** Strict on the Mac: whether Quit is refused right now (src/blocker/model.ts strictLock). */
+  strict(now = Date.now()) {
+    return strictLock(this.blocker(), now);
+  }
+
+  /**
+   * Browsers whose tab the Mac isn't allowed to read or change (Automation denied in System
+   * Settings): their sites can't be blocked until it is. Reported by the menu-bar app.
+   */
+  readonly automation = new Map<string, { name: string; allowed: boolean }>();
 
   hits(): { at: number; site: string }[] {
     if (!existsSync(this.hitsFile)) return [];

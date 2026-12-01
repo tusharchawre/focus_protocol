@@ -1,6 +1,15 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Image, Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
+import {
+  AppState,
+  Image,
+  Linking,
+  Platform,
+  StyleSheet,
+  Switch,
+  TextInput,
+  View,
+} from 'react-native';
 
 import type { NativeApp } from '../../modules/usage-tracker';
 import {
@@ -114,11 +123,11 @@ function BlockingBody({
   const appsKey = state.apps.join(',');
   useEffect(() => {
     let live = true;
-    void appInfos(appsKey ? appsKey.split(',') : []).then((m) => live && setInfos(m));
+    void appInfos(appsKey ? appsKey.split(',') : [], db).then((m) => live && setInfos(m));
     return () => {
       live = false;
     };
-  }, [appsKey]);
+  }, [appsKey, db]);
   const tz = state.tz;
   const window = state.window;
   const save = (next: BlockerState) => {
@@ -219,6 +228,8 @@ function BlockingBody({
           </View>
         ) : null}
       </Card>
+
+      {Platform.OS === 'web' ? <AutomationWarning /> : null}
 
       <Label style={styles.section}>Sites</Label>
       <SiteList
@@ -367,8 +378,9 @@ function BlockingBody({
           <View style={styles.flex}>
             <Text size={16}>Lock the off switches</Text>
             <Text size={13} color={colors.muted}>
-              While sites are blocked, Focus Protocol&apos;s App info, uninstall and its
-              Accessibility switch close as soon as they open.
+              {Platform.OS === 'web'
+                ? 'While sites are blocked, Focus Protocol on this Mac won’t quit and keeps starting at login. On the phone, App info, uninstall and the Accessibility switch close as soon as they open.'
+                : 'While sites are blocked, Focus Protocol’s App info, uninstall and its Accessibility switch close as soon as they open.'}
             </Text>
           </View>
           <Switch
@@ -415,8 +427,9 @@ function BlockingBody({
         </>
       ) : (
         <Text size={13} color={colors.muted} style={styles.note}>
-          Not running yet, so changes apply at once. Set the sites and the window, then turn it on;
-          from then on, loosening takes 24 hours.
+          {Platform.OS === 'web'
+            ? 'The phone’s blocker hasn’t run yet, so changes apply at once. Once it has, loosening takes 24 hours, here and on the phone.'
+            : 'Not running yet, so changes apply at once. Set the sites and the window, then turn it on; from then on, loosening takes 24 hours.'}
         </Text>
       )}
 
@@ -459,6 +472,49 @@ function BlockingBody({
 function sameDate(a: number, b: number, tz: string) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
   return f.format(a) === f.format(b);
+}
+
+/**
+ * The Mac: browsers that aren't allowed to be read (Automation denied in System Settings)
+ * can't have their sites blocked. Says which, with a way to fix it.
+ */
+function AutomationWarning() {
+  const [denied, setDenied] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    const ask = async () => {
+      try {
+        const body = (await (await fetch('/api/blocker/automation')).json()) as {
+          denied: string[];
+        };
+        if (live) setDenied(body.denied);
+      } catch {
+        // the server is restarting
+      }
+    };
+    void ask();
+    const timer = setInterval(() => void ask(), 5000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+  if (denied.length === 0) return null;
+  return (
+    <Card style={styles.warning}>
+      <Text size={15} color={colors.offTask}>
+        {`Can’t block sites in ${denied.join(' and ')}`}
+      </Text>
+      <Text size={13} color={colors.muted}>
+        {`Focus Protocol isn’t allowed to see ${denied.length === 1 ? 'its' : 'their'} tabs. Turn it on in System Settings › Privacy & Security › Automation › Focus Protocol.`}
+      </Text>
+      <Button
+        label="Open Automation settings"
+        variant="secondary"
+        onPress={() => void fetch('/api/open-automation-settings', { method: 'POST' })}
+      />
+    </Card>
+  );
 }
 
 /** One list of blocked sites with its own add field. Private: names masked until tapped, and
@@ -590,6 +646,10 @@ function SiteList({
 }
 
 const styles = StyleSheet.create({
+  warning: {
+    gap: 10,
+    borderColor: colors.offTask,
+  },
   title: {
     paddingHorizontal: 4,
   },
