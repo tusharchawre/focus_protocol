@@ -11,6 +11,8 @@ import { CountRow, ROW_HIT_SLOP } from './count-habit';
 export type HabitActions = {
   /** Check habits: log or undo today. */
   toggle: (habit: HabitDayState) => void;
+  /** Check habits, on a hold: open the past-days sheet, to tick days missed at the time. */
+  openPast: (habit: HabitDayState) => void;
   /** Count habits: add to today's total (negative corrects it). */
   add: (habit: HabitDayState, amount: number) => void;
   /** Count habits: open the keypad sheet. */
@@ -42,6 +44,7 @@ export function CheckRow({ habit, actions }: RowProps) {
   return (
     <PressableScale
       onPress={() => actions.toggle(habit)}
+      onLongPress={() => actions.openPast(habit)}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: habit.done }}
       hitSlop={ROW_HIT_SLOP}
@@ -87,9 +90,10 @@ export function GrowthRow({ habit, actions }: RowProps) {
   return (
     <PressableScale
       onPress={() => actions.toggle(habit)}
+      onLongPress={() => actions.openPast(habit)}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: habit.done }}
-      accessibilityHint="Logs or unlogs today"
+      accessibilityHint="Logs or unlogs today. Hold to fix past days."
       hitSlop={ROW_HIT_SLOP}
       style={styles.row}>
       <Text size={15} numberOfLines={2} style={styles.name}>

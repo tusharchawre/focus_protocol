@@ -5,6 +5,7 @@ import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { CountSheet } from '@/components/count-habit';
 import { EmptyHabits } from '@/components/empty-habits';
+import { PastDaysSheet } from '@/components/past-days-sheet';
 import { push } from '@/navigation';
 import {
   CheckRow,
@@ -112,11 +113,18 @@ export default function HabitsScreen() {
     key: number;
   }>();
 
+  // The past-days sheet for a check habit, also on the screen for the same reason.
+  const [pastSheet, setPastSheet] = useState<{ habitId: number; open: boolean; key: number }>();
+
   const actions: HabitActions = {
     toggle: (habit) => {
       setLastTap((n) => n + 1);
       expectDayTotal(habit.id, today, habit.done ? 0 : 1);
       toggleCheckHabit(db, habit.id, today, habit.done);
+    },
+    openPast: (habit) => {
+      haptic.commit();
+      setPastSheet((prev) => ({ habitId: habit.id, open: true, key: (prev?.key ?? 0) + 1 }));
     },
     add: (habit, amount) => {
       setLastTap((n) => n + 1);
@@ -299,6 +307,7 @@ export default function HabitsScreen() {
         ],
   );
   const countHabit = everything.find((h) => h.id === countSheet?.habitId);
+  const pastHabit = everything.find((h) => h.id === pastSheet?.habitId);
 
   return (
     <>
@@ -367,17 +376,33 @@ export default function HabitsScreen() {
         <CountSheet
           key={countSheet.key}
           habit={countHabit}
+          today={today}
           visible={countSheet.open}
           onClose={() => setCountSheet({ ...countSheet, open: false })}
-          onSubmit={(mode, n) => {
+          onSubmit={(mode, n, day) => {
             setCountSheet({ ...countSheet, open: false });
-            if (mode === 'add') actions.add(countHabit, n);
+            if (day !== today) {
+              // A past day: no optimistic total, the screen shows today.
+              haptic.commit();
+              if (mode === 'add') logHabit(db, countHabit.id, day, { value: n });
+              else setDayTotal(db, countHabit.id, day, n);
+            } else if (mode === 'add') actions.add(countHabit, n);
             else {
               if (!countHabit.done && n >= countHabit.target) haptic.success();
               expectDayTotal(countHabit.id, today, n);
               setDayTotal(db, countHabit.id, today, n);
             }
           }}
+        />
+      ) : null}
+
+      {pastHabit && pastSheet ? (
+        <PastDaysSheet
+          key={pastSheet.key}
+          habit={pastHabit}
+          today={today}
+          visible={pastSheet.open}
+          onClose={() => setPastSheet({ ...pastSheet, open: false })}
         />
       ) : null}
     </>

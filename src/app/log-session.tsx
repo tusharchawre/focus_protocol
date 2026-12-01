@@ -10,6 +10,7 @@ import { listHabits } from '@/db/repos/habits';
 import { activeMs, discardSession, getOpenSession, logPastSession } from '@/db/repos/sessions';
 import { listTags } from '@/db/repos/tags';
 import { useDbQuery } from '@/db/use-db-query';
+import { dayName, PAST_DAYS } from '@/habits/past-days';
 import { targetOf } from '@/habits/progress';
 import { useNow } from '@/hooks/use-now';
 import { useToday } from '@/hooks/use-today';
@@ -17,7 +18,14 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { goBack } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
-import { addDays, formatTimeOfDay, minuteOfDay, parseTimeOfDay, timestampAt } from '@/time';
+import {
+  addDays,
+  formatDayLabel,
+  formatTimeOfDay,
+  minuteOfDay,
+  parseTimeOfDay,
+  timestampAt,
+} from '@/time';
 import {
   BigNumber,
   Button,
@@ -74,12 +82,13 @@ export default function LogSessionScreen() {
   const [part, setPart] = useState<Part>('minutes');
   const [tagId, setTagId] = useState<number | null>(null);
   const [minutes, setMinutes] = useState(45);
-  const [yesterday, setYesterday] = useState(false);
+  /** 0 today, 1 yesterday, … up to PAST_DAYS back. */
+  const [daysAgo, setDaysAgo] = useState(0);
   const [time, setTime] = useState(() => defaultStartTime(settings.timeZone, 45));
   const [note, setNote] = useState('');
   const { run, busy: saving } = useSingleFlight();
 
-  const day = yesterday ? addDays(today, -1) : today;
+  const day = addDays(today, -daysAgo);
   const dayValue = useDbQuery(
     `day-value:${habit?.id}:${day}`,
     (db) => (habit ? getDayValue(db, habit.id, day) : Promise.resolve(0)),
@@ -174,7 +183,10 @@ export default function LogSessionScreen() {
           {tags && tags.length > 0 ? token('tag', tag ? lowerFirst(tag.name) : 'any tag') : null}
           {word('for')}
           {token('minutes', `${minutes} min`)}
-          {token('day', yesterday ? 'yesterday' : 'today')}
+          {token(
+            'day',
+            daysAgo < 2 ? dayName(day, today).toLowerCase() : `on ${formatDayLabel(day)}`,
+          )}
           {word('around')}
           {token('time', formatTimeOfDay(time))}
         </View>
@@ -248,17 +260,16 @@ export default function LogSessionScreen() {
         ) : part === 'day' ? (
           <>
             <Label>Day</Label>
-            <View style={styles.choices}>
-              <CircleToggle
-                label="Today"
-                selected={!yesterday}
-                onPress={() => setYesterday(false)}
-              />
-              <CircleToggle
-                label="Yesterday"
-                selected={yesterday}
-                onPress={() => setYesterday(true)}
-              />
+            <View style={styles.wrap}>
+              {Array.from({ length: PAST_DAYS + 1 }, (_, i) => (
+                <Chip
+                  key={i}
+                  label={dayName(addDays(today, -i), today)}
+                  size="xl"
+                  variant={daysAgo === i ? 'selected' : 'default'}
+                  onPress={() => setDaysAgo(i)}
+                />
+              ))}
             </View>
           </>
         ) : (
@@ -295,7 +306,9 @@ export default function LogSessionScreen() {
 
       <QuotaPreview
         name={habit.name}
-        dayWord={yesterday ? "yesterday's" : "today's"}
+        dayWord={
+          daysAgo < 2 ? `${dayName(day, today).toLowerCase()}'s` : `${formatDayLabel(day)}'s`
+        }
         before={dayValue ?? 0}
         minutes={minutes}
         target={targetOf(habit)}

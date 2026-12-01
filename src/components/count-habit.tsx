@@ -1,11 +1,17 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { loadHabitTotals } from '@/db/repos/day';
+import { useDbQuery } from '@/db/use-db-query';
 import type { HabitDayState } from '@/habits/model';
+import { dayName, pastDays } from '@/habits/past-days';
+import type { Day } from '@/time';
 import {
   BigNumber,
   BottomSheet,
   Button,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Chip,
   colors,
   Keypad,
@@ -64,33 +70,52 @@ export function CountRow({
 
 type Mode = 'add' | 'set';
 
-/** Keypad sheet for a count habit (design/screens/12-count-habit.html). */
+/**
+ * Keypad sheet for a count habit (design/screens/12-count-habit.html). The arrows under the
+ * name step back through the past week, for a count that wasn't logged in time.
+ */
 export function CountSheet({
   habit,
+  today,
   visible,
   onClose,
   onSubmit,
 }: {
   habit: HabitDayState;
+  today: Day;
   visible: boolean;
   onClose: () => void;
-  /** Add `n` to today, or set today's total to `n`. Called once per opening. */
-  onSubmit: (mode: Mode, n: number) => void;
+  /** Add `n` to `day`, or set its total to `n`. Called once per opening. */
+  onSubmit: (mode: Mode, n: number, day: Day) => void;
 }) {
   const label = habit.name;
   const [mode, setMode] = useState<Mode>('add');
   const [entry, setEntry] = useState('');
+  // Today first, then the past days it was due, newest first.
+  const days = [today, ...pastDays(habit, today)];
+  const [dayIndex, setDayIndex] = useState(0);
+  const day = days[Math.min(dayIndex, days.length - 1)];
+  const oldest = days[days.length - 1];
+  const pastTotals = useDbQuery(
+    `past-days:${habit.id}:${oldest}:${today}`,
+    async (db) =>
+      (await loadHabitTotals(db, oldest, today)).get(habit.id) ?? new Map<Day, number>(),
+    ['logs'],
+  );
+  // Today's value comes from the screen (with taps in flight); a past day's from the database.
+  const value = day === today ? habit.value : (pastTotals?.get(day) ?? 0);
   const n = entry === '' ? 0 : Number.parseInt(entry, 10);
-  const result = mode === 'add' ? habit.value + n : n;
-  const toTarget = mode === 'add' ? Math.max(0, habit.target - habit.value) : habit.target;
+  const result = mode === 'add' ? value + n : n;
+  const toTarget = mode === 'add' ? Math.max(0, habit.target - value) : habit.target;
   const bump = (by: number) => setEntry(String(Math.min(n + by, 10 ** MAX_DIGITS - 1)));
-  const canSubmit = entry !== '' && (mode === 'set' || n > 0);
+  const loading = day !== today && pastTotals === undefined;
+  const canSubmit = entry !== '' && (mode === 'set' || n > 0) && !loading;
   // The sheet stays tappable while it animates closed; a second tap mustn't log again.
   const submitted = useRef(false);
   const submit = () => {
     if (submitted.current) return;
     submitted.current = true;
-    onSubmit(mode, n);
+    onSubmit(mode, n, day);
   };
 
   return (
@@ -118,6 +143,34 @@ export function CountSheet({
         </View>
       </View>
 
+      {days.length > 1 ? (
+        <View style={styles.dayStepper}>
+          <PressableScale
+            onPress={() => setDayIndex((i) => Math.min(i + 1, days.length - 1))}
+            disabled={dayIndex >= days.length - 1}
+            accessibilityRole="button"
+            accessibilityLabel="Earlier day"
+            style={[styles.dayArrow, dayIndex >= days.length - 1 && styles.dimmed]}>
+            <ChevronLeftIcon color={colors.text} />
+          </PressableScale>
+          <Text
+            size={14}
+            weight={600}
+            color={day === today ? colors.text : colors.offTask}
+            style={styles.dayLabel}>
+            {dayName(day, today)}
+          </Text>
+          <PressableScale
+            onPress={() => setDayIndex((i) => Math.max(i - 1, 0))}
+            disabled={dayIndex === 0}
+            accessibilityRole="button"
+            accessibilityLabel="Later day"
+            style={[styles.dayArrow, dayIndex === 0 && styles.dimmed]}>
+            <ChevronRightIcon color={colors.text} />
+          </PressableScale>
+        </View>
+      ) : null}
+
       <View style={styles.entry}>
         <View style={styles.entryRow}>
           <Text serif size={34} color={colors.muted}>
@@ -131,7 +184,7 @@ export function CountSheet({
           <View style={styles.caret} />
         </View>
         <Text size={14} color={colors.muted}>
-          {habit.value} →{' '}
+          {value} →{' '}
           <Text
             size={14}
             weight={result >= habit.target ? 600 : 400}
@@ -184,6 +237,28 @@ const styles = StyleSheet.create({
   count: {
     flexDirection: 'row',
     overflow: 'hidden',
+  },
+  dayStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: radius.pill,
+  },
+  dayArrow: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayLabel: {
+    flex: 1,
+    textAlign: 'center',
+  },
+  dimmed: {
+    opacity: 0.3,
   },
   sheetHeader: {
     flexDirection: 'row',
