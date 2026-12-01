@@ -1,0 +1,135 @@
+// What the Mac's menu-bar app reports (app/main.swift): the app in front, the browser's address,
+// away and back. Recorded as the Mac's events (device 'mac', same kinds as the phone's), and
+// checked against the blocker: the answer says what to block.
+//
+// A site in a browser counts as its own "app", named by its host (youtube.com), so App tags can
+// tag sites Junk and Today counts Mac Junk by site, not just "Brave".
+import type { Database } from 'bun:sqlite';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+import { type BlockerState, check, defaultState, parseState, parseUrl } from '../src/blocker/model';
+import { dayOf } from '../src/time';
+
+export type Activity =
+  | { kind: 'app'; app: string; name: string; url?: string; browser?: boolean; ts?: number }
+  | { kind: 'away' | 'back' | 'lock' | 'unlock' | 'sleep' | 'wake'; ts?: number };
+
+export type Block = { kind: 'site' | 'app'; name: string; page: string };
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
+const MAX_HITS = 500;
+
+export class MacActivity {
+  /** What's in front: an app's bundle id, or a site's host. */
+  private current: string | null = null;
+  private known = new Set<string>();
+
+  constructor(
+    private readonly db: Database,
+    private readonly hitsFile: string,
+    private readonly pageBase: string,
+  ) {}
+
+  private event(kind: string, app: string | null, ts: number) {
+    this.db
+      .query("INSERT INTO device_event (device, kind, app, ts) VALUES ('mac', ?, ?, ?)")
+      .run(kind, app, ts);
+  }
+
+  /** A label for App tags and Activity, once per app or site. */
+  private remember(app: string, name: string) {
+    if (this.known.has(app)) return;
+    this.known.add(app);
+    this.db
+      .query(
+        `INSERT INTO app_info (package, name, icon, launchable, fetched_at) VALUES (?, ?, NULL, 1, ?)
+         ON CONFLICT(package) DO UPDATE SET name = excluded.name`,
+      )
+      .run(app, name, Date.now());
+  }
+
+  private setting(key: string): string | null {
+    const row = this.db.query('SELECT value FROM settings WHERE key = ?').get(key) as {
+      value: string;
+    } | null;
+    return row?.value ?? null;
+  }
+
+  timeZone(): string {
+    try {
+      return (
+        JSON.parse(this.setting('timeZone') ?? '""') ||
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      );
+    } catch {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    }
+  }
+
+  blocker(): BlockerState {
+    const tz = this.timeZone();
+    const json = this.setting('blocker');
+    return json ? parseState(json, tz) : defaultState(tz);
+  }
+
+  hits(): { at: number; site: string }[] {
+    if (!existsSync(this.hitsFile)) return [];
+    return readFileSync(this.hitsFile, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .slice(-MAX_HITS)
+      .map((line) => JSON.parse(line) as { at: number; site: string });
+  }
+
+  blocksToday(now: number): number {
+    const config = { boundaryHour: this.blocker().dayStart, timeZone: this.timeZone() };
+    const today = dayOf(now, config);
+    return this.hits().filter((h) => dayOf(h.at, config) === today).length;
+  }
+
+  private recordHit(site: string, at: number) {
+    appendFileSync(this.hitsFile, `${JSON.stringify({ at, site })}\n`);
+    const all = this.hits();
+    if (all.length >= MAX_HITS)
+      writeFileSync(this.hitsFile, all.map((h) => JSON.stringify(h)).join('\n') + '\n');
+  }
+
+  /** Records what happened and says whether to block what's in front. */
+  handle(a: Activity, now = Date.now()): { block?: Block } {
+    const ts = a.ts ?? now;
+    if (a.kind !== 'app') {
+      if (a.kind === 'away' || a.kind === 'lock' || a.kind === 'sleep') {
+        if (this.current) this.event('app_bg', this.current, ts);
+        this.current = null;
+        this.event('screen_off', null, ts);
+      } else {
+        this.event('screen_on', null, ts);
+        if (a.kind === 'unlock') this.event('unlock', null, ts);
+      }
+      return {};
+    }
+    const host = a.url ? parseUrl(a.url)?.host : undefined;
+    const site = a.browser && host && !LOOPBACK.has(host) ? host : null;
+    const thing = site ?? a.app;
+    if (thing !== this.current) {
+      if (this.current) this.event('app_bg', this.current, ts);
+      this.event('app_fg', thing, ts);
+      this.current = thing;
+      this.remember(thing, site ?? a.name);
+    }
+    const result = check(this.blocker(), now, {
+      app: a.app,
+      appName: a.name,
+      url: site ? a.url : undefined,
+    });
+    if (!result.blocked) return {};
+    this.recordHit(result.name, now);
+    return {
+      block: {
+        kind: result.kind,
+        name: result.name,
+        page: `${this.pageBase}/blocked?site=${encodeURIComponent(result.name)}`,
+      },
+    };
+  }
+}

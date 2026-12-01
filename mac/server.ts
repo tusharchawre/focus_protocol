@@ -6,12 +6,15 @@
 // - Wi-Fi (0.0.0.0:47310), for the paired phone only (token): /sync/pull and /sync/push, the
 //   same collect/apply code the phone runs (src/sync/).
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
 import QRCode from 'qrcode';
 
 import { apply, type Change, collect, getState, setState, type SyncDb } from '../src/sync/changes';
+
+import { type Activity, MacActivity } from './activity';
+import { blockPage } from './block-page';
 import { MAC_FIRST_ID } from '../src/sync/tables';
 
 const PORT = Number(process.env.FP_PORT ?? 47300);
@@ -20,6 +23,8 @@ const WEB = process.env.FP_WEB_DIR ?? join(import.meta.dir, 'build', 'web');
 const DATA =
   process.env.FP_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'Focus Protocol');
 const MAIN_DB = 'focus-protocol.db';
+/** The app's fonts for the block page: in the app bundle, or the repo's while developing. */
+const FONTS = process.env.FP_FONTS_DIR ?? join(import.meta.dir, '..', 'assets', 'fonts');
 
 mkdirSync(DATA, { recursive: true });
 
@@ -120,6 +125,63 @@ function syncDb() {
   return syncRaw;
 }
 
+let activityHandler: MacActivity | null = null;
+/** The Mac's tracker and blocker (mac/activity.ts), on the sync connection. */
+function activity() {
+  activityHandler ??= new MacActivity(
+    syncDb(),
+    join(DATA, 'blocks.jsonl'),
+    `http://127.0.0.1:${PORT}`,
+  );
+  return activityHandler;
+}
+
+type MacApp = { packageName: string; label: string };
+let appsCache: { at: number; apps: MacApp[] } | null = null;
+
+/** Apps in /Applications (and the user's), by name: for the blocked-apps picker. */
+function macApps(): MacApp[] {
+  if (appsCache && Date.now() - appsCache.at < 10 * 60_000) return appsCache.apps;
+  const dirs = [
+    '/Applications',
+    '/Applications/Utilities',
+    '/System/Applications',
+    join(homedir(), 'Applications'),
+  ];
+  const apps = new Map<string, MacApp>();
+  for (const dir of dirs) {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(dir).filter((e) => e.endsWith('.app'));
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const plist = join(dir, entry, 'Contents', 'Info.plist');
+      const out = Bun.spawnSync(['plutil', '-convert', 'json', '-o', '-', plist]).stdout.toString();
+      try {
+        const info = JSON.parse(out) as {
+          CFBundleIdentifier?: string;
+          CFBundleName?: string;
+          CFBundleDisplayName?: string;
+        };
+        const id = info.CFBundleIdentifier;
+        if (id && !apps.has(id)) {
+          apps.set(id, {
+            packageName: id,
+            label: info.CFBundleDisplayName ?? info.CFBundleName ?? entry.replace(/\.app$/, ''),
+          });
+        }
+      } catch {
+        // not a readable app
+      }
+    }
+  }
+  const list = [...apps.values()].sort((a, b) => a.label.localeCompare(b.label));
+  appsCache = { at: Date.now(), apps: list };
+  return list;
+}
+
 const schemaVersion = () =>
   (syncDb().query('PRAGMA user_version').get() as { user_version: number }).user_version;
 
@@ -213,6 +275,30 @@ export function startServer(port = PORT) {
         });
         return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
       }
+      if (url.pathname === '/api/activity' && req.method === 'POST') {
+        try {
+          return Response.json(activity().handle((await req.json()) as Activity));
+        } catch (error) {
+          console.log(`Activity failed: ${String(error)}`);
+          return Response.json({});
+        }
+      }
+      if (url.pathname === '/blocked') {
+        const site = url.searchParams.get('site') ?? 'This site';
+        const now = Date.now();
+        const html = blockPage(site, activity().blocker(), now, activity().blocksToday(now));
+        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+      if (url.pathname === '/fonts/serif.ttf' || url.pathname === '/fonts/sans.ttf') {
+        const file = url.pathname.endsWith('serif.ttf')
+          ? 'InstrumentSerif_400Regular.ttf'
+          : 'InstrumentSans_400Regular.ttf';
+        return new Response(Bun.file(join(FONTS, file)), {
+          headers: { 'Cache-Control': 'max-age=86400' },
+        });
+      }
+      if (url.pathname === '/api/blocker/hits') return Response.json(activity().hits());
+      if (url.pathname === '/api/apps') return Response.json(macApps());
       return new Response(Bun.file(webFile(url.pathname)));
     },
   });

@@ -1,0 +1,66 @@
+import { Database } from 'bun:sqlite';
+import { describe, expect, test } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { migrate } from '../src/db/migrate';
+import { adapt } from '../src/db/testing/test-db';
+import { MacActivity } from './activity';
+
+const NOW = Date.parse('2026-12-01T10:00:00Z'); // 15:30 in Kolkata: outside 22:00–00:00
+
+async function setup() {
+  const db = new Database(':memory:');
+  await migrate(adapt(db));
+  db.exec(`INSERT INTO settings (key, value) VALUES ('timeZone', '"Asia/Kolkata"')
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+  const dir = mkdtempSync(join(tmpdir(), 'fp-activity-'));
+  const act = new MacActivity(db, join(dir, 'blocks.jsonl'), 'http://127.0.0.1:47300');
+  const events = () =>
+    db.query("SELECT kind, app FROM device_event WHERE device = 'mac' ORDER BY id").all();
+  return { db, act, events };
+}
+
+describe("the Mac's tracker and blocker", () => {
+  test('apps and sites become Mac events; a blocked site gets the block page', async () => {
+    const { act, events } = await setup();
+    expect(act.handle({ kind: 'app', app: 'com.apple.dt.Xcode', name: 'Xcode' }, NOW)).toEqual({});
+    const brave = { kind: 'app' as const, app: 'com.brave.Browser', name: 'Brave', browser: true };
+    expect(act.handle({ ...brave, url: 'https://www.youtube.com/watch?v=1' }, NOW)).toEqual({
+      block: {
+        kind: 'site',
+        name: 'youtube.com',
+        page: 'http://127.0.0.1:47300/blocked?site=youtube.com',
+      },
+    });
+    // The block page itself is the browser, not a site; nothing to block.
+    expect(
+      act.handle({ ...brave, url: 'http://127.0.0.1:47300/blocked?site=youtube.com' }, NOW),
+    ).toEqual({});
+    act.handle({ kind: 'lock' }, NOW);
+    expect(events()).toEqual([
+      { kind: 'app_fg', app: 'com.apple.dt.Xcode' },
+      { kind: 'app_bg', app: 'com.apple.dt.Xcode' },
+      { kind: 'app_fg', app: 'youtube.com' },
+      { kind: 'app_bg', app: 'youtube.com' },
+      { kind: 'app_fg', app: 'com.brave.Browser' },
+      { kind: 'app_bg', app: 'com.brave.Browser' },
+      { kind: 'screen_off', app: null },
+    ]);
+    expect(act.blocksToday(NOW)).toBe(1);
+  });
+
+  test("a Mac app on the blocker's list is blocked by its id", async () => {
+    const { db, act } = await setup();
+    const blocker = { ...act.blocker(), apps: ['com.valvesoftware.steam'] };
+    db.query("INSERT INTO settings (key, value) VALUES ('blocker', ?)").run(
+      JSON.stringify(blocker),
+    );
+    expect(
+      act.handle({ kind: 'app', app: 'com.valvesoftware.steam', name: 'Steam' }, NOW),
+    ).toMatchObject({
+      block: { kind: 'app', name: 'Steam' },
+    });
+  });
+});

@@ -34,6 +34,11 @@ rmSync(app, { recursive: true, force: true });
 mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true });
 mkdirSync(resources, { recursive: true });
 cpSync(join(build, 'web'), join(resources, 'web'), { recursive: true });
+// The block page's fonts (the app's own).
+mkdirSync(join(resources, 'fonts'), { recursive: true });
+for (const font of ['InstrumentSerif_400Regular.ttf', 'InstrumentSans_400Regular.ttf']) {
+  cpSync(join(root, 'assets', 'fonts', font), join(resources, 'fonts', font));
+}
 
 // 2. The server, one binary.
 run([
@@ -96,6 +101,7 @@ writeFileSync(
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSAppleEventsUsageDescription</key><string>Focus Protocol reads the address in your browser to count and block sites, and sends a blocked tab to its block page.</string>
 </dict>
 </plist>
 `,
