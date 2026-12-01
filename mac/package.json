@@ -1,0 +1,14 @@
+{
+  "name": "focus-protocol-mac",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun server.ts",
+    "build-app": "bun build-app.ts",
+    "install-app": "bun build-app.ts --install",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4"
+  }
+}

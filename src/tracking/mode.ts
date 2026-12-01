@@ -3,6 +3,7 @@
 // in a small file, not the database, because it decides which database to open.
 
 import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 import { defaultDatabaseDirectory, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { snapshot } from '@/db/backup';
@@ -67,6 +68,7 @@ export function stopMockMode() {
 
 /** Deletes scratch databases other than the one in use. */
 export function cleanupMockDatabases(keep: string | null) {
+  if (Platform.OS === 'web') return; // the Mac's databases live in its local server
   try {
     for (const entry of databaseDir().list()) {
       if (!(entry instanceof File) || !entry.name.startsWith(MOCK_PREFIX)) continue;

@@ -1,5 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 
 import { useToday } from '@/hooks/use-today';
 import { useSettings } from '@/settings/provider';
@@ -19,6 +20,8 @@ export function useDailyBackup() {
   // After launch has settled, when the JS thread is idle: copying the database mustn't compete
   // with the first screens.
   useEffect(() => {
+    // The Mac app (web) keeps its database in the Mac's local server; no file copies from here.
+    if (Platform.OS === 'web') return;
     let idle: number | undefined;
     const timer = setTimeout(() => {
       idle = whenIdle(() => {

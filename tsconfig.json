@@ -21,6 +21,7 @@
     "node_modules",
     "**/*.test.ts",
     "src/db/testing",
-    "scripts"
+    "scripts",
+    "mac"
   ]
 }

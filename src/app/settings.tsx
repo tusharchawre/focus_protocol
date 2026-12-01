@@ -130,34 +130,46 @@ export default function SettingsScreen() {
         </Text>
       ) : null}
 
-      <Label style={styles.section}>Backup</Label>
-      {mockMode ? (
-        <Text size={13} color={colors.muted} style={styles.note}>
-          Mock tracking is on, so the app is using a scratch copy. Turn it off to back up or restore
-          your real data.
-        </Text>
+      {Platform.OS === 'web' ? (
+        <>
+          <Label style={styles.section}>Backup</Label>
+          <Text size={13} color={colors.muted} style={styles.note}>
+            On the Mac, the data is one file: ~/Library/Application Support/Focus Protocol. Time
+            Machine backs it up with the rest of the Mac.
+          </Text>
+        </>
       ) : (
         <>
-          <Card style={styles.card}>
-            <Row
-              title="Export backup"
-              detail="Save or send the database file"
-              busy={busy === 'export'}
-              onPress={onExport}
-            />
-            <View style={styles.divider} />
-            <Row
-              title="Restore from backup"
-              detail="Pick a backup file; replaces all data"
-              busy={busy === 'restore'}
-              onPress={onRestore}
-            />
-          </Card>
-          <Text size={13} color={colors.muted} style={styles.note}>
-            {latest
-              ? `Automatic daily backup on this phone · last ${formatDayLabel(latest.day)} · keeps ${settings.dailyBackupsToKeep}`
-              : `Automatic daily backup on this phone · keeps ${settings.dailyBackupsToKeep}`}
-          </Text>
+          <Label style={styles.section}>Backup</Label>
+          {mockMode ? (
+            <Text size={13} color={colors.muted} style={styles.note}>
+              Mock tracking is on, so the app is using a scratch copy. Turn it off to back up or
+              restore your real data.
+            </Text>
+          ) : (
+            <>
+              <Card style={styles.card}>
+                <Row
+                  title="Export backup"
+                  detail="Save or send the database file"
+                  busy={busy === 'export'}
+                  onPress={onExport}
+                />
+                <View style={styles.divider} />
+                <Row
+                  title="Restore from backup"
+                  detail="Pick a backup file; replaces all data"
+                  busy={busy === 'restore'}
+                  onPress={onRestore}
+                />
+              </Card>
+              <Text size={13} color={colors.muted} style={styles.note}>
+                {latest
+                  ? `Automatic daily backup on this phone · last ${formatDayLabel(latest.day)} · keeps ${settings.dailyBackupsToKeep}`
+                  : `Automatic daily backup on this phone · keeps ${settings.dailyBackupsToKeep}`}
+              </Text>
+            </>
+          )}
         </>
       )}
 
