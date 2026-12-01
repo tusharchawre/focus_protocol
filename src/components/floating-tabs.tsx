@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { COLUMN, colors, fonts, haptic, useWindowShape } from '@/ui';
+import { COLUMN, colors, fonts, useWindowShape } from '@/ui';
 
 type IconProps = { color: string };
 
@@ -80,10 +80,7 @@ function TabButton({ label, Icon, isFocused, side, onPress, ...props }: TabButto
   return (
     <Pressable
       {...props}
-      onPress={(e) => {
-        if (!isFocused) haptic.select();
-        onPress?.(e);
-      }}
+      onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       style={({ hovered }) => [
