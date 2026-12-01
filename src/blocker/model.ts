@@ -170,6 +170,25 @@ export function addSite(
   };
 }
 
+/** Several sites at once, separated by spaces, commas or new lines. `bad`: the parts that
+ *  aren't sites (nothing is added when every part is bad). */
+export function addSites(
+  state: BlockerState,
+  input: string,
+  now: number,
+  options: { private?: boolean } = {},
+): { state: BlockerState | null; bad: string[] } {
+  const parts = input.split(/[\s,]+/).filter(Boolean);
+  let next: BlockerState | null = null;
+  const bad: string[] = [];
+  for (const part of parts) {
+    const added = addSite(next ?? state, part, now, options);
+    if (added) next = added;
+    else bad.push(part);
+  }
+  return { state: next, bad };
+}
+
 export function removeSite(
   state: BlockerState,
   site: string,

@@ -7,6 +7,7 @@ import {
   newest,
   isPrivate,
   addSite,
+  addSites,
   blockedBy,
   type BlockerState,
   cancelPending,
@@ -90,6 +91,14 @@ describe('changes', () => {
     expect(added.sites).toContain('reddit.com');
     expect(added.pending).toEqual([]);
     expect(addSite(base(), 'not a site', NOW)).toBeNull();
+  });
+
+  test('several sites at once, private ones kept private', () => {
+    const { state, bad } = addSites(base(), 'x.com, Instagram.com\nnope', NOW, { private: true });
+    expect(state!.sites).toEqual(['youtube.com', 'reddit.com', 'x.com', 'instagram.com']);
+    expect(state!.private).toEqual(['x.com', 'instagram.com']);
+    expect(bad).toEqual(['nope']);
+    expect(addSites(base(), '  ', NOW).state).toBeNull();
   });
 
   test('before the blocker has run, loosening is immediate', () => {

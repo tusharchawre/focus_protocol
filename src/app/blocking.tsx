@@ -5,7 +5,7 @@ import { AppState, Image, Linking, StyleSheet, Switch, TextInput, View } from 'r
 import type { NativeApp } from '../../modules/usage-tracker';
 import {
   addApp,
-  addSite,
+  addSites,
   type BlockerState,
   cancelPending,
   isOpenAt,
@@ -104,18 +104,6 @@ function BlockingBody({
 }) {
   const db = useSQLiteContext();
   const settings = useSettings();
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  // Private sites: the next one added is private; which ones are shown by name right now.
-  const [addPrivate, setAddPrivate] = useState(false);
-  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleReveal = (site: string) =>
-    setRevealed((r) => {
-      const next = new Set(r);
-      if (next.has(site)) next.delete(site);
-      else next.add(site);
-      return next;
-    });
   // The window sheet; `key` remounts it so each opening starts from the window in force.
   const [sheet, setSheet] = useState<{ open: boolean; key: number } | null>(null);
   const [picker, setPicker] = useState<{ open: boolean; key: number } | null>(null);
@@ -140,23 +128,18 @@ function BlockingBody({
       haptic.success();
     })();
   };
-  const onAdd = () => {
-    const next = addSite(snap.state, draft, currentTime(), { private: addPrivate });
-    if (!next) {
-      setError(draft.trim() ? 'Not a site. Type it like youtube.com' : 'Type a site first');
-      return;
-    }
-    setDraft('');
-    setError(null);
-    setAddPrivate(false);
-    save(next);
-  };
   const closeSheet = () => setSheet((s) => (s ? { ...s, open: false } : s));
   const closePicker = () => setPicker((s) => (s ? { ...s, open: false } : s));
 
   const open = isOpenAt(window, now, tz);
   const status: Status = !snap.native
-    ? 'preview'
+    ? snap.enabled
+      ? state.sites.length === 0 && state.apps.length === 0
+        ? 'empty'
+        : open
+          ? 'open'
+          : 'blocking'
+      : 'preview'
     : !snap.enabled
       ? 'off'
       : state.sites.length === 0
@@ -197,8 +180,8 @@ function BlockingBody({
         </Text>
         <DayBar window={window} now={now} timeZone={tz} boundaryHour={settings.dayBoundaryHour} />
         <Text size={13} color={colors.muted}>
-          {snap.native
-            ? `${blockedToday} blocked today · Strict ${strictWanted ? 'on' : 'off'}`
+          {snap.native || snap.enabled
+            ? `${blockedToday} blocked today${snap.native ? '' : ' on this Mac'} · Strict ${strictWanted ? 'on' : 'off'}`
             : 'The blocker runs on the Android phone; here you can only try the screen.'}
         </Text>
         {status === 'off' ? (
@@ -238,105 +221,29 @@ function BlockingBody({
       </Card>
 
       <Label style={styles.section}>Sites</Label>
-      <Card style={styles.list}>
-        {state.sites.map((site) => {
-          const pending = state.pending.find((p) => p.kind === 'remove' && p.site === site);
-          const hidden = state.private.includes(site) && !revealed.has(site);
-          const isPrivateSite = state.private.includes(site);
-          return (
-            <View key={site} style={[styles.siteRow, styles.rowDivider]}>
-              <View style={styles.monogram}>
-                <Text serif size={19} color={pending || hidden ? colors.muted : colors.text}>
-                  {hidden ? '•' : site.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <PressableScale
-                disabled={!isPrivateSite}
-                onPress={() => toggleReveal(site)}
-                accessibilityRole={isPrivateSite ? 'button' : undefined}
-                accessibilityLabel={hidden ? 'Private site, show its name' : site}
-                style={styles.flex}>
-                <Text size={16} color={pending ? colors.muted : colors.text} numberOfLines={1}>
-                  {hidden ? 'Private site' : site}
-                </Text>
-                {pending ? (
-                  <Text size={13} color={colors.offTask}>
-                    Unblocks {when(pending.at)}
-                  </Text>
-                ) : isPrivateSite ? (
-                  <Text size={13} color={colors.muted}>
-                    {hidden ? '•••••••• · tap to show' : 'Private · tap to hide'}
-                  </Text>
-                ) : null}
-              </PressableScale>
-              {pending ? (
-                <Chip
-                  label="Keep"
-                  variant="action"
-                  onPress={() => save(cancelPending(snap.state, pending, currentTime()))}
-                />
-              ) : (
-                <IconButton
-                  variant="chip"
-                  accessibilityLabel={hidden ? 'Remove this private site' : `Remove ${site}`}
-                  onPress={() => save(removeSite(snap.state, site, snap.armed, currentTime()))}>
-                  <MinusIcon color={colors.text} size={16} />
-                </IconButton>
-              )}
-            </View>
-          );
-        })}
-        <View style={styles.addRow}>
-          <TextInput
-            value={draft}
-            onChangeText={(t) => {
-              setDraft(t);
-              setError(null);
-            }}
-            onSubmitEditing={onAdd}
-            placeholder={
-              addPrivate ? 'Private site, hidden as you type' : 'Add a site, like instagram.com'
-            }
-            placeholderTextColor={colors.muted}
-            selectionColor={colors.action}
-            keyboardAppearance="dark"
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry={addPrivate}
-            returnKeyType="done"
-            accessibilityLabel={addPrivate ? 'Add a private site' : 'Add a site'}
-            style={styles.input}
-          />
-          <IconButton
-            variant={draft.trim() ? 'primary' : 'chip'}
-            accessibilityLabel="Add site"
-            onPress={onAdd}>
-            <PlusIcon color={draft.trim() ? colors.onLight : colors.muted} size={18} />
-          </IconButton>
-        </View>
-        <View style={styles.privateRow}>
-          <Text size={13} color={colors.muted} style={styles.flex}>
-            Private: blocked the same, but its name never shows, here or on the block page.
-          </Text>
-          <Switch
-            value={addPrivate}
-            onValueChange={setAddPrivate}
-            trackColor={{ false: colors.chipBorder, true: colors.good }}
-            thumbColor={colors.text}
-            ios_backgroundColor={colors.chipBorder}
-            accessibilityLabel="Add as a private site"
-          />
-        </View>
-        {error ? (
-          <Text size={13} color={colors.offTask} style={styles.error}>
-            {error}
-          </Text>
-        ) : null}
-      </Card>
+      <SiteList
+        sites={state.sites.filter((site) => !state.private.includes(site))}
+        snap={snap}
+        state={state}
+        now={now}
+        save={save}
+      />
       <Text size={13} color={colors.muted} style={styles.note}>
         Subdomains count too: youtube.com covers m.youtube.com. Add a path to block part of a site,
-        like youtube.com/shorts.
+        like youtube.com/shorts. Paste several at once, separated by spaces or commas.
+      </Text>
+
+      <Label style={styles.section}>Private sites</Label>
+      <SiteList
+        isPrivate
+        sites={state.private.filter((site) => state.sites.includes(site))}
+        snap={snap}
+        state={state}
+        now={now}
+        save={save}
+      />
+      <Text size={13} color={colors.muted} style={styles.note}>
+        Blocked the same, but their names never show, here or on the block page. Tap one to see it.
       </Text>
 
       <Label style={styles.section}>Apps</Label>
@@ -554,6 +461,134 @@ function sameDate(a: number, b: number, tz: string) {
   return f.format(a) === f.format(b);
 }
 
+/** One list of blocked sites with its own add field. Private: names masked until tapped, and
+ *  typed hidden. */
+function SiteList({
+  sites,
+  isPrivate = false,
+  snap,
+  state,
+  now,
+  save,
+}: {
+  sites: string[];
+  isPrivate?: boolean;
+  snap: BlockerSnapshot;
+  state: BlockerState;
+  now: number;
+  save: (next: BlockerState) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleReveal = (site: string) =>
+    setRevealed((r) => {
+      const next = new Set(r);
+      if (next.has(site)) next.delete(site);
+      else next.add(site);
+      return next;
+    });
+  const tz = state.tz;
+  const when = (at: number) =>
+    `${sameDate(at, now, tz) ? 'today' : 'tomorrow'} ${formatClock(at, tz)}`;
+  const onAdd = () => {
+    const { state: next, bad } = addSites(snap.state, draft, currentTime(), {
+      private: isPrivate,
+    });
+    if (!next) {
+      setError(draft.trim() ? 'Not a site. Type it like youtube.com' : 'Type a site first');
+      return;
+    }
+    setDraft(isPrivate ? '' : bad.join(' '));
+    setError(bad.length ? `Not sites, left out: ${isPrivate ? bad.length : bad.join(', ')}` : null);
+    save(next);
+  };
+  return (
+    <Card style={styles.list}>
+      {sites.map((site) => {
+        const pending = state.pending.find((p) => p.kind === 'remove' && p.site === site);
+        const hidden = isPrivate && !revealed.has(site);
+        return (
+          <View key={site} style={[styles.siteRow, styles.rowDivider]}>
+            <View style={styles.monogram}>
+              <Text serif size={19} color={pending || hidden ? colors.muted : colors.text}>
+                {hidden ? '•' : site.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <PressableScale
+              disabled={!isPrivate}
+              onPress={() => toggleReveal(site)}
+              accessibilityRole={isPrivate ? 'button' : undefined}
+              accessibilityLabel={hidden ? 'Private site, show its name' : site}
+              style={styles.flex}>
+              <Text size={16} color={pending ? colors.muted : colors.text} numberOfLines={1}>
+                {hidden ? '••••••••••' : site}
+              </Text>
+              {pending ? (
+                <Text size={13} color={colors.offTask}>
+                  Unblocks {when(pending.at)}
+                </Text>
+              ) : isPrivate ? (
+                <Text size={13} color={colors.muted}>
+                  {hidden ? 'Tap to show' : 'Tap to hide'}
+                </Text>
+              ) : null}
+            </PressableScale>
+            {pending ? (
+              <Chip
+                label="Keep"
+                variant="action"
+                onPress={() => save(cancelPending(snap.state, pending, currentTime()))}
+              />
+            ) : (
+              <IconButton
+                variant="chip"
+                accessibilityLabel={hidden ? 'Remove this private site' : `Remove ${site}`}
+                onPress={() => save(removeSite(snap.state, site, snap.armed, currentTime()))}>
+                <MinusIcon color={colors.text} size={16} />
+              </IconButton>
+            )}
+          </View>
+        );
+      })}
+      <View style={styles.addRow}>
+        <TextInput
+          value={draft}
+          onChangeText={(t) => {
+            setDraft(t);
+            setError(null);
+          }}
+          onSubmitEditing={onAdd}
+          placeholder={
+            isPrivate ? 'Add a private site, hidden as you type' : 'Add a site, like instagram.com'
+          }
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.action}
+          keyboardAppearance="dark"
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry={isPrivate}
+          returnKeyType="done"
+          accessibilityLabel={isPrivate ? 'Add a private site' : 'Add a site'}
+          style={styles.input}
+        />
+        <IconButton
+          variant={draft.trim() ? 'primary' : 'chip'}
+          accessibilityLabel={isPrivate ? 'Add private site' : 'Add site'}
+          onPress={onAdd}>
+          <PlusIcon color={draft.trim() ? colors.onLight : colors.muted} size={18} />
+        </IconButton>
+      </View>
+      {error ? (
+        <Text size={13} color={colors.offTask} style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   title: {
     paddingHorizontal: 4,
@@ -623,12 +658,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.chipBorder,
     backgroundColor: colors.chip,
-  },
-  privateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingBottom: 12,
   },
   addRow: {
     flexDirection: 'row',

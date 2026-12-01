@@ -54,7 +54,8 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
     return {
       state,
       armed: state.armedAt > 0,
-      enabled: false,
+      // The Mac app blocks while it runs (its menu-bar half watches every app and browser).
+      enabled: Platform.OS === 'web',
       canSwitch: false,
       hits,
       native: false,
