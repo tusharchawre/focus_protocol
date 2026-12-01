@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,16 +18,8 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { goBack } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
+import { addDays, formatDayLabel, formatTimeOfDay, minuteOfDay, timestampAt } from '@/time';
 import {
-  addDays,
-  formatDayLabel,
-  formatTimeOfDay,
-  minuteOfDay,
-  parseTimeOfDay,
-  timestampAt,
-} from '@/time';
-import {
-  BigNumber,
   Button,
   Card,
   CheckIcon,
@@ -36,10 +28,11 @@ import {
   colors,
   screenTop,
   Label,
-  radius,
   Text,
   TextField,
   PressableScale,
+  NumberWheel,
+  TimeWheel,
 } from '@/ui';
 
 /** A live timer younger than this was only opened, not used: a past log replaces it. */
@@ -49,8 +42,6 @@ type Part = 'activity' | 'tag' | 'minutes' | 'day' | 'time';
 
 const MINUTE_CHOICES = [15, 30, 45, 60, 90];
 const TIME_CHOICES = ['09:00', '13:00', '18:00', '22:00'];
-const STEP_MINUTES = 15;
-const STEP_TIME = 30;
 
 /**
  * For a forgotten timer (design/screens/15-log-past-session.html): a sentence where each part is
@@ -199,13 +190,13 @@ export default function LogSessionScreen() {
         {part === 'minutes' ? (
           <>
             <Label>Minutes</Label>
-            <Stepper
-              onMinus={() => setMinutes((m) => Math.max(STEP_MINUTES, m - STEP_MINUTES))}
-              onPlus={() => setMinutes((m) => m + STEP_MINUTES)}
-              minusLabel={`−${STEP_MINUTES}`}
-              plusLabel={`+${STEP_MINUTES}`}>
-              <BigNumber value={minutes} unit=" min" size={72} unitSize={22} />
-            </Stepper>
+            <NumberWheel
+              value={minutes}
+              values={minuteValues(minutes)}
+              onChange={setMinutes}
+              unit="min"
+              label="Minutes"
+            />
             <View style={styles.choices}>
               {MINUTE_CHOICES.map((m) => (
                 <CircleToggle
@@ -275,13 +266,7 @@ export default function LogSessionScreen() {
         ) : (
           <>
             <Label>Around</Label>
-            <Stepper
-              onMinus={() => setTime((t) => shiftTime(t, -STEP_TIME))}
-              onPlus={() => setTime((t) => shiftTime(t, STEP_TIME))}
-              minusLabel={`−${STEP_TIME}m`}
-              plusLabel={`+${STEP_TIME}m`}>
-              <BigNumber value={formatTimeOfDay(time)} size={56} />
-            </Stepper>
+            <TimeWheel value={time} onChange={setTime} label="Around" />
             <View style={styles.choices}>
               {TIME_CHOICES.map((t) => (
                 <CircleToggle
@@ -342,40 +327,6 @@ function Header() {
   );
 }
 
-function Stepper({
-  onMinus,
-  onPlus,
-  minusLabel,
-  plusLabel,
-  children,
-}: {
-  onMinus: () => void;
-  onPlus: () => void;
-  minusLabel: string;
-  plusLabel: string;
-  children: ReactNode;
-}) {
-  return (
-    <View style={styles.stepper}>
-      <StepButton label={minusLabel} onPress={onMinus} />
-      {children}
-      <StepButton label={plusLabel} onPress={onPlus} />
-    </View>
-  );
-}
-
-function StepButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={[styles.step]}>
-      <Text size={15}>{label}</Text>
-    </PressableScale>
-  );
-}
-
 /** Which quota this closes, before saving. */
 function QuotaPreview({
   name,
@@ -424,8 +375,10 @@ function defaultStartTime(timeZone: string, minutes: number) {
   return toTime(rounded);
 }
 
-function shiftTime(time: string, by: number) {
-  return toTime((((parseTimeOfDay(time) + by) % 1440) + 1440) % 1440);
+/** 5 to 240 minutes in fives, plus the current value if it's off the step. */
+function minuteValues(current: number): number[] {
+  const values = Array.from({ length: 48 }, (_, i) => (i + 1) * 5);
+  return values.includes(current) ? values : [...values, current].sort((a, b) => a - b);
 }
 
 function toTime(minutes: number) {
@@ -482,21 +435,6 @@ const styles = StyleSheet.create({
   },
   editor: {
     gap: 14,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  step: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.pill,
-    backgroundColor: colors.chip,
-    borderWidth: 1,
-    borderColor: colors.chipBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   choices: {
     flexDirection: 'row',
