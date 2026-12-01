@@ -2,15 +2,10 @@
 // column (the stack's own header is tall and puts the arrow at the window's far edge). The
 // window can open straight on a screen (Pair your phone… opens /mac), with nothing behind it to
 // go back to: then Back means Today.
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { goBack } from '@/navigation';
 import { ChevronLeftIcon, COLUMN, colors, Text, useWindowShape } from '@/ui';
-
-export function goBack() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/');
-}
 
 export function WebHeader() {
   const shape = useWindowShape();
@@ -20,7 +15,7 @@ export function WebHeader() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={goBack}
+          onPress={() => goBack()}
           style={({ hovered }) => [styles.back, hovered && styles.hovered]}>
           <ChevronLeftIcon color={colors.text} size={18} />
           <Text size={15}>Back</Text>

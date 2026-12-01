@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import { applyImport, resolveImport } from '@/claude/apply-import';
 import { describeItem, type ImportItem, parseImport } from '@/claude/import-format';
@@ -19,6 +19,7 @@ import {
   Card,
   Checkbox,
   colors,
+  fonts,
   haptic,
   PressableScale,
   Screen,
@@ -72,7 +73,17 @@ export default function ImportScreen() {
 
   const paste = () =>
     run(async () => {
-      const text = await Clipboard.getStringAsync();
+      let text = '';
+      try {
+        text = await Clipboard.getStringAsync();
+      } catch {
+        // WebKit may refuse to read the clipboard: the box below takes ⌘V instead.
+        setLoaded({
+          state: 'errors',
+          errors: ['The Mac didn’t allow reading the clipboard. Click the box below and press ⌘V.'],
+        });
+        return;
+      }
       if (!text.trim()) {
         setLoaded({
           state: 'errors',
@@ -90,7 +101,13 @@ export default function ImportScreen() {
         copyToCacheDirectory: true,
       });
       if (result.canceled) return;
-      await read(await new File(result.assets[0].uri).text());
+      const asset = result.assets[0];
+      // The Mac window: the picked file is a browser file, not one expo-file-system can open.
+      const text =
+        Platform.OS === 'web'
+          ? await (await fetch(asset.uri)).text()
+          : await new File(asset.uri).text();
+      await read(text);
     });
 
   const apply = () =>
@@ -140,6 +157,19 @@ export default function ImportScreen() {
           onPress={pick}
         />
       </View>
+      {Platform.OS === 'web' ? (
+        <TextInput
+          value=""
+          onChangeText={(text) => {
+            if (text.trim()) void run(() => read(text));
+          }}
+          placeholder="Or click here and press ⌘V to paste Claude’s reply"
+          placeholderTextColor={colors.muted}
+          multiline
+          style={styles.pasteBox}
+          accessibilityLabel="Paste Claude’s reply"
+        />
+      ) : null}
 
       {loaded.state === 'errors' ? (
         <Card style={styles.card}>
@@ -209,6 +239,17 @@ export default function ImportScreen() {
 }
 
 const styles = StyleSheet.create({
+  pasteBox: {
+    minHeight: 64,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.chipBorder,
+    color: colors.text,
+    fontFamily: fonts.sans400,
+    fontSize: 14,
+  },
   title: {
     paddingHorizontal: 4,
   },

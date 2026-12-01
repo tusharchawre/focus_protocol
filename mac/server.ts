@@ -268,6 +268,17 @@ export function startServer(port = PORT) {
         return Response.json({ ok: true, app: 'focus-protocol', data: DATA });
       }
       if (url.pathname === '/api/pair') return Response.json(pairCode());
+      if (url.pathname === '/api/save' && req.method === 'POST') {
+        return Response.json(saveDownload(url.searchParams.get('name') ?? '', await req.text()));
+      }
+      if (url.pathname === '/api/reveal' && req.method === 'POST') {
+        const { path } = (await req.json()) as { path?: string };
+        if (path && path.startsWith(DOWNLOADS + '/') && existsSync(path)) {
+          Bun.spawn(['open', '-R', path]);
+          return Response.json({ ok: true });
+        }
+        return Response.json({ ok: false }, { status: 400 });
+      }
       if (url.pathname === '/api/sync/progress') {
         const raw = syncDb();
         const state = (key: string) => {
@@ -280,10 +291,23 @@ export function startServer(port = PORT) {
             return null; // before the app's first start made the tables
           }
         };
+        // Changes from the phone: the window reloads its data when this moves.
+        let stamp = 0;
+        try {
+          stamp =
+            (
+              raw.query("SELECT max(seq) AS s FROM sync_change WHERE origin = 'peer'").get() as {
+                s: number | null;
+              }
+            ).s ?? 0;
+        } catch {
+          // before the first start
+        }
         return Response.json({
           progress: progress(),
           lastPhoneSync: state('lastPhoneSync'),
           lastFullSync: state('lastFullSync'),
+          stamp,
         });
       }
       if (url.pathname === '/api/pair.svg') {
@@ -324,6 +348,24 @@ export function startServer(port = PORT) {
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+const DOWNLOADS = process.env.FP_DOWNLOADS_DIR ?? join(homedir(), 'Downloads');
+
+/** An export from the window, saved in ~/Downloads; a name taken gets " 2", " 3"… */
+export function saveDownload(name: string, text: string) {
+  const clean = name
+    .replace(/[^A-Za-z0-9._ -]/g, '')
+    .replace(/^\.+/, '')
+    .slice(0, 120);
+  if (!clean) return { ok: false, error: 'No file name' };
+  mkdirSync(DOWNLOADS, { recursive: true });
+  const dot = clean.lastIndexOf('.');
+  const [stem, ext] = dot > 0 ? [clean.slice(0, dot), clean.slice(dot)] : [clean, ''];
+  let path = join(DOWNLOADS, clean);
+  for (let n = 2; existsSync(path); n++) path = join(DOWNLOADS, `${stem} ${n}${ext}`);
+  writeFileSync(path, text);
+  return { ok: true, path };
+}
 
 /**
  * The phone's sync as the Mac sees it, for the window's progress bar: the size the phone

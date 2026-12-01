@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.FP_DATA_DIR = mkdtempSync(join(tmpdir(), 'fp-mac-'));
+process.env.FP_DOWNLOADS_DIR = mkdtempSync(join(tmpdir(), 'fp-downloads-'));
 const server = await import('./server');
 /** The first tests use a scratch file, apart from the app's database. */
 const runSql = (req: Parameters<typeof server.runSql>[0]) =>
@@ -112,5 +113,18 @@ describe('the sync server: what the phone talks to', () => {
     const routines = pulled.changes.filter((c) => c.tbl === 'routine').map((c) => c.row);
     expect(routines).toEqual([expect.objectContaining({ name: 'Night', id: 1_000_000_000_001 })]);
     server.stop(true);
+  });
+});
+
+describe('saveDownload: exports from the window', () => {
+  test('saves under Downloads, never overwrites, and keeps names safe', () => {
+    const first = server.saveDownload('export.md', 'one');
+    const second = server.saveDownload('export.md', 'two');
+    expect(first.path?.endsWith('/export.md')).toBe(true);
+    expect(second.path?.endsWith('/export 2.md')).toBe(true);
+    expect(readFileSync(second.path!, 'utf8')).toBe('two');
+    const sneaky = server.saveDownload('../../etc/x.md', 'x');
+    expect(sneaky.path?.startsWith(process.env.FP_DOWNLOADS_DIR!)).toBe(true);
+    expect(server.saveDownload('///', 'x').ok).toBe(false);
   });
 });
