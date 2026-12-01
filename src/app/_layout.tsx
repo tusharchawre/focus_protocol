@@ -142,9 +142,10 @@ function App({
                         contentStyle: { backgroundColor: colors.background },
                       }}
                     />
-                    <Stack.Screen name="add-habit" />
-                    <Stack.Screen name="session" />
-                    <Stack.Screen name="log-session" />
+                    {/* These have their own Cancel or back, on the Mac too. */}
+                    <Stack.Screen name="add-habit" options={{ headerShown: false }} />
+                    <Stack.Screen name="session" options={{ headerShown: false }} />
+                    <Stack.Screen name="log-session" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="protocols"
                       options={{
