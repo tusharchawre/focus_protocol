@@ -33,6 +33,11 @@ export interface TrackingSource {
   readonly device: string;
   /** False where phone tracking can't exist (iPhone, or before the Android module lands). */
   readonly available: boolean;
+  /**
+   * The Mac app: the phone's events arrive by sync. Shown like the phone's, but never imported,
+   * written or auto-marked here (the phone does that; doing it twice would duplicate it).
+   */
+  readonly mirror?: boolean;
   hasPermission(): Promise<boolean>;
   /** Opens the system screen (Android: Usage access). Re-check `hasPermission` on return. */
   requestPermission(): Promise<void>;

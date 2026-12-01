@@ -44,6 +44,8 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   /** Syncs; resolves to whether usage access is granted. Settings come straight from the
    *  database, since a sync (or a restore) may have just changed them. */
   const sync = useCallback(async () => {
+    // The Mac shows the phone's synced events; the phone imports them (and auto-marks).
+    if (source.mirror) return true;
     try {
       return await syncTracking(db, source, await getSettings(db));
     } catch (error) {
@@ -58,7 +60,7 @@ export function TrackingProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (source.device === 'phone') registerBackgroundSync();
+    if (source.device === 'phone' && !source.mirror) registerBackgroundSync();
   }, [source]);
 
   const { dayBoundaryHour, timeZone } = settings;
