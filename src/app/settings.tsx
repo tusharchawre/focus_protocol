@@ -100,6 +100,17 @@ export default function SettingsScreen() {
           busy={false}
           onPress={() => push('/blocking')}
         />
+        <View style={styles.divider} />
+        <Row
+          title="Mac"
+          detail={
+            Platform.OS === 'web'
+              ? 'Pair your phone with this Mac'
+              : 'Sync with Focus Protocol on your Mac'
+          }
+          busy={false}
+          onPress={() => push('/mac')}
+        />
       </Card>
 
       <Label style={styles.section}>Tracking</Label>

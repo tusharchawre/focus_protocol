@@ -9,6 +9,10 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4"
+    "@types/bun": "^1.4.4",
+    "@types/qrcode": "^1.5.6"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
   }
 }

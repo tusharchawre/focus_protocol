@@ -1,31 +1,62 @@
-// Focus Protocol for Mac: the local server. It serves the app's web build (the window shows it)
-// and runs the app's SQL on the Mac's database, ~/Library/Application Support/Focus Protocol.
-// Loopback only: nothing on the network can reach it. Compiled to one binary by build-app.ts and
-// kept running by the menu-bar app (app/main.swift).
+// Focus Protocol for Mac: the local server. Kept running by the menu-bar app (app/main.swift),
+// compiled to one binary by build-app.ts.
+//
+// - Loopback (127.0.0.1:47300), for the window only: the app's web build, the app's SQL on the
+//   Mac's database (~/Library/Application Support/Focus Protocol), and the pairing QR.
+// - Wi-Fi (0.0.0.0:47310), for the paired phone only (token): /sync/pull and /sync/push, the
+//   same collect/apply code the phone runs (src/sync/).
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, hostname, networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
+import QRCode from 'qrcode';
+
+import { apply, type Change, collect, getState, setState, type SyncDb } from '../src/sync/changes';
+import { MAC_FIRST_ID } from '../src/sync/tables';
 
 const PORT = Number(process.env.FP_PORT ?? 47300);
+const SYNC_PORT = Number(process.env.FP_SYNC_PORT ?? 47310);
 const WEB = process.env.FP_WEB_DIR ?? join(import.meta.dir, 'build', 'web');
 const DATA =
   process.env.FP_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'Focus Protocol');
+const MAIN_DB = 'focus-protocol.db';
 
 mkdirSync(DATA, { recursive: true });
+
+type Bind = Parameters<ReturnType<Database['query']>['all']>;
 
 const databases = new Map<string, Database>();
 
 /** The app's database by name (the real one, or a dev copy), opened once, in WAL like the phone. */
 export function database(name: string): Database {
-  const file = name.replace(/[^A-Za-z0-9._-]/g, '') || 'focus-protocol.db';
+  const file = name.replace(/[^A-Za-z0-9._-]/g, '') || MAIN_DB;
   let db = databases.get(file);
   if (!db) {
     db = new Database(join(DATA, file), { create: true });
-    db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     databases.set(file, db);
+    seedMacIds(db);
   }
   return db;
+}
+
+/**
+ * New rows made on the Mac are numbered from MAC_FIRST_ID up in every AUTOINCREMENT table, so
+ * they never clash with the phone's (src/sync/ids.ts). Rows from the phone keep their own ids.
+ */
+export function seedMacIds(db: Database) {
+  const tables = db
+    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%AUTOINCREMENT%'")
+    .all() as { name: string }[];
+  for (const { name } of tables) {
+    db.query(
+      'INSERT INTO sqlite_sequence (name, seq) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = ?1)',
+    ).run(name, MAC_FIRST_ID);
+    db.query('UPDATE sqlite_sequence SET seq = ?2 WHERE name = ?1 AND seq < ?2').run(
+      name,
+      MAC_FIRST_ID,
+    );
+  }
 }
 
 type SqlRequest = {
@@ -35,16 +66,16 @@ type SqlRequest = {
   params?: unknown[] | Record<string, unknown>;
 };
 
-type Bind = Parameters<ReturnType<Database['query']>['all']>;
-
 /** One call from src/db/remote-sqlite.tsx: the same op expo-sqlite would run on the phone. */
 export function runSql(req: SqlRequest): unknown {
-  const db = database(req.database ?? 'focus-protocol.db');
+  const db = database(req.database ?? MAIN_DB);
   const params = req.params ?? [];
   const args = (Array.isArray(params) ? params : [params]) as Bind;
   switch (req.op) {
     case 'exec':
       db.exec(req.sql);
+      // A migration made tables: number the Mac's new rows from MAC_FIRST_ID.
+      if (/CREATE TABLE/i.test(req.sql)) seedMacIds(db);
       return null;
     case 'run': {
       const r = db.query(req.sql).run(...args);
@@ -56,6 +87,82 @@ export function runSql(req: SqlRequest): unknown {
       return db.query(req.sql).get(...args) ?? null;
   }
 }
+
+/** expo-sqlite's async API over a bun:sqlite connection, for the shared sync code. */
+function asyncDb(raw: Database): SyncDb {
+  return {
+    async execAsync(sql) {
+      raw.exec(sql);
+    },
+    async runAsync(sql, ...params) {
+      const r = raw.query(sql).run(...(params as Bind));
+      return { lastInsertRowId: Number(r.lastInsertRowid), changes: r.changes };
+    },
+    async getAllAsync<T>(sql: string, ...params: unknown[]) {
+      return raw.query(sql).all(...(params as Bind)) as T[];
+    },
+    async getFirstAsync<T>(sql: string, ...params: unknown[]) {
+      return (raw.query(sql).get(...(params as Bind)) ?? null) as T | null;
+    },
+  };
+}
+
+// Sync has a connection of its own: the window's transactions (BEGIN … COMMIT over several
+// requests) and a sync batch must never share one.
+let syncRaw: Database | null = null;
+function syncDb() {
+  if (!syncRaw) {
+    syncRaw = new Database(join(DATA, MAIN_DB), { create: true });
+    syncRaw.exec(
+      'PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;',
+    );
+  }
+  return syncRaw;
+}
+
+const schemaVersion = () =>
+  (syncDb().query('PRAGMA user_version').get() as { user_version: number }).user_version;
+
+// MARK: pairing
+
+type Pairing = { token: string };
+
+/** The pairing token, made once: in the QR, and required on every sync request. */
+function pairing(): Pairing {
+  const file = join(DATA, 'mac.json');
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Pairing;
+  const made = { token: crypto.randomUUID().replace(/-/g, '') };
+  writeFileSync(file, JSON.stringify(made, null, 2), { mode: 0o600 });
+  return made;
+}
+
+/** The Mac's address on the Wi-Fi (en0 first). */
+function lanAddress(): string | null {
+  const nets = networkInterfaces();
+  const names = Object.keys(nets).sort((a, b) => (a === 'en0' ? -1 : b === 'en0' ? 1 : 0));
+  for (const name of names) {
+    for (const net of nets[name] ?? []) {
+      if (net.family === 'IPv4' && !net.internal) return net.address;
+    }
+  }
+  return null;
+}
+
+/** What the phone scans: where the Mac is and the token. */
+export function pairCode() {
+  return {
+    app: 'focus-protocol',
+    host: lanAddress(),
+    hostname: hostname(),
+    port: SYNC_PORT,
+    token: pairing().token,
+    name: hostname()
+      .replace(/\.local$/, '')
+      .replace(/-/g, ' '),
+  };
+}
+
+// MARK: servers
 
 /** A file of the web build for a path: exact, then .html, then /index.html, else the app shell. */
 function webFile(pathname: string): string {
@@ -88,7 +195,81 @@ export function startServer(port = PORT) {
       if (url.pathname === '/api/status') {
         return Response.json({ ok: true, app: 'focus-protocol', data: DATA });
       }
+      if (url.pathname === '/api/pair') return Response.json(pairCode());
+      if (url.pathname === '/api/pair.svg') {
+        const svg = await QRCode.toString(JSON.stringify(pairCode()), {
+          type: 'svg',
+          margin: 2,
+          color: { dark: '#000000', light: '#FFFFFF' },
+        });
+        return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
+      }
       return new Response(Bun.file(webFile(url.pathname)));
+    },
+  });
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+/** The phone's side of sync, on the Wi-Fi. Every request carries the pairing token. */
+export function startSyncServer(port = SYNC_PORT) {
+  return Bun.serve({
+    hostname: '0.0.0.0',
+    port,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (req.headers.get('authorization') !== `Bearer ${pairing().token}`) {
+        return json({ ok: false, error: 'not paired' }, 401);
+      }
+      const schema = schemaVersion();
+      if (schema < 20)
+        return json({ ok: false, error: 'Open Focus Protocol on the Mac once' }, 503);
+      const phoneSchema = Number(req.headers.get('x-schema') ?? 0);
+      if (phoneSchema !== schema) {
+        return json(
+          { ok: false, error: `Update the app: phone schema ${phoneSchema}, Mac ${schema}` },
+          409,
+        );
+      }
+      const db = asyncDb(syncDb());
+      try {
+        if (url.pathname === '/sync/hello') {
+          return json({ ok: true, app: 'focus-protocol', name: pairCode().name, schema });
+        }
+        if (url.pathname === '/sync/pull') {
+          const since = Number(url.searchParams.get('since') ?? 0);
+          const limit = Math.min(5000, Number(url.searchParams.get('limit') ?? 2000));
+          const batch = await collect(db, since, limit);
+          await setState(db, 'lastPhoneSync', String(Date.now()));
+          return json({ ok: true, ...batch });
+        }
+        if (url.pathname === '/sync/push' && req.method === 'POST') {
+          const { changes } = (await req.json()) as { changes: Change[] };
+          const raw = syncDb();
+          raw.exec('BEGIN IMMEDIATE');
+          try {
+            const result = await apply(db, changes);
+            raw.exec('COMMIT');
+            await setState(db, 'lastPhoneSync', String(Date.now()));
+            if (result.applied) console.log(`↓ ${result.applied} changes from the phone`);
+            return json({ ok: true, ...result });
+          } catch (error) {
+            raw.exec('ROLLBACK');
+            throw error;
+          }
+        }
+        if (url.pathname === '/sync/status') {
+          return json({
+            ok: true,
+            lastPhoneSync: Number((await getState(db, 'lastPhoneSync')) ?? 0),
+          });
+        }
+        return json({ ok: false, error: 'not found' }, 404);
+      } catch (error) {
+        const message = String((error as Error).message ?? error);
+        console.log(`Sync failed: ${message}`);
+        return json({ ok: false, error: message }, 500);
+      }
     },
   });
 }
@@ -96,4 +277,11 @@ export function startServer(port = PORT) {
 if (import.meta.main) {
   const server = startServer();
   console.log(`Listening on http://127.0.0.1:${server.port} · data in ${DATA}`);
+  try {
+    database(MAIN_DB);
+    const sync = startSyncServer();
+    console.log(`Sync on ${lanAddress() ?? '0.0.0.0'}:${sync.port}`);
+  } catch (error) {
+    console.log(`Sync server failed to start: ${String(error)}`);
+  }
 }

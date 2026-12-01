@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { BootSplash } from '@/components/boot-splash';
+import { useMacSync } from '@/sync/use-mac-sync';
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
 import { MockModeProvider } from '@/tracking/mock-mode';
@@ -96,6 +97,7 @@ function App({
               // name can belong to the old runtime and be freed under us ("already released").
               options={{ useNewConnection: true }}
               onInit={migrate}>
+              <MacSync />
               <SettingsProvider>
                 <TrackingProvider>
                   {mockMode ? null : <DailyBackup />}
@@ -131,6 +133,7 @@ function App({
                     <Stack.Screen name="import" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="blocking" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="mac" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="day-report"
                       options={{
@@ -165,5 +168,11 @@ const styles = StyleSheet.create({
 /** Runs inside the DB + settings providers. */
 function DailyBackup() {
   useDailyBackup();
+  return null;
+}
+
+/** Sync with the paired Mac while the app is open (src/sync/use-mac-sync.ts). */
+function MacSync() {
+  useMacSync();
   return null;
 }
