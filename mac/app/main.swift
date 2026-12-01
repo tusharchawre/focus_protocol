@@ -332,6 +332,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         process.executableURL = binary
         var env = ProcessInfo.processInfo.environment
         env["FP_WEB_DIR"] = web.path
+        if let fonts = Bundle.main.resourceURL?.appendingPathComponent("fonts") {
+            env["FP_FONTS_DIR"] = fonts.path
+        }
         env["FP_PORT"] = String(port)
         process.environment = env
         let pipe = Pipe()
