@@ -1,9 +1,9 @@
 # Focus Protocol
 
-A personal habit and focus tracker for one Android phone. It records what happened, never blocks
-anything: when the first distracting app of the day opened, whether work came first, where the
-day's time went, and how the week's habits added up. No account, no backend; data lives in SQLite
-on the phone.
+A personal habit and focus tracker for one Android phone. It records what happened: when the first
+distracting app of the day opened, whether work came first, where the day's time went, and how the
+week's habits added up. It also blocks the sites you list outside one window a day. No account, no
+backend; data lives in SQLite on the phone.
 
 <p>
   <img src="docs/screenshots/today.png" width="24%" />
@@ -34,6 +34,21 @@ on the phone.
   then **Import reply**: paste Claude's answer, tick what to keep, Apply. The reply is one fenced
   `focus-import v1` JSON block (learnings, rules, new habits, quota changes, archives); anything
   malformed rejects the whole reply, so nothing is half-applied.
+- **Blocking** (Settings › Blocking): sites on the list (youtube.com, reddit.com…, subdomains
+  included, or a path like youtube.com/shorts) in every browser, and apps on the list (YouTube,
+  Netflix, Prime Video…), blocked outside one open window a day. An Accessibility service reads the
+  browser's address bar and sends a blocked tab to the block page, which the app serves on the phone
+  only (`http://127.0.0.1:47213/blocked`, BlockPageServer.kt): "youtube.com is blocked · Opens in
+  8h 20m", the day bar, today's blocks. A blocked app goes Home and opens the same page. Adding a
+  site or app, a narrower window or Strict on work at once; once the service has run, removing one,
+  a wider window or Strict off take 24 hours. Strict also closes this app's Accessibility page, App
+  info and uninstall while blocked. The window runs on network time, so moving the clock doesn't
+  open it. Safe mode always turns the blocker off.
+- **Staying on (vivo):** vivo force-stops background apps, and a force stop switches Accessibility
+  services off. Set Battery › Background power consumption management › Focus Protocol › Don't
+  restrict. With `WRITE_SECURE_SETTINGS` granted once over adb
+  (`adb shell pm grant com.tushar.focusprotocol android.permission.WRITE_SECURE_SETTINGS`), the app
+  switches the blocker back on whenever it runs.
 - **Settings:** every tunable (work blocks, thresholds, day start, backups) is editable.
 
 <p>
@@ -44,7 +59,9 @@ on the phone.
 ## How it's built
 
 Expo (SDK 57) + TypeScript, expo-router, expo-sqlite, Reanimated, react-native-svg. One Kotlin
-module (`modules/usage-tracker`) reads Android UsageStats events, app labels and icons. Every
+module (`modules/usage-tracker`) reads Android UsageStats events, app labels and icons, and holds
+the blocker (`BlockerService`, an Accessibility service; its rules in `BlockRules.kt` match
+`src/blocker/model.ts`, both checked against `src/blocker/cases.json`). Every
 number is derived on read from append-only rows; nothing computed is stored.
 
 - `src/tracking/`: events → wake, First Junk, stats (`derive.ts`, `report.ts`, `focus.ts`)
