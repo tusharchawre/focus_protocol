@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
   },
   camera: {
     height: 300,
-    borderRadius: 16,
+    borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: colors.chip,
   },
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.chip,
     color: colors.text,
     fontFamily: fonts.sans400,
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
   qrFrame: {
     alignSelf: 'center',
     padding: 12,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
   },
   qr: {

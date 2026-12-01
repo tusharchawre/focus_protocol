@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
   },
   dayArrow: {
     width: 44,
@@ -273,12 +273,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
   },
   mode: {
     paddingVertical: 7,
     paddingHorizontal: 14,
-    borderRadius: radius.pill,
+    borderRadius: radius.inner,
   },
   modeSelected: {
     backgroundColor: colors.text,

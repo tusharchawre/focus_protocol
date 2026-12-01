@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     height: 46,
   },
   key: {
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.chip,
   },
   center: {

@@ -21,7 +21,7 @@ import { MockModeProvider } from '@/tracking/mock-mode';
 import { cleanupMockDatabases, type MockMode, readMockMode } from '@/tracking/mode';
 import { TrackingProvider } from '@/tracking/provider';
 import { SettingsProvider } from '@/settings/provider';
-import { COLUMN, colors, DialogHost, useWindowShape } from '@/ui';
+import { COLUMN, colors, DialogHost, radius, useWindowShape } from '@/ui';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -169,7 +169,7 @@ function App({
                         presentation: Platform.OS === 'web' ? 'card' : 'formSheet',
                         sheetAllowedDetents: [0.92],
                         sheetGrabberVisible: true,
-                        sheetCornerRadius: 28,
+                        sheetCornerRadius: radius.sheet,
                         // The Mac shows it as a page: black like the others, not the phone sheet's grey.
                         contentStyle: {
                           backgroundColor: Platform.OS === 'web' ? colors.background : colors.card,

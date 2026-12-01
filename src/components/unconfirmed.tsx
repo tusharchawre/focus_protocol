@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: BLEED,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   fill: {
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: 16,
+    borderRadius: 12,
     transformOrigin: 'left',
   },
   choices: {

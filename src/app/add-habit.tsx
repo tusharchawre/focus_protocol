@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
   stepButton: {
     width: 44,
     height: 44,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.chip,

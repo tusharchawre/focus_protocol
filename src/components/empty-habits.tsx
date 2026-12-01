@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 16,
+    borderRadius: 12,
   },
   flex: {
     flex: 1,
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   plus: {
     width: 28,
     height: 28,
-    borderRadius: radius.pill,
+    borderRadius: radius.chip,
     borderWidth: 1,
     borderColor: colors.chipBorder,
     alignItems: 'center',

@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 
 import { PressableScale } from './pressable-scale';
 import { Text } from './text';
-import { colors, radius } from './tokens';
+import { colors } from './tokens';
 
 type CircleToggleProps = {
   label: string;
@@ -29,10 +29,11 @@ export function CircleToggle({ label, selected, onPress, accessibilityLabel }: C
 }
 
 const styles = StyleSheet.create({
+  // Day letters as small squares (the redesign; the name stays for its callers).
   circle: {
     flex: 1,
-    height: 40,
-    borderRadius: radius.pill,
+    height: 44,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },

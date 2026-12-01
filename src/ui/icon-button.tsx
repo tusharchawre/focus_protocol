@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
   button: {
     width: layout.minTouch,
     height: layout.minTouch,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',

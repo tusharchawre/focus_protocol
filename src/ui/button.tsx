@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   base: {
     flexDirection: 'row',
     gap: 8,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },

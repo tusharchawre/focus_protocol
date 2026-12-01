@@ -29,9 +29,12 @@ import {
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-/** "WEEK OF 19 OCT". */
-const weekLabel = (start: Day) =>
-  `WEEK OF ${Number(start.slice(8, 10))} ${MONTHS[Number(start.slice(5, 7)) - 1]}`;
+/** "19 Oct – 25 Oct": the week's first and last day. */
+const weekTitle = (start: Day) => {
+  const day = (d: Day) =>
+    `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1].charAt(0)}${MONTHS[Number(d.slice(5, 7)) - 1].slice(1).toLowerCase()}`;
+  return `${day(start)} – ${day(addDays(start, 6))}`;
+};
 
 /**
  * The week, as Activity is the day: a week switcher, the week's stat line, one row per habit
@@ -78,15 +81,20 @@ function ReviewScreenContent() {
   return (
     <Screen contentStyle={styles.content}>
       <View style={styles.switcher}>
+        <View style={styles.weekLabel}>
+          <Text size={12} color={colors.muted} style={styles.caps}>
+            WEEK OF
+          </Text>
+          <Text serif size={34} tabular numberOfLines={1}>
+            {weekTitle(week)}
+          </Text>
+        </View>
         <Arrow
           label="Earlier week"
           disabled={week <= range.first}
           onPress={() => setPicked(addDays(week, -7))}>
           <ChevronLeftIcon color={colors.text} />
         </Arrow>
-        <Text size={13} weight={600} style={[styles.caps, styles.weekLabel]} tabular>
-          {weekLabel(week)}
-        </Text>
         <Arrow
           label="Later week"
           disabled={week >= range.latest}
@@ -187,30 +195,45 @@ function useAfterFirstFrame() {
  */
 function StatLine({ totals }: { totals: WeekTotals | null }) {
   const t = totals;
-  const items: [string, string, string][] = [
-    ['FOCUS', t ? duration(t.focus) : '–', colors.goodSoftText],
-    ['JUNK', t ? duration(t.junk) : '–', colors.offTaskSoftText],
-    ['EARNED', t ? `${t.earned}/${t.judged}` : '–', colors.goodSoftText],
-    ['SLIP', t ? String(t.slip) : '–', colors.offTaskSoftText],
-    ['UNKNOWN', t ? String(t.unknown) : '–', colors.text],
+  const big: [string, string, string][] = [
+    ['FOCUS', t ? duration(t.focus) : '–', colors.good],
+    ['JUNK', t ? duration(t.junk) : '–', colors.offTask],
+  ];
+  const small: [string, string][] = [
+    ['EARNED', t ? `${t.earned}/${t.judged}` : '–'],
+    ['SLIPS', t ? String(t.slip) : '–'],
+    ['UNKNOWN', t ? String(t.unknown) : '–'],
   ];
   const extra =
-    t && t.marked > 0 ? `${t.marked} MARKED ${t.marked === 1 ? 'DAY' : 'DAYS'} OUT` : null;
-  // Each item stays whole, its dot after it: a narrow screen wraps between items, and no line
-  // starts with a dot.
+    t && t.marked > 0 ? `${t.marked} ${t.marked === 1 ? 'day' : 'days'} marked out` : null;
   return (
     <View style={styles.stats} accessibilityRole="summary">
-      {items.map(([label, value, color], i) => (
-        <Text key={label} size={12} color={colors.muted} style={styles.caps} tabular>
-          {label}{' '}
-          <Text size={12} color={t ? color : colors.muted} weight={600}>
-            {value}
-          </Text>
-          {i < items.length - 1 || extra ? '  ·' : ''}
-        </Text>
-      ))}
+      <View style={styles.statRow}>
+        {big.map(([label, value, color]) => (
+          <View key={label} style={styles.stat}>
+            <Text size={12} color={colors.muted} style={styles.caps}>
+              {label}
+            </Text>
+            <Text serif size={40} color={t ? color : colors.muted} tabular>
+              {value}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.statRow}>
+        {small.map(([label, value]) => (
+          <View key={label} style={styles.stat}>
+            <Text size={12} color={colors.muted} style={styles.caps}>
+              {label}
+            </Text>
+            <Text serif size={28} tabular>
+              {value}
+            </Text>
+          </View>
+        ))}
+      </View>
       {extra ? (
-        <Text size={12} color={colors.muted} style={styles.caps}>
+        <Text size={12} color={colors.muted}>
           {extra}
         </Text>
       ) : null}
@@ -321,7 +344,8 @@ const styles = StyleSheet.create({
   },
   weekLabel: {
     flex: 1,
-    textAlign: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
   },
   caps: {
     letterSpacing: 1.2,
@@ -335,7 +359,7 @@ const styles = StyleSheet.create({
   arrow: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -358,13 +382,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   stats: {
-    minHeight: 40,
+    gap: 16,
     paddingHorizontal: 4,
+    paddingBottom: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  statRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 4,
+    gap: 12,
+  },
+  stat: {
+    flex: 1,
+    gap: 2,
   },
   dots: {
     flexDirection: 'row',

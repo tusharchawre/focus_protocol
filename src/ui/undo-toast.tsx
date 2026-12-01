@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 18,
+    borderRadius: 12,
   },
   message: {
     flex: 1,

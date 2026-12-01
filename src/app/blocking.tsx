@@ -712,7 +712,7 @@ const styles = StyleSheet.create({
   monogram: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -731,7 +731,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.chip,
     color: colors.text,
     fontFamily: fonts.sans400,

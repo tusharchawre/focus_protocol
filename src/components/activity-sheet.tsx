@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     gap: 12,
     minHeight: 60,
     paddingHorizontal: 14,
-    borderRadius: 16,
+    borderRadius: 12,
   },
   rowCurrent: {
     backgroundColor: colors.chip,

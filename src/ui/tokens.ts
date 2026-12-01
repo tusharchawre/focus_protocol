@@ -35,8 +35,18 @@ export const fonts = {
   serifItalic: 'InstrumentSerif_400Regular_Italic',
 } as const;
 
+/**
+ * Corners (the redesign: squarer, no pills except the tab bar). Cards, buttons and fields 12;
+ * the selected part inside a control 9; chips and small tags 8; app and site logos 9 (rounded
+ * squares); pill only for round things (dots, rings, progress bars).
+ */
 export const radius = {
-  card: 24,
+  card: 12,
+  control: 12,
+  inner: 9,
+  chip: 8,
+  tile: 9,
+  sheet: 16,
   pill: 999,
 } as const;
 

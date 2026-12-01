@@ -578,16 +578,16 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  // Numbers on the page, no boxes (the redesign): a divider above each row of two.
   tile: {
     width: '48.8%',
     flexGrow: 1,
     flexBasis: '45%',
     gap: 4,
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.background,
+    paddingVertical: 12,
+    paddingHorizontal: 2,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
   tileLabel: {
     letterSpacing: 1,
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: 'rgba(91,155,245,0.10)',
   },
   utilityDot: {

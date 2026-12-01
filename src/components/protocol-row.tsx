@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: radius.pill,
+    borderRadius: radius.chip,
   },
   chipKept: {
     backgroundColor: colors.goodSoftBg,

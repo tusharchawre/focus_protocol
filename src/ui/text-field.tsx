@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.card,
     color: colors.text,
   },

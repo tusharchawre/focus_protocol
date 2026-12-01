@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     gap: 12,
     padding: 20,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: colors.card,

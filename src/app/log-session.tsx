@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 16,
+    borderRadius: 12,
   },
   previewGood: {
     backgroundColor: colors.goodSoftBg,

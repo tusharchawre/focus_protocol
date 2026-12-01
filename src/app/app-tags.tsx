@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: radius.pill,
+    borderRadius: radius.chip,
   },
   searchInput: {
     flex: 1,

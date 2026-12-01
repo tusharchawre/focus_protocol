@@ -37,7 +37,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.card,
     justifyContent: 'center',
   },

@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: radius.pill,
+    borderRadius: radius.chip,
   },
   badgeHit: {
     backgroundColor: colors.goodSoftBg,
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.background,
     color: colors.text,
     fontFamily: fonts.sans400,

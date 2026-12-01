@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.chip,
     color: colors.text,
     fontFamily: fonts.sans400,

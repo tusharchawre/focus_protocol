@@ -358,13 +358,13 @@ function Day({
       <Text size={11} color={colors.muted} style={[styles.caps, styles.sectionLabel]}>
         {dayLabel(day, today)}
       </Text>
-      <View style={styles.card}>
+      <View>
         {items.map((item, i) => (
           <Animated.View
             key={item.key}
             layout={motion.layout}
             exiting={motion.fadeOut}
-            style={i > 0 && styles.divider}>
+            style={i > 0 && styles.rowDivider}>
             <EntryRow item={item} clock={clock} onPress={onPress} />
           </Animated.View>
         ))}
@@ -388,43 +388,56 @@ function EntryRow({
   const meta = [card || !stored ? null : TYPE_LABEL[item.type], item.origin, clock(item.ts)]
     .filter(Boolean)
     .join(' · ');
+  const edge = card ? colors.offTask : stored ? EDGE[item.type] : colors.chipBorder;
   return (
     <PressableScale
       onPress={() => onPress(item)}
       disabled={!stored}
       accessibilityRole={stored ? 'button' : undefined}
       style={styles.row}>
-      {card ? (
-        <>
-          <Text size={11} color={colors.offTask} style={styles.caps} tabular>
-            {`MISSED ${shortDate(card.missedDay)} · ${clock(item.ts)}`}
-          </Text>
-          <Text serif size={21} style={styles.problemTitle}>
-            {card.protocol}
-          </Text>
-          <Text size={13} color={colors.muted} tabular>
-            {[card.damage, card.causes.join(', ')].filter(Boolean).join(' · ')}
-          </Text>
-          <Text size={15} color={colors.good} style={styles.fix}>
-            {`→ ${card.fix}`}
-          </Text>
-        </>
-      ) : (
-        <>
-          <Text
-            size={stored ? 16 : 14}
-            color={stored ? colors.text : colors.muted}
-            style={stored ? styles.text : undefined}>
-            {item.text}
-          </Text>
-          <Text size={11} color={stored ? colors.muted : '#5A5A5E'} style={styles.caps} tabular>
-            {meta}
-          </Text>
-        </>
-      )}
+      <View style={[styles.edge, { backgroundColor: edge }]} />
+      <View style={styles.rowBody}>
+        {card ? (
+          <>
+            <Text size={11} color={colors.offTask} style={styles.caps} tabular>
+              {`MISSED ${shortDate(card.missedDay)} · ${clock(item.ts)}`}
+            </Text>
+            <Text serif size={21} style={styles.problemTitle}>
+              {card.protocol}
+            </Text>
+            <Text size={13} color={colors.muted} tabular>
+              {[card.damage, card.causes.join(', ')].filter(Boolean).join(' · ')}
+            </Text>
+            <Text size={15} color={colors.good} style={styles.fix}>
+              {`→ ${card.fix}`}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text
+              size={stored ? 16 : 14}
+              color={stored ? colors.text : colors.muted}
+              style={stored ? styles.text : undefined}>
+              {item.text}
+            </Text>
+            <Text size={11} color={stored ? colors.muted : '#5A5A5E'} style={styles.caps} tabular>
+              {meta}
+            </Text>
+          </>
+        )}
+      </View>
     </PressableScale>
   );
 }
+
+/** The thin edge beside an entry says its kind at a glance. */
+const EDGE: Record<EntryType, string> = {
+  learning: colors.good,
+  rule: colors.action,
+  problem: colors.offTask,
+  purpose: colors.text,
+  data_drop: colors.chipBorder,
+};
 
 /** "TODAY", "YESTERDAY", "WED 14 OCT". */
 function dayLabel(day: string, today: string) {
@@ -594,10 +607,22 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   row: {
-    gap: 6,
+    flexDirection: 'row',
+    gap: 12,
     minHeight: 56,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  rowBody: {
+    flex: 1,
+    gap: 6,
+  },
+  edge: {
+    width: 3,
+    borderRadius: 2,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
   },
   text: {
     lineHeight: 22,

@@ -71,7 +71,7 @@ export function Chip({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radius.pill,
+    borderRadius: radius.chip,
     alignSelf: 'flex-start',
   },
   sm: { paddingVertical: 6, paddingHorizontal: 12 },
