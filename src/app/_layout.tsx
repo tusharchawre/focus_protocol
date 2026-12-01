@@ -5,11 +5,10 @@ import { SQLiteProvider } from 'expo-sqlite';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BootSplash } from '@/components/boot-splash';
 import { useMacSync } from '@/sync/use-mac-sync';
@@ -87,82 +86,74 @@ function App({
   const databaseName = mockMode?.database ?? DATABASE_NAME;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <WindowInsets>
-        <KeyboardProvider>
-          <ThemeProvider value={theme}>
-            <StatusBar style="light" />
-            <MockModeProvider value={{ mode: mockMode, setMode: setMockMode }}>
-              <SQLiteProvider
-                key={databaseName}
-                databaseName={databaseName}
-                // A connection of our own: after a JS reload, the shared one expo-sqlite caches by
-                // name can belong to the old runtime and be freed under us ("already released").
-                options={{ useNewConnection: true }}
-                onInit={migrate}>
-                <MacSync />
-                <SettingsProvider>
-                  <TrackingProvider>
-                    {mockMode ? null : <DailyBackup />}
-                    <Stack
-                      screenOptions={{
-                        headerShown: false,
-                        // Pushed screens slide in from the right on both platforms; iOS can swipe
-                        // back from anywhere on the screen.
-                        animation: 'slide_from_right',
-                        gestureEnabled: true,
-                        fullScreenGestureEnabled: true,
-                        contentStyle: { backgroundColor: colors.background },
-                        headerBackTitle: 'Back',
-                        headerStyle: { backgroundColor: colors.background },
-                        headerShadowVisible: false,
-                        headerTintColor: colors.text,
-                      }}>
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="add-habit" />
-                      <Stack.Screen name="session" />
-                      <Stack.Screen name="log-session" />
-                      <Stack.Screen
-                        name="protocols"
-                        options={{
-                          headerShown: true,
-                          title: '',
-                          headerTransparent: false,
-                          // Rows swipe right to mark kept; going back is an edge swipe only here.
-                          fullScreenGestureEnabled: false,
-                        }}
-                      />
-                      <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
-                      <Stack.Screen name="import" options={{ headerShown: true, title: '' }} />
-                      <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
-                      <Stack.Screen name="blocking" options={{ headerShown: true, title: '' }} />
-                      <Stack.Screen name="mac" options={{ headerShown: true, title: '' }} />
-                      <Stack.Screen
-                        name="day-report"
-                        options={{
-                          // A native bottom sheet on both platforms, nearly full height.
-                          presentation: 'formSheet',
-                          sheetAllowedDetents: [0.92],
-                          sheetGrabberVisible: true,
-                          sheetCornerRadius: 28,
-                          contentStyle: { backgroundColor: colors.card },
-                        }}
-                      />
-                      <Stack.Screen
-                        name="manage-habits"
-                        options={{ headerShown: true, title: '' }}
-                      />
-                      <Stack.Screen
-                        name="ui-kit"
-                        options={{ headerShown: true, title: 'UI kit' }}
-                      />
-                    </Stack>
-                  </TrackingProvider>
-                </SettingsProvider>
-              </SQLiteProvider>
-            </MockModeProvider>
-          </ThemeProvider>
-        </KeyboardProvider>
-      </WindowInsets>
+      <KeyboardProvider>
+        <ThemeProvider value={theme}>
+          <StatusBar style="light" />
+          <MockModeProvider value={{ mode: mockMode, setMode: setMockMode }}>
+            <SQLiteProvider
+              key={databaseName}
+              databaseName={databaseName}
+              // A connection of our own: after a JS reload, the shared one expo-sqlite caches by
+              // name can belong to the old runtime and be freed under us ("already released").
+              options={{ useNewConnection: true }}
+              onInit={migrate}>
+              <MacSync />
+              <SettingsProvider>
+                <TrackingProvider>
+                  {mockMode ? null : <DailyBackup />}
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      // Pushed screens slide in from the right on both platforms; iOS can swipe
+                      // back from anywhere on the screen.
+                      animation: 'slide_from_right',
+                      gestureEnabled: true,
+                      fullScreenGestureEnabled: true,
+                      contentStyle: { backgroundColor: colors.background },
+                      headerBackTitle: 'Back',
+                      headerStyle: { backgroundColor: colors.background },
+                      headerShadowVisible: false,
+                      headerTintColor: colors.text,
+                    }}>
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="add-habit" />
+                    <Stack.Screen name="session" />
+                    <Stack.Screen name="log-session" />
+                    <Stack.Screen
+                      name="protocols"
+                      options={{
+                        headerShown: true,
+                        title: '',
+                        headerTransparent: false,
+                        // Rows swipe right to mark kept; going back is an edge swipe only here.
+                        fullScreenGestureEnabled: false,
+                      }}
+                    />
+                    <Stack.Screen name="settings" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="import" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="blocking" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="mac" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen
+                      name="day-report"
+                      options={{
+                        // A native bottom sheet on both platforms, nearly full height.
+                        presentation: 'formSheet',
+                        sheetAllowedDetents: [0.92],
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: 28,
+                        contentStyle: { backgroundColor: colors.card },
+                      }}
+                    />
+                    <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
+                  </Stack>
+                </TrackingProvider>
+              </SettingsProvider>
+            </SQLiteProvider>
+          </MockModeProvider>
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
@@ -184,18 +175,4 @@ function DailyBackup() {
 function MacSync() {
   useMacSync();
   return null;
-}
-
-/** The Mac window's title bar is see-through with the close/minimise buttons over the page:
- *  screens keep clear of it the way they keep clear of a phone's status bar. */
-const MAC_TITLE_BAR = 30;
-
-function WindowInsets({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  if (Platform.OS !== 'web') return children;
-  return (
-    <SafeAreaInsetsContext.Provider value={{ ...insets, top: Math.max(insets.top, MAC_TITLE_BAR) }}>
-      {children}
-    </SafeAreaInsetsContext.Provider>
-  );
 }

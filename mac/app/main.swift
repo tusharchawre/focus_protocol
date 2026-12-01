@@ -92,7 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             web.setValue(false, forKey: "drawsBackground")
             let win = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 420, height: 820),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                // A real title bar (black, no title): the page sits under it, so the window drags by it.
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
             )
@@ -105,7 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             win.contentView = web
             win.isReleasedWhenClosed = false
             win.delegate = self
-            win.center()
+            // Back where it was last time; centred only the first time.
+            if !win.setFrameUsingName("FocusProtocolWindow") { win.center() }
             win.setFrameAutosaveName("FocusProtocolWindow")
             window = win
             webView = web
