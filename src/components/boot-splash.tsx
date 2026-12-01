@@ -176,6 +176,13 @@ export function BootSplash({ onFirstFrame }: { onFirstFrame: () => Promise<void>
     if (done) frames.setActive(false);
   }, [done, frames]);
 
+  // A stop that doesn't need animation frames: a window that isn't drawing them (the Mac app's,
+  // hidden or covered) would otherwise keep the splash over the app.
+  useEffect(() => {
+    const stop = setTimeout(() => setDone(true), HARD_CAP + 1500);
+    return () => clearTimeout(stop);
+  }, []);
+
   const overlay = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const dotProps = useAnimatedProps(() => ({ opacity: dot.get() }));
   const trackProps = useAnimatedProps(() => ({ opacity: trackOpacity.get() }));
