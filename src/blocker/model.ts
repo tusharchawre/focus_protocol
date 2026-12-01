@@ -1,0 +1,298 @@
+// Blocking: sites (in every browser) and apps blocked outside one open window a day. The phone's
+// BlockerService (modules/usage-tracker, BlockRules.kt) enforces this same state and the same
+// rules; src/blocker/cases.json is checked against both.
+//
+// Tightening works at once: adding a site or an app, narrowing the window, Strict on. Once the
+// blocker has run (armed), loosening waits LOOSEN_DELAY_MS as a pending change: removing a site
+// or an app, widening the window, Strict off. Pending changes are applied by whoever reads the state when they're due.
+import { isWithinMinutes, minuteOfDay, parseTimeOfDay } from '@/time';
+
+export type BlockWindow = { start: string; end: string };
+
+export type Pending =
+  | { at: number; kind: 'remove'; site: string }
+  | { at: number; kind: 'removeApp'; app: string }
+  | { at: number; kind: 'window'; window: BlockWindow | null }
+  | { at: number; kind: 'strict'; value: boolean };
+
+export type BlockerState = {
+  v: 1;
+  /** Normalized: host (no www.) plus an optional path, e.g. 'youtube.com', 'youtube.com/shorts'. */
+  sites: string[];
+  /** Package names of apps blocked outside the window, e.g. com.google.android.youtube. */
+  apps: string[];
+  /** When the sites open each day; null: never. */
+  window: BlockWindow | null;
+  /** Covers this app's Accessibility page, App info and uninstall while sites are blocked. */
+  strict: boolean;
+  /** The window's time zone, kept from the first save. */
+  tz: string;
+  /** The app's day start (dayBoundaryHour), for the block page's day bar and count. */
+  dayStart: number;
+  pending: Pending[];
+};
+
+export const LOOSEN_DELAY_MS = 24 * 60 * 60 * 1000;
+
+/** What the phone blocks before the app ever saves (BlockState.DEFAULT_SITES in Kotlin). */
+export function defaultState(tz: string): BlockerState {
+  return {
+    v: 1,
+    sites: ['youtube.com', 'reddit.com'],
+    apps: [
+      'com.google.android.youtube',
+      'com.netflix.mediaclient',
+      'com.amazon.avod.thirdpartyclient',
+    ],
+    window: { start: '22:00', end: '00:00' },
+    strict: true,
+    tz,
+    dayStart: 4,
+    pending: [],
+  };
+}
+
+export type ParsedUrl = { host: string; path: string };
+
+/** Host (lowercase, no www.) and path of an address as a browser shows it; null if not a site. */
+export function parseUrl(text: string): ParsedUrl | null {
+  let s = text.trim().toLowerCase();
+  if (!s || /\s/.test(s)) return null;
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+  const cut = s.search(/[/?#]/);
+  let host = cut < 0 ? s : s.slice(0, cut);
+  let path = cut < 0 ? '' : s.slice(cut);
+  const query = path.search(/[?#]/);
+  if (query >= 0) path = path.slice(0, query);
+  host = host
+    .slice(host.lastIndexOf('@') + 1)
+    .split(':')[0]
+    .replace(/\.+$/, '');
+  if (host.startsWith('www.')) host = host.slice(4);
+  if (!host.includes('.') || host.startsWith('.') || host.includes('..')) return null;
+  if (!/^[\p{L}\p{N}.-]+$/u.test(host)) return null;
+  return { host, path };
+}
+
+/** What the user typed as a list entry: 'https://www.YouTube.com/shorts/' → 'youtube.com/shorts'. */
+export function normalizeSite(input: string): string | null {
+  const url = parseUrl(input);
+  return url ? url.host + url.path.replace(/\/+$/, '') : null;
+}
+
+/** Whether an address falls under a list entry: same host or a subdomain, then the path prefix. */
+export function siteMatches(site: string, url: ParsedUrl): boolean {
+  const entry = parseUrl(site);
+  if (!entry) return false;
+  if (url.host !== entry.host && !url.host.endsWith(`.${entry.host}`)) return false;
+  const path = entry.path.replace(/\/+$/, '');
+  return !path || url.path === path || url.path.startsWith(`${path}/`);
+}
+
+/** The first list entry an address falls under, or null. */
+export function blockedBy(sites: string[], text: string): string | null {
+  const url = parseUrl(text);
+  if (!url) return null;
+  return sites.find((site) => siteMatches(site, url)) ?? null;
+}
+
+export function isOpenAt(window: BlockWindow | null, now: number, tz: string): boolean {
+  if (!window) return false;
+  const [start, end] = [parseTimeOfDay(window.start), parseTimeOfDay(window.end)];
+  return isWithinMinutes(minuteOfDay(now, tz), start, end);
+}
+
+/** Every minute `next` is open, `current` is open too: never open counts as the tightest. */
+export function isNarrower(next: BlockWindow | null, current: BlockWindow | null): boolean {
+  if (!next) return true;
+  if (!current) return false;
+  const [ns, ne] = [parseTimeOfDay(next.start), parseTimeOfDay(next.end)];
+  const [cs, ce] = [parseTimeOfDay(current.start), parseTimeOfDay(current.end)];
+  for (let m = 0; m < 1440; m++) {
+    if (isWithinMinutes(m, ns, ne) && !isWithinMinutes(m, cs, ce)) return false;
+  }
+  return true;
+}
+
+/** The state with the pending changes due by `now` applied. */
+export function settle(state: BlockerState, now: number): BlockerState {
+  const due = state.pending.filter((p) => p.at <= now).sort((a, b) => a.at - b.at);
+  if (due.length === 0) return state;
+  let { sites, apps, window, strict } = state;
+  for (const p of due) {
+    if (p.kind === 'remove') sites = sites.filter((s) => s !== p.site);
+    else if (p.kind === 'removeApp') apps = apps.filter((a) => a !== p.app);
+    else if (p.kind === 'window') window = p.window;
+    else strict = p.value;
+  }
+  return {
+    ...state,
+    sites,
+    apps,
+    window,
+    strict,
+    pending: state.pending.filter((p) => p.at > now),
+  };
+}
+
+/** Adds at once (and drops a pending removal of the same site); null if it isn't a site. */
+export function addSite(state: BlockerState, input: string, now: number): BlockerState | null {
+  const site = normalizeSite(input);
+  if (!site) return null;
+  const s = settle(state, now);
+  return {
+    ...s,
+    sites: s.sites.includes(site) ? s.sites : [...s.sites, site],
+    pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
+  };
+}
+
+export function removeSite(
+  state: BlockerState,
+  site: string,
+  armed: boolean,
+  now: number,
+): BlockerState {
+  const s = settle(state, now);
+  if (!armed) {
+    return {
+      ...s,
+      sites: s.sites.filter((x) => x !== site),
+      pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
+    };
+  }
+  if (s.pending.some((p) => p.kind === 'remove' && p.site === site)) return s;
+  return { ...s, pending: [...s.pending, { at: now + LOOSEN_DELAY_MS, kind: 'remove', site }] };
+}
+
+/** Blocks an app at once (and drops a pending unblock of it). */
+export function addApp(state: BlockerState, app: string, now: number): BlockerState {
+  const s = settle(state, now);
+  return {
+    ...s,
+    apps: s.apps.includes(app) ? s.apps : [...s.apps, app],
+    pending: s.pending.filter((p) => !(p.kind === 'removeApp' && p.app === app)),
+  };
+}
+
+export function removeApp(
+  state: BlockerState,
+  app: string,
+  armed: boolean,
+  now: number,
+): BlockerState {
+  const s = settle(state, now);
+  if (!armed) {
+    return {
+      ...s,
+      apps: s.apps.filter((a) => a !== app),
+      pending: s.pending.filter((p) => !(p.kind === 'removeApp' && p.app === app)),
+    };
+  }
+  if (s.pending.some((p) => p.kind === 'removeApp' && p.app === app)) return s;
+  return { ...s, pending: [...s.pending, { at: now + LOOSEN_DELAY_MS, kind: 'removeApp', app }] };
+}
+
+/** A new window replaces any pending one; it waits only if it opens a minute the current doesn't. */
+export function setWindow(
+  state: BlockerState,
+  window: BlockWindow | null,
+  armed: boolean,
+  now: number,
+): BlockerState {
+  const s = settle(state, now);
+  const others = s.pending.filter((p) => p.kind !== 'window');
+  if (!armed || isNarrower(window, s.window)) return { ...s, window, pending: others };
+  return { ...s, pending: [...others, { at: now + LOOSEN_DELAY_MS, kind: 'window', window }] };
+}
+
+export function setStrict(
+  state: BlockerState,
+  value: boolean,
+  armed: boolean,
+  now: number,
+): BlockerState {
+  const s = settle(state, now);
+  const others = s.pending.filter((p) => p.kind !== 'strict');
+  if (value || !armed) return { ...s, strict: value, pending: others };
+  return {
+    ...s,
+    pending: [...others, { at: now + LOOSEN_DELAY_MS, kind: 'strict', value: false }],
+  };
+}
+
+/** Drops a pending change: keeping things as they are is never looser. */
+export function cancelPending(state: BlockerState, pending: Pending, now: number): BlockerState {
+  const s = settle(state, now);
+  return {
+    ...s,
+    pending: s.pending.filter(
+      (p) =>
+        !(
+          p.kind === pending.kind &&
+          p.at === pending.at &&
+          (p.kind !== 'remove' || pending.kind !== 'remove' || p.site === pending.site) &&
+          (p.kind !== 'removeApp' || pending.kind !== 'removeApp' || p.app === pending.app)
+        ),
+    ),
+  };
+}
+
+/** Saved JSON → state; anything unreadable falls back to the defaults the phone also uses. */
+export function parseState(json: string | null, tz: string): BlockerState {
+  if (!json) return defaultState(tz);
+  try {
+    const raw = JSON.parse(json) as Partial<BlockerState>;
+    return {
+      v: 1,
+      sites: Array.isArray(raw.sites) ? raw.sites.filter((s) => typeof s === 'string') : [],
+      apps: Array.isArray(raw.apps)
+        ? raw.apps.filter((a) => typeof a === 'string')
+        : defaultState(tz).apps,
+      window: raw.window ?? null,
+      strict: raw.strict ?? true,
+      tz: raw.tz || tz,
+      dayStart: typeof raw.dayStart === 'number' ? raw.dayStart : 4,
+      pending: Array.isArray(raw.pending) ? raw.pending : [],
+    };
+  } catch {
+    return defaultState(tz);
+  }
+}
+
+export function windowLabel(window: BlockWindow | null): string {
+  return window ? `${window.start}–${window.end}` : 'Never';
+}
+
+/** Minutes the window is open each day (0 if it never opens). */
+export function windowMinutes(window: BlockWindow | null): number {
+  if (!window) return 0;
+  return (((parseTimeOfDay(window.end) - parseTimeOfDay(window.start)) % 1440) + 1440) % 1440;
+}
+
+/** Minutes from `now` until the clock next reads `time` in `tz` (0: it does now). */
+export function minutesUntil(time: string, now: number, tz: string): number {
+  return (((parseTimeOfDay(time) - minuteOfDay(now, tz)) % 1440) + 1440) % 1440;
+}
+
+/**
+ * The window as stretches of a day bar that starts at `boundaryHour`: [from, to) in minutes
+ * from the bar's start, 0–1440. A window across the bar's start is two stretches.
+ */
+export function windowSegments(
+  window: BlockWindow | null,
+  boundaryHour: number,
+): [number, number][] {
+  if (!window) return [];
+  const shift = (time: string) =>
+    (((parseTimeOfDay(time) - boundaryHour * 60) % 1440) + 1440) % 1440;
+  const [s, e] = [shift(window.start), shift(window.end)];
+  if (s === e) return [];
+  if (s < e) return [[s, e]];
+  return (
+    [
+      [s, 1440],
+      [0, e],
+    ] as [number, number][]
+  ).filter(([a, b]) => b > a);
+}

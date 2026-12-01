@@ -24,6 +24,27 @@ type UsageTrackerModule = {
   getApps(packages: string[]): Promise<NativeApp[]>;
   /** Sampled now. Neither needs a runtime permission. */
   getUtilityState(): { hotspot: boolean; call: boolean };
+  /**
+   * The blocker (BlockerService): the saved state (JSON, null until first saved), when the service
+   * first ran (0: never), its last sign of life, whether it's switched on in Accessibility, and
+   * recent blocks as a JSON array of [timestamp, site].
+   */
+  getBlocker(): {
+    state: string | null;
+    armedAt: number;
+    aliveAt: number;
+    enabled: boolean;
+    /** WRITE_SECURE_SETTINGS was granted over adb: the app can switch the blocker on itself. */
+    canSwitch: boolean;
+    hits: string;
+  };
+  setBlockerState(json: string): void;
+  /** Apps with a launcher icon (not this one), by label: for the blocked-apps picker. */
+  listApps(): Promise<{ packageName: string; label: string }[]>;
+  /** Switches the blocker on directly (needs WRITE_SECURE_SETTINGS); false if it can't. */
+  turnOnBlocker(): boolean;
+  /** The Accessibility settings list. */
+  openBlockerSettings(): void;
 };
 
 export const UsageTracker = requireOptionalNativeModule<UsageTrackerModule>('UsageTracker');

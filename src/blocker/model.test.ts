@@ -1,0 +1,188 @@
+import { describe, expect, test } from 'bun:test';
+
+import cases from './cases.json';
+import {
+  addApp,
+  addSite,
+  blockedBy,
+  type BlockerState,
+  cancelPending,
+  defaultState,
+  isNarrower,
+  isOpenAt,
+  LOOSEN_DELAY_MS,
+  minutesUntil,
+  normalizeSite,
+  parseState,
+  type Pending,
+  removeApp,
+  removeSite,
+  setStrict,
+  setWindow,
+  settle,
+  windowMinutes,
+  windowSegments,
+} from './model';
+
+const TZ = 'Asia/Kolkata';
+const NOW = Date.parse('2026-12-01T10:00:00Z'); // 15:30 in Kolkata
+
+describe('shared cases (BlockRules.kt runs the same file)', () => {
+  test.each(cases.urls)('$text with $sites', ({ sites, text, blocked }) => {
+    const hit = blockedBy(sites, text);
+    expect(hit === null ? null : normalizeSite(hit)).toBe(blocked);
+  });
+
+  test.each(cases.states)('$name', (c) => {
+    const raw = c.state as unknown as BlockerState & { pending: (Pending & { at: string })[] };
+    const state: BlockerState = {
+      ...raw,
+      pending: raw.pending.map((p) => ({ ...p, at: Date.parse(p.at) }) as Pending),
+    };
+    const now = Date.parse(c.now);
+    const s = settle(state, now);
+    expect(isOpenAt(s.window, now, s.tz)).toBe(c.open);
+    expect(s.sites.map((x) => normalizeSite(x))).toEqual(c.sites);
+    expect(s.strict).toBe(c.strict);
+    expect(s.apps).toEqual(c.apps);
+  });
+});
+
+describe('normalizeSite', () => {
+  test('keeps host and path, drops scheme, www, port, query and trailing slash', () => {
+    expect(normalizeSite(' https://www.YouTube.com:443/Shorts/?x=1 ')).toBe('youtube.com/shorts');
+    expect(normalizeSite('reddit.com')).toBe('reddit.com');
+  });
+  test('rejects what is not a site', () => {
+    expect(normalizeSite('youtube')).toBeNull();
+    expect(normalizeSite('two words.com')).toBeNull();
+    expect(normalizeSite('')).toBeNull();
+  });
+});
+
+describe('isNarrower', () => {
+  const w = (start: string, end: string) => ({ start, end });
+  test('inside, equal, or never open is narrower', () => {
+    expect(isNarrower(w('22:30', '23:30'), w('22:00', '00:00'))).toBe(true);
+    expect(isNarrower(w('22:00', '00:00'), w('22:00', '00:00'))).toBe(true);
+    expect(isNarrower(null, w('22:00', '00:00'))).toBe(true);
+    expect(isNarrower(w('23:30', '00:00'), w('23:00', '01:00'))).toBe(true);
+  });
+  test('any minute outside the current window is wider', () => {
+    expect(isNarrower(w('21:00', '23:00'), w('22:00', '00:00'))).toBe(false);
+    expect(isNarrower(w('22:00', '00:30'), w('22:00', '00:00'))).toBe(false);
+    expect(isNarrower(w('08:00', '09:00'), null)).toBe(false);
+  });
+});
+
+describe('changes', () => {
+  const base = (): BlockerState => ({
+    ...defaultState(TZ),
+    window: { start: '22:00', end: '00:00' },
+  });
+
+  test('adding is immediate and cancels a pending removal of the same site', () => {
+    const removed = removeSite(base(), 'reddit.com', true, NOW);
+    const added = addSite(removed, 'https://www.reddit.com/', NOW + 1)!;
+    expect(added.sites).toContain('reddit.com');
+    expect(added.pending).toEqual([]);
+    expect(addSite(base(), 'not a site', NOW)).toBeNull();
+  });
+
+  test('before the blocker has run, loosening is immediate', () => {
+    expect(removeSite(base(), 'reddit.com', false, NOW).sites).toEqual(['youtube.com']);
+    const wider = setWindow(base(), { start: '20:00', end: '00:00' }, false, NOW);
+    expect(wider.window).toEqual({ start: '20:00', end: '00:00' });
+    expect(setStrict(base(), false, false, NOW).strict).toBe(false);
+  });
+
+  test('once armed, removing a site waits a day, then applies', () => {
+    const s = removeSite(base(), 'reddit.com', true, NOW);
+    expect(s.sites).toContain('reddit.com');
+    expect(s.pending).toEqual([{ at: NOW + LOOSEN_DELAY_MS, kind: 'remove', site: 'reddit.com' }]);
+    expect(removeSite(s, 'reddit.com', true, NOW + 5).pending).toHaveLength(1);
+    expect(settle(s, NOW + LOOSEN_DELAY_MS).sites).toEqual(['youtube.com']);
+  });
+
+  test('once armed, a narrower window is immediate and a wider one waits', () => {
+    const narrow = setWindow(base(), { start: '22:30', end: '23:30' }, true, NOW);
+    expect(narrow.window).toEqual({ start: '22:30', end: '23:30' });
+    const wide = setWindow(base(), { start: '20:00', end: '00:00' }, true, NOW);
+    expect(wide.window).toEqual({ start: '22:00', end: '00:00' });
+    expect(wide.pending).toHaveLength(1);
+    // A narrower window later replaces the pending wider one.
+    const back = setWindow(wide, null, true, NOW + 10);
+    expect(back.window).toBeNull();
+    expect(back.pending).toEqual([]);
+  });
+
+  test('Strict on is immediate; off waits; cancelling keeps it on', () => {
+    const off = setStrict(base(), false, true, NOW);
+    expect(off.strict).toBe(true);
+    expect(off.pending).toHaveLength(1);
+    expect(cancelPending(off, off.pending[0], NOW + 1).pending).toEqual([]);
+    expect(setStrict(off, true, true, NOW + 1).pending).toEqual([]);
+  });
+});
+
+describe('parseState', () => {
+  test('missing or broken state falls back to the defaults the phone uses', () => {
+    expect(parseState(null, TZ)).toEqual(defaultState(TZ));
+    expect(parseState('{not json', TZ)).toEqual(defaultState(TZ));
+  });
+  test('keeps a saved never-open window', () => {
+    const s = parseState(JSON.stringify({ ...defaultState('UTC'), window: null }), TZ);
+    expect(s.window).toBeNull();
+    expect(s.tz).toBe('UTC');
+  });
+});
+
+describe('day bar helpers', () => {
+  const w = (start: string, end: string) => ({ start, end });
+  test('windowSegments shifts to the day start and splits across it', () => {
+    expect(windowSegments(w('22:00', '00:00'), 4)).toEqual([[1080, 1200]]);
+    expect(windowSegments(w('02:00', '05:00'), 4)).toEqual([
+      [1320, 1440],
+      [0, 60],
+    ]);
+    expect(windowSegments(w('02:00', '04:00'), 4)).toEqual([[1320, 1440]]);
+    expect(windowSegments(null, 4)).toEqual([]);
+  });
+  test('windowMinutes and minutesUntil wrap past midnight', () => {
+    expect(windowMinutes(w('22:00', '00:00'))).toBe(120);
+    expect(windowMinutes(w('23:30', '00:15'))).toBe(45);
+    expect(windowMinutes(null)).toBe(0);
+    expect(minutesUntil('22:00', NOW, TZ)).toBe(390); // 15:30 → 22:00
+    expect(minutesUntil('15:00', NOW, TZ)).toBe(1410);
+  });
+});
+
+describe('apps', () => {
+  const base = (): BlockerState => defaultState(TZ);
+  const DEFAULT_APPS = [
+    'com.google.android.youtube',
+    'com.netflix.mediaclient',
+    'com.amazon.avod.thirdpartyclient',
+  ];
+  test('YouTube, Netflix and Prime Video are blocked out of the box', () => {
+    expect(base().apps).toEqual(DEFAULT_APPS);
+  });
+  test('adding is immediate; removing waits a day once armed, and Keep cancels it', () => {
+    const added = addApp(base(), 'com.instagram.android', NOW);
+    expect(added.apps).toContain('com.instagram.android');
+    const removing = removeApp(added, 'com.instagram.android', true, NOW);
+    expect(removing.apps).toContain('com.instagram.android');
+    expect(removing.pending).toEqual([
+      { at: NOW + LOOSEN_DELAY_MS, kind: 'removeApp', app: 'com.instagram.android' },
+    ]);
+    expect(cancelPending(removing, removing.pending[0], NOW + 1).pending).toEqual([]);
+    expect(settle(removing, NOW + LOOSEN_DELAY_MS).apps).toEqual(DEFAULT_APPS);
+    expect(removeApp(added, 'com.instagram.android', false, NOW).apps).not.toContain(
+      'com.instagram.android',
+    );
+  });
+  test('saved state without apps gets the default apps', () => {
+    const { apps: _apps, ...old } = defaultState('UTC');
+    expect(parseState(JSON.stringify(old), TZ).apps).toEqual(DEFAULT_APPS);
+  });
+});

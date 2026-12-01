@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -62,6 +63,8 @@ class UsageTrackerModule : Module() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         OLD_CHANNELS.forEach { manager?.deleteNotificationChannel(it) }
       }
+      // A force stop switches the blocker off; the app turns it back on whenever it runs.
+      appContext.reactContext?.let { BlockerSwitch.repair(it) }
     }
 
     Function("hasUsageAccess") { hasUsageAccess() }
@@ -88,6 +91,45 @@ class UsageTrackerModule : Module() {
 
     Function("getUtilityState") {
       mapOf("hotspot" to isTethering(), "call" to isInCall())
+    }
+
+    // Blocking (BlockerService): the state the app saves, and what the service reports.
+    Function("getBlocker") {
+      BlockerSwitch.repair(context)
+      val store = BlockerStore(context)
+      mapOf(
+        "state" to store.stateJson(),
+        "armedAt" to store.armedAt().toDouble(),
+        "aliveAt" to store.aliveAt().toDouble(),
+        "enabled" to BlockerSwitch.isEnabled(context),
+        "canSwitch" to BlockerSwitch.canSwitch(context),
+        "hits" to store.hitsJson(),
+      )
+    }
+
+    Function("setBlockerState") { json: String ->
+      BlockerStore(context).writeState(json)
+    }
+
+    // Apps with a launcher icon, for the blocked-apps picker: package and label, by label.
+    AsyncFunction("listApps") {
+      val pm = context.packageManager
+      val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      @Suppress("DEPRECATION")
+      pm.queryIntentActivities(launcher, 0)
+        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        .filter { it.first != context.packageName }
+        .distinctBy { it.first }
+        .sortedBy { it.second.lowercase() }
+        .map { mapOf("packageName" to it.first, "label" to it.second) }
+    }
+
+    // Switches the blocker on directly when WRITE_SECURE_SETTINGS was granted over adb.
+    Function("turnOnBlocker") { BlockerSwitch.turnOn(context) }
+
+    // The Accessibility list: a third-party app can't open its own service's page directly.
+    Function("openBlockerSettings") {
+      startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
   }
 

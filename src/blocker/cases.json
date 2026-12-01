@@ -1,0 +1,475 @@
+{
+  "about": "Checked by src/blocker/model.test.ts (bun) and the Kotlin harness for BlockRules.kt. Times are ISO; harnesses turn them into epoch ms.",
+  "urls": [
+    {
+      "sites": ["youtube.com"],
+      "text": "youtube.com",
+      "blocked": "youtube.com"
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "m.youtube.com/watch?v=abc",
+      "blocked": "youtube.com"
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "https://www.youtube.com/",
+      "blocked": "youtube.com"
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "youtube.com?x=1",
+      "blocked": "youtube.com"
+    },
+    {
+      "sites": ["reddit.com"],
+      "text": "old.reddit.com/r/all",
+      "blocked": "reddit.com"
+    },
+    {
+      "sites": ["youtube.com", "reddit.com"],
+      "text": "www.reddit.com/r/x?utm=1#top",
+      "blocked": "reddit.com"
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "notyoutube.com",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "youtube.com.example.org/x",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "about:blank",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "brave://newtab",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "funny cats youtube.com",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com"],
+      "text": "youtube",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com/shorts"],
+      "text": "youtube.com/shorts/abc",
+      "blocked": "youtube.com/shorts"
+    },
+    {
+      "sites": ["youtube.com/shorts"],
+      "text": "youtube.com/shortsx",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com/shorts"],
+      "text": "m.youtube.com/watch?v=1",
+      "blocked": null
+    },
+    {
+      "sites": ["youtube.com/shorts"],
+      "text": "HTTPS://WWW.YOUTUBE.COM:443/Shorts",
+      "blocked": "youtube.com/shorts"
+    },
+    {
+      "sites": ["https://www.Instagram.com/"],
+      "text": "instagram.com/reels",
+      "blocked": "instagram.com"
+    },
+    {
+      "sites": ["x.com"],
+      "text": "x.com/home",
+      "blocked": "x.com"
+    },
+    {
+      "sites": ["x.com"],
+      "text": "box.com",
+      "blocked": null
+    }
+  ],
+  "states": [
+    {
+      "name": "inside 22:00\u201300:00",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T17:30:00Z",
+      "open": true,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "afternoon, outside the window",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T10:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "the window's end is closed",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T18:30:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "the window's start is open",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T16:30:00Z",
+      "open": true,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "no window: never open",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T17:30:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "window past midnight",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "23:00",
+          "end": "01:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T19:00:00Z",
+      "open": true,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "removal not due yet",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com", "reddit.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "remove",
+            "site": "reddit.com"
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T09:59:00Z",
+      "open": false,
+      "sites": ["youtube.com", "reddit.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "removal due",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com", "reddit.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "remove",
+            "site": "reddit.com"
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T10:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "wider window not due yet",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "window",
+            "window": {
+              "start": "20:00",
+              "end": "00:00"
+            }
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T15:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "wider window due",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "window",
+            "window": {
+              "start": "20:00",
+              "end": "00:00"
+            }
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T15:00:00Z",
+      "open": true,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "pending never-open due",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": {
+          "start": "22:00",
+          "end": "00:00"
+        },
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "kind": "window",
+            "window": null
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-01T17:30:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "later window change wins",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T08:00:00Z",
+            "kind": "window",
+            "window": {
+              "start": "08:00",
+              "end": "09:00"
+            }
+          },
+          {
+            "at": "2026-12-02T06:00:00Z",
+            "kind": "window",
+            "window": {
+              "start": "20:00",
+              "end": "21:00"
+            }
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T15:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "strict off not due yet",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "strict",
+            "value": false
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T09:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": true,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "strict off due",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "strict",
+            "value": false
+          }
+        ],
+        "apps": ["com.google.android.youtube"]
+      },
+      "now": "2026-12-02T11:00:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "strict": false,
+      "apps": ["com.google.android.youtube"]
+    },
+    {
+      "name": "app unblock due",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "apps": ["com.google.android.youtube", "com.instagram.android"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "removeApp",
+            "app": "com.instagram.android"
+          }
+        ]
+      },
+      "now": "2026-12-02T10:30:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "apps": ["com.google.android.youtube"],
+      "strict": true
+    },
+    {
+      "name": "app unblock not due yet",
+      "state": {
+        "v": 1,
+        "sites": ["youtube.com"],
+        "apps": ["com.google.android.youtube", "com.instagram.android"],
+        "window": null,
+        "strict": true,
+        "tz": "Asia/Kolkata",
+        "pending": [
+          {
+            "at": "2026-12-02T10:00:00Z",
+            "kind": "removeApp",
+            "app": "com.instagram.android"
+          }
+        ]
+      },
+      "now": "2026-12-02T09:30:00Z",
+      "open": false,
+      "sites": ["youtube.com"],
+      "apps": ["com.google.android.youtube", "com.instagram.android"],
+      "strict": true
+    }
+  ]
+}
