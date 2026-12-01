@@ -38,43 +38,73 @@ export function macClass(app: string, rules: Map<string, AppClass>, blocked: str
   return url && blocked.some((site) => siteMatches(site, url)) ? 'junk' : 'neutral';
 }
 
+type Span = [number, number];
+
+/** Total length of possibly overlapping spans, each moment counted once. */
+function unionMs(spans: Span[]): number {
+  let total = 0;
+  let end = -Infinity;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+}
+
+/**
+ * The Mac's day from its tracks: the app in front ('mac') and what a browser is playing
+ * ('mac-media'), which can overlap (YouTube playing in one window while typing in another).
+ * Each moment counts once for screen and Junk time, and once per app.
+ */
 export function macDay(
-  events: TrackingEvent[],
+  tracks: TrackingEvent[][],
   rules: Map<string, AppClass>,
   blocked: string[],
   from: number,
   to: number,
   now: number,
 ): MacDay {
-  const totals = new Map<string, number>();
-  let junkMs = 0;
-  let firstJunk: MacDay['firstJunk'] = null;
+  const byApp = new Map<string, Span[]>();
   const classOf = new Map<string, AppClass>();
   const cls = (app: string) => {
     let c = classOf.get(app);
     if (!c) classOf.set(app, (c = macClass(app, rules, blocked)));
     return c;
   };
-  for (const use of appUses(events, Math.min(now, to))) {
-    if (MAC_IDLE_APPS.has(use.app)) continue;
-    const start = Math.max(use.start, from);
-    const ms = Math.min(use.end, to) - start;
-    if (ms <= 0) continue;
-    totals.set(use.app, (totals.get(use.app) ?? 0) + ms);
-    if (cls(use.app) === 'junk') {
-      junkMs += ms;
-      if (!firstJunk || start < firstJunk.at) firstJunk = { at: start, app: use.app };
+  for (const events of tracks) {
+    for (const use of appUses(events, Math.min(now, to))) {
+      if (MAC_IDLE_APPS.has(use.app)) continue;
+      const span: Span = [Math.max(use.start, from), Math.min(use.end, to)];
+      if (span[1] <= span[0]) continue;
+      const list = byApp.get(use.app) ?? [];
+      list.push(span);
+      byApp.set(use.app, list);
     }
   }
-  const screenMs = [...totals.values()].reduce((a, b) => a + b, 0);
-  const top = [...totals]
-    .map(([app, ms]) => ({ app, minutes: Math.round(ms / MINUTE), junk: cls(app) === 'junk' }))
+  const all: Span[] = [];
+  const junk: Span[] = [];
+  let firstJunk: MacDay['firstJunk'] = null;
+  for (const [app, spans] of byApp) {
+    all.push(...spans);
+    if (cls(app) !== 'junk') continue;
+    junk.push(...spans);
+    for (const [start] of spans) {
+      if (!firstJunk || start < firstJunk.at) firstJunk = { at: start, app };
+    }
+  }
+  const top = [...byApp]
+    .map(([app, spans]) => ({
+      app,
+      minutes: Math.round(unionMs(spans) / MINUTE),
+      junk: cls(app) === 'junk',
+    }))
     .filter((t) => t.minutes > 0)
     .sort((a, b) => b.minutes - a.minutes)
     .slice(0, 4);
   return {
-    screenMinutes: Math.round(screenMs / MINUTE),
-    junkMinutes: Math.round(junkMs / MINUTE),
+    screenMinutes: Math.round(unionMs(all) / MINUTE),
+    junkMinutes: Math.round(unionMs(junk) / MINUTE),
     firstJunk,
     top,
   };

@@ -14,7 +14,7 @@ import QRCode from 'qrcode';
 import { apply, collect, countPending, getState, setState, type SyncDb } from '../src/sync/changes';
 import { pack, readChanges } from '../src/sync/wire';
 
-import { type Activity, MacActivity } from './activity';
+import { type Activity, MacActivity, type Media } from './activity';
 import { blockPage } from './block-page';
 import { MAC_FIRST_ID } from '../src/sync/tables';
 
@@ -317,6 +317,9 @@ export function startServer(port = PORT) {
           color: { dark: '#000000', light: '#FFFFFF' },
         });
         return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
+      }
+      if (url.pathname === '/api/media' && req.method === 'POST') {
+        return Response.json(activity().media((await req.json()) as Media));
       }
       if (url.pathname === '/api/activity' && req.method === 'POST') {
         try {

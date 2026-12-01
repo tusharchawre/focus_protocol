@@ -24,12 +24,23 @@ export type Activity =
 
 export type Block = { kind: 'site' | 'app'; name: string; page: string };
 
+/**
+ * What a browser is playing (a video or audio holds the Mac awake), reported every few seconds:
+ * the address of each of its windows' active tabs, front window first.
+ */
+export type Media = { playing: boolean; app?: string; name?: string; urls?: string[] };
+
+/** The second track: what's playing in a browser, even behind another app (device 'mac-media'). */
+export const MEDIA_DEVICE = 'mac-media';
+
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 const MAX_HITS = 500;
 
 export class MacActivity {
   /** What's in front: an app's bundle id, or a site's host. */
   private current: string | null = null;
+  /** The site playing in a browser right now, on the media track. */
+  private playing: string | null = null;
   private known = new Set<string>();
 
   constructor(
@@ -38,10 +49,56 @@ export class MacActivity {
     private readonly pageBase: string,
   ) {}
 
-  private event(kind: string, app: string | null, ts: number) {
+  private event(kind: string, app: string | null, ts: number, device = 'mac') {
     this.db
-      .query("INSERT INTO device_event (device, kind, app, ts) VALUES ('mac', ?, ?, ?)")
-      .run(kind, app, ts);
+      .query('INSERT INTO device_event (device, kind, app, ts) VALUES (?, ?, ?, ?)')
+      .run(device, kind, app, ts);
+  }
+
+  private stopMedia(ts: number) {
+    if (this.playing) this.event('app_bg', this.playing, ts, MEDIA_DEVICE);
+    this.playing = null;
+  }
+
+  /**
+   * A browser playing a video or audio: its site counts as in use (watching YouTube in one
+   * window while typing in another, or just watching without touching anything). Which tab is
+   * playing isn't visible, so of the windows' active tabs a blocked site wins, then the first.
+   * Answers whether to block it (and in which window).
+   */
+  media(m: Media, now = Date.now()): { block?: Block & { window: number } } {
+    const sites = (m.urls ?? []).map((url) => {
+      const host = parseUrl(url)?.host;
+      return host && !LOOPBACK.has(host) ? { url, host } : null;
+    });
+    if (!m.playing || !sites.some(Boolean)) {
+      this.stopMedia(now);
+      return {};
+    }
+    const state = this.blocker();
+    const verdicts = sites.map((s) =>
+      s ? check(state, now, { app: m.app ?? '', appName: m.name ?? '', url: s.url }) : null,
+    );
+    let index = verdicts.findIndex((v) => v?.blocked);
+    if (index < 0) index = sites.findIndex(Boolean);
+    const site = sites[index]!;
+    if (site.host !== this.playing) {
+      this.stopMedia(now);
+      this.event('app_fg', site.host, now, MEDIA_DEVICE);
+      this.playing = site.host;
+      this.remember(site.host, site.host);
+    }
+    const verdict = verdicts[index];
+    if (!verdict?.blocked) return {};
+    this.recordHit(verdict.name, now);
+    return {
+      block: {
+        kind: 'site',
+        name: verdict.name,
+        page: `${this.pageBase}/blocked?site=${encodeURIComponent(verdict.name)}`,
+        window: index + 1,
+      },
+    };
   }
 
   /** A label for App tags and Activity, once per app or site. */
@@ -118,6 +175,9 @@ export class MacActivity {
     const ts = a.ts ?? now;
     if (a.kind !== 'app') {
       if (a.kind === 'away' || a.kind === 'lock' || a.kind === 'sleep') {
+        // Locked or asleep: nothing is being watched either (just idle: the Mac doesn't send
+        // 'away' while something plays).
+        if (a.kind !== 'away') this.stopMedia(ts);
         if (this.current) this.event('app_bg', this.current, ts);
         this.current = null;
         this.event('screen_off', null, ts);

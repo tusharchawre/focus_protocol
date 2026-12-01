@@ -36,7 +36,7 @@ describe('macDay', () => {
       fg(120, 'youtube.com'),
     ];
     const rules = new Map<string, AppClass>([['youtube.com', 'junk']]);
-    const day = macDay(events, rules, [], at(0), at(24 * 60), at(130));
+    const day = macDay([events], rules, [], at(0), at(24 * 60), at(130));
     expect(day.screenMinutes).toBe(70);
     expect(day.junkMinutes).toBe(30);
     expect(day.firstJunk).toEqual({ at: at(30), app: 'youtube.com' });
@@ -46,7 +46,7 @@ describe('macDay', () => {
 
   test('the lock screen is idle time, not use', () => {
     const day = macDay(
-      [fg(0, 'com.apple.loginwindow'), fg(60, 'github.com'), off(70)],
+      [[fg(0, 'com.apple.loginwindow'), fg(60, 'github.com'), off(70)]],
       new Map(),
       [],
       at(0),
@@ -59,7 +59,7 @@ describe('macDay', () => {
 
   test('only the day counts', () => {
     const day = macDay(
-      [fg(0, 'youtube.com'), off(60)],
+      [[fg(0, 'youtube.com'), off(60)]],
       new Map(),
       ['youtube.com'],
       at(30),
@@ -68,5 +68,27 @@ describe('macDay', () => {
     );
     expect(day.screenMinutes).toBe(15);
     expect(day.firstJunk).toEqual({ at: at(30), app: 'youtube.com' });
+  });
+});
+
+describe('macDay with a video playing behind another app', () => {
+  test('the video counts, each moment once', () => {
+    // Front: Warp for 2 h (idle half of it). Playing: YouTube for the whole 2 h.
+    const front = [
+      fg(0, 'dev.warp.Warp-Stable'),
+      off(60),
+      fg(90, 'dev.warp.Warp-Stable'),
+      off(120),
+    ];
+    const media = [
+      fg(0, 'youtube.com'),
+      { kind: 'app_bg' as const, ts: at(120), app: 'youtube.com' },
+    ];
+    const rules = new Map<string, AppClass>([['youtube.com', 'junk']]);
+    const day = macDay([front, media], rules, [], at(0), at(24 * 60), at(200));
+    expect(day.junkMinutes).toBe(120);
+    expect(day.screenMinutes).toBe(120);
+    expect(day.top[0]).toEqual({ app: 'youtube.com', minutes: 120, junk: true });
+    expect(day.top[1]).toEqual({ app: 'dev.warp.Warp-Stable', minutes: 90, junk: false });
   });
 });

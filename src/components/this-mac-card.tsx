@@ -29,13 +29,15 @@ export function ThisMacCard({ day }: { day: Day }) {
   const load = useCallback(async () => {
     const window = dayWindow(day, { boundaryHour, timeZone });
     const now = currentTime();
-    const [events, rules, blockerRow] = await Promise.all([
+    // The app in front, and what a browser is playing behind it (mac/activity.ts).
+    const [front, media, rules, blockerRow] = await Promise.all([
       loadEvents(db, 'mac', window.start, window.end),
+      loadEvents(db, 'mac-media', window.start, window.end),
       getAppRules(db),
       db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'blocker'"),
     ]);
     const blocker = parseState(blockerRow?.value ?? null, timeZone);
-    const summary = macDay(events, rules, blocker.sites, window.start, window.end, now);
+    const summary = macDay([front, media], rules, blocker.sites, window.start, window.end, now);
     const apps = summary.top.map((t) => t.app);
     if (summary.firstJunk) apps.push(summary.firstJunk.app);
     const names = new Map<string, string>();

@@ -3,6 +3,7 @@
 // stops, shows the app's screens in a window (the app's web build, served by that server), and
 // starts at login. In the Dock only while the window is open. Built by mac/build-app.ts.
 import AppKit
+import IOKit.pwr_mgt
 import ServiceManagement
 import WebKit
 
@@ -35,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var lastURL: String?
     private var away = false
     private var browserTimer: Timer?
+    private var mediaTimer: Timer?
+    /// A browser is playing a video or audio: its site counts as in use, and the Mac isn't idle.
+    private var mediaPlaying = false
     private var idleTimer: Timer?
     private var restarts = 0
     private let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -456,6 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         dn.addObserver(self, selector: #selector(unlocked), name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil)
         browserTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.pollBrowser() }
         idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.checkIdle() }
+        mediaTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.pollMedia() }
         reportFront()
     }
 
@@ -524,9 +529,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    // MARK: media: watching without touching anything
+
+    /// Browsers holding a "playing" power assertion: Chromium's "Video Wake Lock" and "Playing
+    /// audio", Safari's display-sleep assertion while a video plays.
+    private func playingPids() -> Set<pid_t> {
+        var unmanaged: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&unmanaged) == kIOReturnSuccess,
+              let byPid = unmanaged?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
+        var pids = Set<pid_t>()
+        for (pid, assertions) in byPid {
+            let playing = assertions.contains { a in
+                let type = a[kIOPMAssertionTypeKey] as? String ?? ""
+                let name = a[kIOPMAssertionNameKey] as? String ?? ""
+                return name.contains("Video Wake Lock") || name.contains("Playing audio")
+                    || type == kIOPMAssertionTypePreventUserIdleDisplaySleep
+                    || type == kIOPMAssertionTypeNoDisplaySleep
+            }
+            if playing { pids.insert(pid.int32Value) }
+        }
+        return pids
+    }
+
+    /// The address of every window's active tab, front window first.
+    private func tabURLs(of app: NSRunningApplication) -> [String] {
+        guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return [] }
+        let source = "tell application id \"\(id)\" to get URL of \(tab) of every window"
+        var error: NSDictionary?
+        guard let list = NSAppleScript(source: source)?.executeAndReturnError(&error) else { return [] }
+        if list.numberOfItems == 0 { return list.stringValue.map { [$0] } ?? [] }
+        return (1...list.numberOfItems).compactMap { list.atIndex($0)?.stringValue }
+    }
+
+    private func pollMedia() {
+        let pids = playingPids()
+        let browser = NSWorkspace.shared.runningApplications.first {
+            browserTabs[$0.bundleIdentifier ?? ""] != nil && pids.contains($0.processIdentifier)
+        }
+        let playing = browser != nil
+        // Quiet when nothing plays and nothing did.
+        guard playing || mediaPlaying else { return }
+        mediaPlaying = playing
+        var body: [String: Any] = ["playing": playing]
+        if let browser, let id = browser.bundleIdentifier {
+            body["app"] = id
+            body["name"] = browser.localizedName ?? id
+            body["urls"] = tabURLs(of: browser)
+        }
+        post("api/media", body) { [weak self] answer in
+            guard let block = answer?["block"] as? [String: Any], let page = block["page"] as? String,
+                  let window = block["window"] as? Int, let browser else { return }
+            DispatchQueue.main.async { self?.enforceMedia(browser, window: window, page: page) }
+        }
+    }
+
+    /// A blocked site playing in some window: that window's tab goes to the block page.
+    private func enforceMedia(_ app: NSRunningApplication, window: Int, page: String) {
+        guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return }
+        let source = "tell application id \"\(id)\" to set URL of \(tab) of window \(window) to \"\(page)\""
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+    }
+
     private func checkIdle() {
         guard let any = CGEventType(rawValue: UInt32.max) else { return }
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
+        // Watching a video isn't being away, however long nothing is touched.
+        let idle = mediaPlaying ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
         if idle >= awayAfter && !away {
             away = true
             post("api/activity", ["kind": "away", "ts": (Date().timeIntervalSince1970 - idle) * 1000])

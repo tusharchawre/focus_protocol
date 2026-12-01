@@ -64,3 +64,39 @@ describe("the Mac's tracker and blocker", () => {
     });
   });
 });
+
+describe('what a browser is playing', () => {
+  test('a playing site is its own track; a blocked one names its window; stops when it stops', async () => {
+    const { db, act } = await setup();
+    const media = () =>
+      db.query("SELECT kind, app FROM device_event WHERE device = 'mac-media' ORDER BY id").all();
+    const brave = { app: 'com.brave.Browser', name: 'Brave' };
+    // Allowed now: a lecture plays in window 2, behind a docs tab in window 1.
+    expect(
+      act.media(
+        { playing: true, ...brave, urls: ['https://docs.rs/x', 'https://nptel.ac.in/v'] },
+        NOW,
+      ),
+    ).toEqual({});
+    // The same again: nothing new recorded.
+    act.media(
+      { playing: true, ...brave, urls: ['https://docs.rs/x', 'https://nptel.ac.in/v'] },
+      NOW,
+    );
+    expect(media()).toEqual([{ kind: 'app_fg', app: 'docs.rs' }]);
+    // A blocked site playing in window 2 wins, and gets the block page there.
+    expect(
+      act.media(
+        { playing: true, ...brave, urls: ['https://docs.rs/x', 'https://www.youtube.com/watch'] },
+        NOW + 1000,
+      ),
+    ).toMatchObject({ block: { name: 'youtube.com', window: 2 } });
+    act.media({ playing: false }, NOW + 2000);
+    expect(media()).toEqual([
+      { kind: 'app_fg', app: 'docs.rs' },
+      { kind: 'app_bg', app: 'docs.rs' },
+      { kind: 'app_fg', app: 'youtube.com' },
+      { kind: 'app_bg', app: 'youtube.com' },
+    ]);
+  });
+});
