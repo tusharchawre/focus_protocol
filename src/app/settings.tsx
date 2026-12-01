@@ -17,7 +17,7 @@ import { useTracking } from '@/tracking/provider';
 import { formatDayLabel } from '@/time';
 import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
 
-/** Settings (gear on Today): app tags, backup and restore, and every setting, each editable. */
+/** Settings (gear on Today): blocking, app tags, backup and restore, and every setting. */
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const today = useToday();
@@ -91,6 +91,16 @@ export default function SettingsScreen() {
       <Text serif size={34} style={styles.title}>
         Settings
       </Text>
+
+      <Label style={styles.section}>Blocking</Label>
+      <Card style={styles.card}>
+        <Row
+          title="Blocking"
+          detail="Sites and apps blocked outside your window"
+          busy={false}
+          onPress={() => push('/blocking')}
+        />
+      </Card>
 
       <Label style={styles.section}>Tracking</Label>
       <Card style={styles.card}>

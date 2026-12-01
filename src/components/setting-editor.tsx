@@ -226,7 +226,7 @@ function Control({
 }
 
 /** HH:MM with hour and 5-minute steps, wrapping round midnight. */
-function TimeStepper({
+export function TimeStepper({
   time,
   onChange,
   label,

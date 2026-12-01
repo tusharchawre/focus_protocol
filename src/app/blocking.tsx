@@ -1,0 +1,619 @@
+import { useEffect, useState } from 'react';
+import { AppState, Image, Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
+
+import type { NativeApp } from '../../modules/usage-tracker';
+import {
+  addApp,
+  addSite,
+  type BlockerState,
+  cancelPending,
+  isOpenAt,
+  minutesUntil,
+  removeApp,
+  removeSite,
+  setStrict,
+  setWindow,
+  settle,
+  windowLabel,
+  windowMinutes,
+} from '@/blocker/model';
+import {
+  appInfos,
+  type BlockerSnapshot,
+  openBlockerSettings,
+  readBlocker,
+  turnOnBlocker,
+  writeBlocker,
+} from '@/blocker/store';
+import { AppPicker } from '@/components/blocker/app-picker';
+import { DayBar } from '@/components/blocker/day-bar';
+import { WindowSheet } from '@/components/blocker/window-sheet';
+import { dayConfig } from '@/settings/model';
+import { useSettings } from '@/settings/provider';
+import { dayOf, formatClock, formatMinutes } from '@/time';
+import {
+  ArrowRightIcon,
+  Button,
+  Card,
+  Chip,
+  colors,
+  fonts,
+  haptic,
+  IconButton,
+  Label,
+  MinusIcon,
+  PlusIcon,
+  PressableScale,
+  Screen,
+  Text,
+} from '@/ui';
+
+/** Read in handlers and effects only, never while rendering. */
+const currentTime = () => Date.now();
+
+type Status = 'blocking' | 'open' | 'off' | 'empty' | 'preview';
+
+const STATUS: Record<Status, { label: string; color: string }> = {
+  blocking: { label: 'Blocking', color: colors.good },
+  open: { label: 'Open now', color: colors.offTask },
+  off: { label: 'Off', color: colors.muted },
+  empty: { label: 'Nothing listed', color: colors.muted },
+  preview: { label: 'Preview', color: colors.muted },
+};
+
+/** Settings → Blocking: sites (every browser) and apps blocked outside one open window a day. */
+export default function BlockingScreen() {
+  const settings = useSettings();
+  const [snap, setSnap] = useState<BlockerSnapshot>(() => readBlocker(settings.timeZone));
+  const [now, setNow] = useState(currentTime);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  // The window sheet; `key` remounts it so each opening starts from the window in force.
+  const [sheet, setSheet] = useState<{ open: boolean; key: number } | null>(null);
+  const [picker, setPicker] = useState<{ open: boolean; key: number } | null>(null);
+  const [infos, setInfos] = useState<Map<string, NativeApp>>(() => new Map());
+
+  // Back from Accessibility settings, and every 15 s: switched on yet? blocks today?
+  useEffect(() => {
+    const refresh = () => {
+      setSnap(readBlocker(settings.timeZone));
+      setNow(currentTime());
+    };
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [settings.timeZone]);
+
+  const state = settle(snap.state, now);
+  // Labels and icons of the blocked apps, read again when the list changes.
+  const appsKey = state.apps.join(',');
+  useEffect(() => {
+    let live = true;
+    void appInfos(appsKey ? appsKey.split(',') : []).then((m) => live && setInfos(m));
+    return () => {
+      live = false;
+    };
+  }, [appsKey]);
+  const tz = state.tz;
+  const window = state.window;
+  const save = (next: BlockerState) => {
+    writeBlocker({ ...next, dayStart: settings.dayBoundaryHour });
+    setSnap(readBlocker(settings.timeZone));
+    setNow(currentTime());
+    haptic.success();
+  };
+  const onAdd = () => {
+    const next = addSite(snap.state, draft, currentTime());
+    if (!next) {
+      setError(draft.trim() ? 'Not a site. Type it like youtube.com' : 'Type a site first');
+      return;
+    }
+    setDraft('');
+    setError(null);
+    save(next);
+  };
+  const closeSheet = () => setSheet((s) => (s ? { ...s, open: false } : s));
+  const closePicker = () => setPicker((s) => (s ? { ...s, open: false } : s));
+
+  const open = isOpenAt(window, now, tz);
+  const status: Status = !snap.native
+    ? 'preview'
+    : !snap.enabled
+      ? 'off'
+      : state.sites.length === 0
+        ? 'empty'
+        : open
+          ? 'open'
+          : 'blocking';
+  const headline =
+    status === 'off'
+      ? 'Not running'
+      : !window
+        ? 'Blocked all day'
+        : open
+          ? `Closes in ${formatMinutes(minutesUntil(window.end, now, tz))}`
+          : `Opens in ${formatMinutes(minutesUntil(window.start, now, tz))}`;
+  const config = dayConfig(settings);
+  const today = dayOf(now, config);
+  const blockedToday = snap.hits.filter((h) => dayOf(h.at, config) === today).length;
+  const pendingWindow = state.pending.find((p) => p.kind === 'window');
+  const pendingStrict = state.pending.find((p) => p.kind === 'strict');
+  const strictWanted = state.strict && !pendingStrict;
+  const when = (at: number) =>
+    `${sameDate(at, now, tz) ? 'today' : 'tomorrow'} ${formatClock(at, tz)}`;
+
+  return (
+    <Screen underHeader>
+      <Text serif size={34} style={styles.title}>
+        Blocking
+      </Text>
+
+      <Card style={styles.status}>
+        <View style={styles.statusHead}>
+          <View style={[styles.dot, { backgroundColor: STATUS[status].color }]} />
+          <Label style={{ color: STATUS[status].color }}>{STATUS[status].label}</Label>
+        </View>
+        <Text serif size={40} tabular>
+          {headline}
+        </Text>
+        <DayBar window={window} now={now} timeZone={tz} boundaryHour={settings.dayBoundaryHour} />
+        <Text size={13} color={colors.muted}>
+          {snap.native
+            ? `${blockedToday} blocked today · Strict ${strictWanted ? 'on' : 'off'}`
+            : 'The blocker runs on the Android phone; here you can only try the screen.'}
+        </Text>
+        {status === 'off' ? (
+          <View style={styles.setup}>
+            <View style={styles.divider} />
+            {snap.canSwitch ? (
+              <Button
+                label="Turn on"
+                onPress={() => {
+                  if (!turnOnBlocker()) openBlockerSettings();
+                  setSnap(readBlocker(settings.timeZone));
+                }}
+              />
+            ) : (
+              <>
+                <Text size={14}>
+                  1. App settings: set battery to Unrestricted (vivo: allow background power use and
+                  autostart). Lock the app in Recents so clearing them doesn&apos;t stop it.
+                </Text>
+                <Text size={14}>
+                  2. Accessibility: open Focus Protocol blocker and switch it on. Greyed out? App
+                  settings › ⋮ › Allow restricted settings, then try again.
+                </Text>
+                <View style={styles.buttons}>
+                  <Button
+                    label="App settings"
+                    variant="secondary"
+                    style={styles.flex}
+                    onPress={() => Linking.openSettings()}
+                  />
+                  <Button label="Accessibility" style={styles.flex} onPress={openBlockerSettings} />
+                </View>
+              </>
+            )}
+          </View>
+        ) : null}
+      </Card>
+
+      <Label style={styles.section}>Sites</Label>
+      <Card style={styles.list}>
+        {state.sites.map((site) => {
+          const pending = state.pending.find((p) => p.kind === 'remove' && p.site === site);
+          return (
+            <View key={site} style={[styles.siteRow, styles.rowDivider]}>
+              <View style={styles.monogram}>
+                <Text serif size={19} color={pending ? colors.muted : colors.text}>
+                  {site.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.flex}>
+                <Text size={16} color={pending ? colors.muted : colors.text} numberOfLines={1}>
+                  {site}
+                </Text>
+                {pending ? (
+                  <Text size={13} color={colors.offTask}>
+                    Unblocks {when(pending.at)}
+                  </Text>
+                ) : null}
+              </View>
+              {pending ? (
+                <Chip
+                  label="Keep"
+                  variant="action"
+                  onPress={() => save(cancelPending(snap.state, pending, currentTime()))}
+                />
+              ) : (
+                <IconButton
+                  variant="chip"
+                  accessibilityLabel={`Remove ${site}`}
+                  onPress={() => save(removeSite(snap.state, site, snap.armed, currentTime()))}>
+                  <MinusIcon color={colors.text} size={16} />
+                </IconButton>
+              )}
+            </View>
+          );
+        })}
+        <View style={styles.addRow}>
+          <TextInput
+            value={draft}
+            onChangeText={(t) => {
+              setDraft(t);
+              setError(null);
+            }}
+            onSubmitEditing={onAdd}
+            placeholder="Add a site, like instagram.com"
+            placeholderTextColor={colors.muted}
+            selectionColor={colors.action}
+            keyboardAppearance="dark"
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            accessibilityLabel="Add a site"
+            style={styles.input}
+          />
+          <IconButton
+            variant={draft.trim() ? 'primary' : 'chip'}
+            accessibilityLabel="Add site"
+            onPress={onAdd}>
+            <PlusIcon color={draft.trim() ? colors.onLight : colors.muted} size={18} />
+          </IconButton>
+        </View>
+        {error ? (
+          <Text size={13} color={colors.offTask} style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
+      </Card>
+      <Text size={13} color={colors.muted} style={styles.note}>
+        Subdomains count too: youtube.com covers m.youtube.com. Add a path to block part of a site,
+        like youtube.com/shorts.
+      </Text>
+
+      <Label style={styles.section}>Apps</Label>
+      <Card style={styles.list}>
+        {state.apps.map((app) => {
+          const info = infos.get(app);
+          const name = info?.label ?? app;
+          const pending = state.pending.find((p) => p.kind === 'removeApp' && p.app === app);
+          return (
+            <View key={app} style={[styles.siteRow, styles.rowDivider]}>
+              {info?.icon ? (
+                <Image
+                  source={{ uri: info.icon }}
+                  style={[styles.appIcon, pending ? styles.faded : null]}
+                />
+              ) : (
+                <View style={styles.monogram}>
+                  <Text serif size={19} color={colors.muted}>
+                    {name.charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.flex}>
+                <Text size={16} color={pending ? colors.muted : colors.text} numberOfLines={1}>
+                  {name}
+                </Text>
+                {pending ? (
+                  <Text size={13} color={colors.offTask}>
+                    Unblocks {when(pending.at)}
+                  </Text>
+                ) : snap.native && !info ? (
+                  <Text size={13} color={colors.muted}>
+                    Not installed
+                  </Text>
+                ) : null}
+              </View>
+              {pending ? (
+                <Chip
+                  label="Keep"
+                  variant="action"
+                  onPress={() => save(cancelPending(snap.state, pending, currentTime()))}
+                />
+              ) : (
+                <IconButton
+                  variant="chip"
+                  accessibilityLabel={`Unblock ${name}`}
+                  onPress={() => save(removeApp(snap.state, app, snap.armed, currentTime()))}>
+                  <MinusIcon color={colors.text} size={16} />
+                </IconButton>
+              )}
+            </View>
+          );
+        })}
+        <PressableScale
+          onPress={() => setPicker({ open: true, key: (picker?.key ?? 0) + 1 })}
+          accessibilityRole="button"
+          accessibilityLabel="Block an app"
+          style={styles.siteRow}>
+          <View style={styles.monogram}>
+            <PlusIcon color={colors.action} size={16} />
+          </View>
+          <Text size={16} color={colors.action}>
+            Block an app
+          </Text>
+        </PressableScale>
+      </Card>
+
+      <Label style={styles.section}>Open window</Label>
+      <PressableScale
+        onPress={() => setSheet({ open: true, key: (sheet?.key ?? 0) + 1 })}
+        accessibilityRole="button"
+        accessibilityLabel={`Sites open ${windowLabel(window)}`}
+        accessibilityHint="Changes when the sites open">
+        <Card>
+          {window ? (
+            <View style={styles.times}>
+              <View style={styles.timeCol}>
+                <Label>Opens</Label>
+                <Text serif size={44} tabular>
+                  {window.start}
+                </Text>
+              </View>
+              <ArrowRightIcon color={colors.muted} size={20} />
+              <View style={[styles.timeCol, styles.end]}>
+                <Label>Closes</Label>
+                <Text serif size={44} tabular>
+                  {window.end}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <Text serif size={36}>
+              Never open
+            </Text>
+          )}
+          <Text size={13} color={colors.muted}>
+            {window
+              ? `${formatMinutes(windowMinutes(window))} a day · tap to change`
+              : 'Blocked all day · tap to change'}
+          </Text>
+          {pendingWindow?.kind === 'window' ? (
+            <View style={styles.pendingRow}>
+              <Text size={13} color={colors.offTask} style={styles.flex}>
+                {pendingWindow.window
+                  ? `${windowLabel(pendingWindow.window)} from ${when(pendingWindow.at)}`
+                  : `Never open from ${when(pendingWindow.at)}`}
+              </Text>
+              <Chip
+                label="Keep current"
+                variant="action"
+                onPress={() => save(cancelPending(snap.state, pendingWindow, currentTime()))}
+              />
+            </View>
+          ) : null}
+        </Card>
+      </PressableScale>
+
+      <Label style={styles.section}>Strict</Label>
+      <Card>
+        <View style={styles.strictRow}>
+          <View style={styles.flex}>
+            <Text size={16}>Lock the off switches</Text>
+            <Text size={13} color={colors.muted}>
+              While sites are blocked, Focus Protocol&apos;s App info, uninstall and its
+              Accessibility switch close as soon as they open.
+            </Text>
+          </View>
+          <Switch
+            value={strictWanted}
+            onValueChange={(v) => save(setStrict(snap.state, v, snap.armed, currentTime()))}
+            trackColor={{ false: colors.chipBorder, true: colors.good }}
+            thumbColor={colors.text}
+            ios_backgroundColor={colors.chipBorder}
+            accessibilityLabel="Strict"
+          />
+        </View>
+        {pendingStrict ? (
+          <Text size={13} color={colors.offTask}>
+            Stays on until {when(pendingStrict.at)}
+          </Text>
+        ) : null}
+      </Card>
+
+      {snap.armed ? (
+        <>
+          <Label style={styles.section}>How the lock works</Label>
+          <Card style={styles.rules}>
+            <View style={styles.ruleRow}>
+              <Text size={12} color={colors.good} style={styles.ruleTag}>
+                AT ONCE
+              </Text>
+              <Text size={14} style={styles.flex}>
+                Add a site or app, shorten the window, Strict on
+              </Text>
+            </View>
+            <View style={styles.ruleRow}>
+              <Text size={12} color={colors.offTask} style={styles.ruleTag}>
+                IN 24 H
+              </Text>
+              <Text size={14} style={styles.flex}>
+                Remove a site or app, lengthen the window, Strict off
+              </Text>
+            </View>
+            <Text size={13} color={colors.muted}>
+              The window runs on network time, so moving the phone&apos;s clock doesn&apos;t open
+              it. Safe mode always turns the blocker off.
+            </Text>
+          </Card>
+        </>
+      ) : (
+        <Text size={13} color={colors.muted} style={styles.note}>
+          Not running yet, so changes apply at once. Set the sites and the window, then turn it on;
+          from then on, loosening takes 24 hours.
+        </Text>
+      )}
+
+      {picker ? (
+        <AppPicker
+          key={picker.key}
+          visible={picker.open}
+          blocked={state.apps}
+          onClose={closePicker}
+          onClosed={() => setPicker(null)}
+          onPick={(app) => {
+            save(addApp(snap.state, app, currentTime()));
+            closePicker();
+          }}
+        />
+      ) : null}
+
+      {sheet ? (
+        <WindowSheet
+          key={sheet.key}
+          visible={sheet.open}
+          onClose={closeSheet}
+          onClosed={() => setSheet(null)}
+          current={window}
+          armed={snap.armed}
+          now={now}
+          timeZone={tz}
+          boundaryHour={settings.dayBoundaryHour}
+          onSave={(next) => {
+            save(setWindow(snap.state, next, snap.armed, currentTime()));
+            closeSheet();
+          }}
+        />
+      ) : null}
+    </Screen>
+  );
+}
+
+/** Same calendar date in `tz`. */
+function sameDate(a: number, b: number, tz: string) {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+  return f.format(a) === f.format(b);
+}
+
+const styles = StyleSheet.create({
+  title: {
+    paddingHorizontal: 4,
+  },
+  section: {
+    paddingTop: 6,
+    paddingHorizontal: 4,
+  },
+  note: {
+    paddingHorizontal: 4,
+  },
+  flex: {
+    flex: 1,
+  },
+  status: {
+    gap: 12,
+  },
+  statusHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  setup: {
+    gap: 10,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+  buttons: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  list: {
+    paddingVertical: 4,
+    gap: 0,
+  },
+  siteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 64,
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  appIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+  },
+  faded: {
+    opacity: 0.4,
+  },
+  monogram: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+    backgroundColor: colors.chip,
+  },
+  addRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+  },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+    borderRadius: 14,
+    backgroundColor: colors.chip,
+    color: colors.text,
+    fontFamily: fonts.sans400,
+    fontSize: 15,
+  },
+  error: {
+    paddingBottom: 10,
+  },
+  times: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  timeCol: {
+    gap: 2,
+  },
+  end: {
+    alignItems: 'flex-end',
+  },
+  pendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  strictRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rules: {
+    gap: 12,
+  },
+  ruleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 12,
+  },
+  ruleTag: {
+    width: 64,
+    letterSpacing: 1.2,
+  },
+});
