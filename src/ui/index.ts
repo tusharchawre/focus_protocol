@@ -42,3 +42,5 @@ export { UnderlineTabs } from './underline-tabs';
 export { NumberWheel, TimeRangeWheel, TimeWheel, Wheel, WheelFrame } from './wheel';
 export { colors, fonts, layout, radius } from './tokens';
 export { UndoToast } from './undo-toast';
+export { COLUMN, useWindowShape, type WindowShape } from './window-shape';
+export { DialogHost, showDialog } from './dialog';

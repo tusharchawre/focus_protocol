@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { applyImport, resolveImport } from '@/claude/apply-import';
 import { describeItem, type ImportItem, parseImport } from '@/claude/import-format';
@@ -14,7 +14,17 @@ import { useToday } from '@/hooks/use-today';
 import { goBack } from '@/navigation';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
-import { Button, Card, Checkbox, colors, haptic, PressableScale, Screen, Text } from '@/ui';
+import {
+  Button,
+  Card,
+  Checkbox,
+  colors,
+  haptic,
+  PressableScale,
+  Screen,
+  showDialog,
+  Text,
+} from '@/ui';
 
 type Loaded =
   | { state: 'empty' }
@@ -99,13 +109,13 @@ export default function ImportScreen() {
       try {
         await applyImport(db, chosen, resolved.habitIds, { today, note: loaded.note });
         haptic.success();
-        Alert.alert(
+        showDialog(
           'Imported',
           `${chosen.length} ${chosen.length === 1 ? 'change' : 'changes'} applied.`,
         );
         goBack();
       } catch (error) {
-        Alert.alert('Nothing was changed', String(error));
+        showDialog('Nothing was changed', String(error));
       }
     });
 

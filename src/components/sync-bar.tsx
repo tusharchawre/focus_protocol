@@ -6,7 +6,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSyncProgress } from '@/sync/use-sync-progress';
-import { colors, Text } from '@/ui';
+import { colors, motion, Text } from '@/ui';
 
 const count = (n: number) => n.toLocaleString('en-US');
 
@@ -17,8 +17,8 @@ export function SyncBar() {
   const share = Math.min(1, progress.done / progress.total);
   return (
     <Animated.View
-      entering={FadeIn}
-      exiting={FadeOut}
+      entering={motion.onNative(FadeIn)}
+      exiting={motion.onNative(FadeOut)}
       pointerEvents="none"
       style={[styles.wrap, { top: insets.top + 8 }]}
       accessibilityRole="progressbar"

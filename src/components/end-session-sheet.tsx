@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import Animated, { ReduceMotion, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 
 import type { GoalResult } from '@/db/repos/sessions';
@@ -12,9 +12,11 @@ import {
   colors,
   fonts,
   Label,
-  radius,
-  Text,
+  motion,
   PressableScale,
+  radius,
+  showDialog,
+  Text,
 } from '@/ui';
 
 const ENERGY = [
@@ -98,7 +100,7 @@ export function EndSessionSheet({
   const toGo = Math.max(0, quota - loggedToday - minutes);
 
   const confirmDiscard = () =>
-    Alert.alert('Discard this session?', `${minutes} min won't be logged.`, [
+    showDialog('Discard this session?', `${minutes} min won't be logged.`, [
       { text: 'Keep it', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: onDiscard },
     ]);
@@ -116,7 +118,7 @@ export function EndSessionSheet({
           </Text>
         </View>
         <Animated.View
-          entering={quotaHit ? badgePop : undefined}
+          entering={quotaHit ? motion.onNative(badgePop) : undefined}
           style={[styles.badge, quotaHit ? styles.badgeHit : styles.badgeOpen]}>
           {quotaHit ? <CheckIcon size={14} color={colors.goodSoftText} strokeWidth={2.8} /> : null}
           <Text

@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { exportBackup, InvalidBackupError, listDailyBackups, restoreFromFile } from '@/db/backup';
 import { useDbQuery } from '@/db/use-db-query';
@@ -15,7 +15,17 @@ import { useSettings } from '@/settings/provider';
 import { useMockModeValue } from '@/tracking/mock-mode';
 import { useTracking } from '@/tracking/provider';
 import { formatDayLabel } from '@/time';
-import { Card, ChevronRightIcon, colors, Label, Screen, Text, PressableScale, haptic } from '@/ui';
+import {
+  Card,
+  ChevronRightIcon,
+  colors,
+  haptic,
+  Label,
+  PressableScale,
+  Screen,
+  showDialog,
+  Text,
+} from '@/ui';
 
 /** Settings (gear on Today): blocking, app tags, backup and restore, and every setting. */
 export default function SettingsScreen() {
@@ -38,7 +48,7 @@ export default function SettingsScreen() {
       try {
         await exportBackup(db, today);
       } catch (error) {
-        Alert.alert('Export failed', String(error));
+        showDialog('Export failed', String(error));
       } finally {
         setBusy(null);
       }
@@ -51,7 +61,7 @@ export default function SettingsScreen() {
       });
       if (result.canceled) return;
       const file = result.assets[0];
-      Alert.alert(
+      showDialog(
         'Replace all data?',
         `Everything in the app will be replaced with “${file.name}”. Your current data is saved first as a safety copy.`,
         [
@@ -67,9 +77,9 @@ export default function SettingsScreen() {
                   // The restored data has no phone events yet: pull the last week now.
                   refreshTracking();
                   haptic.success();
-                  Alert.alert('Restored', 'Your data now comes from the backup.');
+                  showDialog('Restored', 'Your data now comes from the backup.');
                 } catch (error) {
-                  Alert.alert(
+                  showDialog(
                     'Restore failed',
                     error instanceof InvalidBackupError
                       ? error.message

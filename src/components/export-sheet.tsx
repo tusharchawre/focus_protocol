@@ -1,6 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { exportMarkdown } from '@/claude/load-export';
 import { shareExport } from '@/claude/share-export';
@@ -8,7 +8,17 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useSettings } from '@/settings/provider';
 import { useTracking } from '@/tracking/provider';
 import { addDays, type Day, formatDayLabel } from '@/time';
-import { BottomSheet, Button, Chip, colors, MinusIcon, PlusIcon, PressableScale, Text } from '@/ui';
+import {
+  BottomSheet,
+  Button,
+  Chip,
+  colors,
+  MinusIcon,
+  PlusIcon,
+  PressableScale,
+  showDialog,
+  Text,
+} from '@/ui';
 
 type Range = '7d' | '30d' | 'week' | 'custom';
 
@@ -61,7 +71,7 @@ export function ExportSheet({
         await shareExport(markdown, chosen);
         onClose();
       } catch (error) {
-        Alert.alert('Export failed', String(error));
+        showDialog('Export failed', String(error));
       } finally {
         setBusy(false);
       }

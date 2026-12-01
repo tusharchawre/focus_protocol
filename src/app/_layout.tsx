@@ -20,7 +20,7 @@ import { MockModeProvider } from '@/tracking/mock-mode';
 import { cleanupMockDatabases, type MockMode, readMockMode } from '@/tracking/mode';
 import { TrackingProvider } from '@/tracking/provider';
 import { SettingsProvider } from '@/settings/provider';
-import { colors } from '@/ui';
+import { COLUMN, colors, DialogHost, useWindowShape } from '@/ui';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -86,6 +86,12 @@ function App({
   setMockMode: (mode: MockMode | null) => void;
 }) {
   const databaseName = mockMode?.database ?? DATABASE_NAME;
+  // The Mac window: each pushed screen in a centred column (the tabs lay out their own).
+  const shape = useWindowShape();
+  const column =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: COLUMN[shape], alignSelf: 'center' } as const)
+      : null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
@@ -113,14 +119,20 @@ function App({
                       animation: 'slide_from_right',
                       gestureEnabled: true,
                       fullScreenGestureEnabled: true,
-                      contentStyle: { backgroundColor: colors.background },
+                      contentStyle: { backgroundColor: colors.background, ...column },
                       headerBackTitle: 'Back',
                       headerStyle: { backgroundColor: colors.background },
                       headerShadowVisible: false,
                       headerTintColor: colors.text,
                       headerLeft: Platform.OS === 'web' ? () => <WebBack /> : undefined,
                     }}>
-                    <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="(tabs)"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: colors.background },
+                      }}
+                    />
                     <Stack.Screen name="add-habit" />
                     <Stack.Screen name="session" />
                     <Stack.Screen name="log-session" />
@@ -148,13 +160,14 @@ function App({
                         sheetAllowedDetents: [0.92],
                         sheetGrabberVisible: true,
                         sheetCornerRadius: 28,
-                        contentStyle: { backgroundColor: colors.card },
+                        contentStyle: { backgroundColor: colors.card, ...column },
                       }}
                     />
                     <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="ui-kit" options={{ headerShown: true, title: 'UI kit' }} />
                   </Stack>
                   <SyncBar />
+                  <DialogHost />
                 </TrackingProvider>
               </SettingsProvider>
             </SQLiteProvider>

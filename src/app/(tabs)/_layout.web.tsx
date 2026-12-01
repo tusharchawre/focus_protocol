@@ -1,11 +1,12 @@
-// The Mac app (web): native tabs render as a pill at the top on web, so the Mac gets the
-// phone's floating tab bar at the bottom instead, built from expo-router's headless tabs.
+// The Mac app (web): native tabs render as a pill at the top on web, so the Mac builds its own
+// from expo-router's headless tabs. A tall window gets the phone's floating tab bar at the
+// bottom; a wide one gets a sidebar, with the screen in a centred column beside it.
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { colors, fonts } from '@/ui';
+import { COLUMN, colors, fonts, useWindowShape } from '@/ui';
 
 type IconProps = { color: string };
 
@@ -65,54 +66,79 @@ function ChartIcon({ color }: IconProps) {
   );
 }
 
-type TabButtonProps = TabTriggerSlotProps & { label: string; Icon: ComponentType<IconProps> };
+type TabButtonProps = TabTriggerSlotProps & {
+  label: string;
+  Icon: ComponentType<IconProps>;
+  side: boolean;
+};
 
-function TabButton({ label, Icon, isFocused, ...props }: TabButtonProps) {
+function TabButton({ label, Icon, isFocused, side, ...props }: TabButtonProps) {
   const color = isFocused ? colors.text : colors.muted;
   return (
     <Pressable
       {...props}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
-      style={[styles.tab, isFocused && styles.tabFocused]}>
+      style={({ hovered }) => [
+        side ? styles.sideTab : styles.tab,
+        isFocused ? (side ? styles.sideFocused : styles.tabFocused) : hovered && styles.hovered,
+      ]}>
       <Icon color={color} />
-      <Text style={[styles.label, { color }]}>{label}</Text>
+      <Text style={[side ? styles.sideLabel : styles.label, { color }]}>{label}</Text>
     </Pressable>
   );
 }
 
+const TABS = [
+  { name: 'index', href: '/', label: 'Today', Icon: SunIcon },
+  { name: 'habits', href: '/habits', label: 'Habits', Icon: CheckCircleIcon },
+  { name: 'journal', href: '/journal', label: 'Journal', Icon: BookIcon },
+  { name: 'review', href: '/review', label: 'Review', Icon: ChartIcon },
+] as const;
+
 export default function TabLayout() {
+  const side = useWindowShape() === 'landscape';
+  const list = (
+    <TabList asChild>
+      <View style={side ? styles.sidebar : styles.bar}>
+        {side ? (
+          <Text style={styles.brand} numberOfLines={1}>
+            Focus Protocol
+          </Text>
+        ) : null}
+        {TABS.map(({ name, href, label, Icon }) => (
+          <TabTrigger key={name} name={name} href={href} asChild>
+            <TabButton label={label} Icon={Icon} side={side} />
+          </TabTrigger>
+        ))}
+      </View>
+    </TabList>
+  );
+  // Bounded, so each tab's ScrollView scrolls instead of growing past the window.
+  const slot = (
+    <View style={styles.slotWrap}>
+      <TabSlot style={[styles.slot, { maxWidth: COLUMN[side ? 'landscape' : 'portrait'] }]} />
+    </View>
+  );
   return (
-    <Tabs style={styles.root}>
-      <TabSlot style={styles.slot} />
-      <TabList asChild>
-        <View style={styles.bar}>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton label="Today" Icon={SunIcon} />
-          </TabTrigger>
-          <TabTrigger name="habits" href="/habits" asChild>
-            <TabButton label="Habits" Icon={CheckCircleIcon} />
-          </TabTrigger>
-          <TabTrigger name="journal" href="/journal" asChild>
-            <TabButton label="Journal" Icon={BookIcon} />
-          </TabTrigger>
-          <TabTrigger name="review" href="/review" asChild>
-            <TabButton label="Review" Icon={ChartIcon} />
-          </TabTrigger>
-        </View>
-      </TabList>
+    <Tabs style={[styles.root, side && styles.row]}>
+      {side ? list : slot}
+      {side ? slot : list}
     </Tabs>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  // Bounded, so each tab's ScrollView scrolls instead of growing past the window.
-  slot: { flex: 1, minHeight: 0 },
+  row: { flexDirection: 'row' },
+  slotWrap: { flex: 1, minHeight: 0, minWidth: 0, alignItems: 'center' },
+  slot: { flex: 1, minHeight: 0, width: '100%' },
   bar: {
     flexDirection: 'row',
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: COLUMN.portrait - 32,
     height: 64,
-    marginHorizontal: 16,
     marginTop: 8,
     marginBottom: 16,
     padding: 6,
@@ -123,5 +149,34 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 26 },
   tabFocused: { backgroundColor: colors.background },
+  hovered: { backgroundColor: colors.card },
   label: { fontFamily: fonts.sans500, fontSize: 11 },
+  sidebar: {
+    // TabList lays out in a row by default.
+    flexDirection: 'column',
+    justifyContent: 'flex-start',
+    width: 208,
+    paddingHorizontal: 12,
+    paddingTop: 20,
+    gap: 4,
+    borderRightWidth: 1,
+    borderRightColor: colors.divider,
+  },
+  brand: {
+    fontFamily: fonts.serif,
+    fontSize: 24,
+    color: colors.text,
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+  },
+  sideTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    height: 44,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  sideFocused: { backgroundColor: colors.chip },
+  sideLabel: { fontFamily: fonts.sans500, fontSize: 15 },
 });

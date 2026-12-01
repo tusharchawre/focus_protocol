@@ -22,3 +22,27 @@ if (typeof g.requestIdleCallback !== 'function') {
   };
   g.cancelIdleCallback = (handle) => clearTimeout(handle);
 }
+
+// The Mac window: feel like a Mac app, not a web page. Buttons show the pointer, labels don't
+// highlight when dragged across (inputs and selectable text still do), and scrollbars are slim.
+if (typeof document !== 'undefined' && !document.getElementById('fp-mac-css')) {
+  const style = document.createElement('style');
+  style.id = 'fp-mac-css';
+  style.textContent = `
+    body { user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
+    input, textarea, [contenteditable], [data-selectable], [style*="user-select: text"] {
+      user-select: text; -webkit-user-select: text;
+    }
+    [role="button"], [role="tab"], [role="link"], [role="switch"], [role="checkbox"], [tabindex="0"], a, button {
+      cursor: pointer;
+    }
+    [aria-disabled="true"] { cursor: default; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #444444; }
+    *:focus { outline: none; }
+    *:focus-visible { outline: 2px solid #5B9BF5; outline-offset: 2px; }
+  `;
+  document.head.appendChild(style);
+}

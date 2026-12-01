@@ -1,5 +1,6 @@
 // Shared motion presets. Subtle and consistent: 150–250ms, no bounce on anything large, and
 // every animation respects the system Reduce Motion setting (ReduceMotion.System → instant).
+import { Platform } from 'react-native';
 import {
   Easing,
   FadeInDown,
@@ -11,6 +12,16 @@ import {
   type WithSpringConfig,
   type WithTimingConfig,
 } from 'react-native-reanimated';
+
+/**
+ * The Mac window (web): no layout animations. Reanimated's web entering animations leave the
+ * view at `visibility: hidden` until they run, and in WebKit they sometimes never do (Today's
+ * header stayed invisible), so on web views simply appear.
+ */
+const web = Platform.OS === 'web';
+const onNative = <T>(animation: T): T | undefined => (web ? undefined : animation);
+
+export { onNative };
 
 export const durations = {
   fast: 150,
@@ -54,29 +65,39 @@ export const springs = {
 } satisfies Record<string, WithSpringConfig>;
 
 /** Cards resizing / reordering. */
-export const layout = LinearTransition.duration(durations.base)
-  .easing(Easing.out(Easing.cubic))
-  .reduceMotion(ReduceMotion.System);
+export const layout = onNative(
+  LinearTransition.duration(durations.base)
+    .easing(Easing.out(Easing.cubic))
+    .reduceMotion(ReduceMotion.System),
+);
 
-export const fadeOut = FadeOut.duration(durations.fast).reduceMotion(ReduceMotion.System);
+export const fadeOut = onNative(FadeOut.duration(durations.fast).reduceMotion(ReduceMotion.System));
 
 /** Staggered entrance for the nth card/row on first load. */
 export const enterItem = (index: number) =>
-  FadeInDown.duration(durations.slow)
-    .delay(index * STAGGER_MS)
-    .reduceMotion(ReduceMotion.System);
+  onNative(
+    FadeInDown.duration(durations.slow)
+      .delay(index * STAGGER_MS)
+      .reduceMotion(ReduceMotion.System),
+  );
 
 /** Toasts sliding in from / out to the bottom. */
-export const toastIn = SlideInDown.duration(durations.slow)
-  .easing(Easing.out(Easing.cubic))
-  .reduceMotion(ReduceMotion.System);
-export const toastOut = SlideOutDown.duration(durations.base).reduceMotion(ReduceMotion.System);
+export const toastIn = onNative(
+  SlideInDown.duration(durations.slow)
+    .easing(Easing.out(Easing.cubic))
+    .reduceMotion(ReduceMotion.System),
+);
+export const toastOut = onNative(
+  SlideOutDown.duration(durations.base).reduceMotion(ReduceMotion.System),
+);
 
 /**
  * A changed number rolling in from below (the count habit's tick). `distance` is how far it
  * travels: about a fifth of the font size reads as a roll without looking like a jump.
  */
 export const digitIn = (distance = 8) =>
-  FadeInDown.duration(durations.fast)
-    .withInitialValues({ transform: [{ translateY: distance }] })
-    .reduceMotion(ReduceMotion.System);
+  onNative(
+    FadeInDown.duration(durations.fast)
+      .withInitialValues({ transform: [{ translateY: distance }] })
+      .reduceMotion(ReduceMotion.System),
+  );
