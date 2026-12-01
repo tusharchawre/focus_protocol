@@ -25,12 +25,7 @@ import {
 } from '@/components/unconfirmed';
 import { dayWindow } from '@/tracking/derive';
 import { useSettings } from '@/settings/provider';
-import {
-  appRows,
-  asOfSameTime,
-  longestFocus,
-  medianScreenSession,
-} from '@/tracking/report';
+import { appRows, asOfSameTime, longestFocus, medianScreenSession } from '@/tracking/report';
 import { type DayReport, useAppNames, useDayReport } from '@/tracking/use-day-report';
 import { formatClock, formatDayLabel } from '@/time';
 import { colors, Text } from '@/ui';
@@ -521,7 +516,6 @@ const CLASS_COLOR = {
   junk: colors.offTaskSoftText,
 } as const;
 
-
 function sessionLength(msValue: number) {
   const s = Math.round(msValue / 1000);
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
@@ -535,7 +529,8 @@ function shortRange(start: number, end: number, timeZone: string) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.card,
+    // A sheet on the phone; a page on the Mac, black like the rest.
+    backgroundColor: Platform.OS === 'web' ? colors.background : colors.card,
   },
   content: {
     paddingTop: Platform.OS === 'ios' ? 24 : 10,

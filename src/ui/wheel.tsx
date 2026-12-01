@@ -1,5 +1,11 @@
-import { useEffect, useRef } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
+import { type JSX, useEffect, useRef } from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -13,6 +19,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { haptic } from './haptics';
+import { ChevronDownIcon, ChevronUpIcon } from './icons';
 import { Text } from './text';
 import { colors } from './tokens';
 
@@ -20,6 +27,8 @@ const ROW = 44;
 const VISIBLE = 5;
 const PAD = ROW * Math.floor(VISIBLE / 2);
 const HEIGHT = ROW * VISIBLE;
+/** The Mac's step arrows above and below the band. */
+const ARROW = 32;
 
 type WheelProps<T> = {
   items: readonly T[];
@@ -36,7 +45,7 @@ type WheelProps<T> = {
  * One drum of an iOS-style picker: rows tilt and fade away from the middle, snap to a row, and
  * tick as they pass the middle. The frame (WheelFrame) draws the selection band behind.
  */
-export function Wheel<T>({
+function DrumWheel<T>({
   items,
   index,
   onChange,
@@ -162,11 +171,129 @@ function Row({
   );
 }
 
+/** react-native-web's data-* attribute (untyped): the window's CSS gives it a hover tint. */
+const HOVER = { dataSet: { fpHover: 'true' } } as object;
+
+/** Scroll this far (trackpad pixels) for one step on the Mac. */
+const WHEEL_STEP = 36;
+
+/**
+ * The Mac window's version of a wheel: the value on the band with arrows above and below. Click
+ * the arrows, scroll over it, or focus it and use the arrow keys (up is more, like a Mac
+ * stepper). Wraps around at the ends.
+ */
+function StepWheel<T>({
+  items,
+  index,
+  onChange,
+  render,
+  width,
+  size = 30,
+  accessibilityLabel,
+}: WheelProps<T>) {
+  const ref = useRef<View>(null);
+  const up = useRef<View>(null);
+  const down = useRef<View>(null);
+  // Where the value is, moved at once on each step: two quick clicks make two steps even
+  // before the parent re-renders.
+  const pos = useRef(index);
+  const latest = useRef({ onChange, count: items.length });
+  useEffect(() => {
+    pos.current = index;
+  }, [index]);
+  useEffect(() => {
+    latest.current = { onChange, count: items.length };
+  });
+  const step = (by: number) => {
+    const { onChange: change, count } = latest.current;
+    pos.current = (((pos.current + by) % count) + count) % count;
+    change(pos.current);
+  };
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  });
+
+  useEffect(() => {
+    const node = ref.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+    let pending = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      pending += e.deltaY;
+      while (Math.abs(pending) >= WHEEL_STEP) {
+        stepRef.current(pending > 0 ? -1 : 1);
+        pending -= Math.sign(pending) * WHEEL_STEP;
+      }
+    };
+    // On the window, before the page's own key handling (which swallows arrow keys).
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.target instanceof Node) || !node.contains(e.target)) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        stepRef.current(e.key === 'ArrowUp' ? 1 : -1);
+      }
+    };
+    // Plain DOM clicks: react-native-web's Pressable drops repeat presses here.
+    const upNode = up.current as unknown as HTMLElement | null;
+    const downNode = down.current as unknown as HTMLElement | null;
+    const onUp = () => stepRef.current(1);
+    const onDown = () => stepRef.current(-1);
+    node.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey, true);
+    upNode?.addEventListener('click', onUp);
+    downNode?.addEventListener('click', onDown);
+    return () => {
+      node.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey, true);
+      upNode?.removeEventListener('click', onUp);
+      downNode?.removeEventListener('click', onDown);
+    };
+  }, []);
+
+  return (
+    <View
+      ref={ref}
+      style={[styles.stepper, { width }]}
+      focusable
+      accessibilityRole="adjustable"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ text: render(items[index]) }}>
+      <View
+        ref={up}
+        accessibilityRole="button"
+        accessibilityLabel={`${accessibilityLabel}, up`}
+        {...HOVER}
+        style={styles.arrow}>
+        <ChevronUpIcon color={colors.muted} />
+      </View>
+      <View style={styles.row}>
+        <Text serif size={size} tabular>
+          {render(items[index])}
+        </Text>
+      </View>
+      <View
+        ref={down}
+        accessibilityRole="button"
+        accessibilityLabel={`${accessibilityLabel}, down`}
+        {...HOVER}
+        style={styles.arrow}>
+        <ChevronDownIcon color={colors.muted} />
+      </View>
+    </View>
+  );
+}
+
+/** An iOS drum on the phone; arrows, scroll and keys on the Mac. */
+export const Wheel: <T>(props: WheelProps<T>) => JSX.Element =
+  Platform.OS === 'web' ? StepWheel : DrumWheel;
+
 /** The picker's frame: one selection band behind the middle row of every wheel inside. */
 export function WheelFrame({ children }: { children: React.ReactNode }) {
+  const web = Platform.OS === 'web';
   return (
-    <View style={styles.frame}>
-      <View pointerEvents="none" style={styles.band} />
+    <View style={[styles.frame, web && styles.stepFrame]}>
+      <View pointerEvents="none" style={[styles.band, web && styles.stepBand]} />
       {children}
     </View>
   );
@@ -336,6 +463,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stepper: {
+    alignItems: 'center',
+  },
+  arrow: {
+    width: '100%',
+    height: ARROW,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+  },
+  stepFrame: {
+    height: ROW + ARROW * 2,
+  },
+  stepBand: {
+    top: ARROW,
   },
   band: {
     position: 'absolute',

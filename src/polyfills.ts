@@ -37,9 +37,11 @@ if (typeof document !== 'undefined' && !document.getElementById('fp-mac-css')) {
       cursor: pointer;
     }
     [aria-disabled="true"] { cursor: default; }
+    [data-fp-hover]:hover { background-color: #1F1F1F; }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
+    *:hover::-webkit-scrollbar-thumb { background: #2A2A2A; }
     ::-webkit-scrollbar-thumb:hover { background: #444444; }
     *:focus { outline: none; }
     *:focus-visible { outline: 2px solid #5B9BF5; outline-offset: 2px; }

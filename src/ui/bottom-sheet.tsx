@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -38,7 +38,7 @@ const SNAP_BACK = springs.settle;
  * fades in. Always close it by setting `visible` to false and wait for `onClosed` before
  * unmounting the owner. Unmounting an open Modal can leave a stuck dimmed window on Android.
  */
-export function BottomSheet({ visible, onClose, onClosed, children, gap = 16 }: BottomSheetProps) {
+function PhoneSheet({ visible, onClose, onClosed, children, gap = 16 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
   const progress = useSharedValue(0);
   // How far the user has dragged the sheet down (0 when resting open).
@@ -138,6 +138,68 @@ export function BottomSheet({ visible, onClose, onClosed, children, gap = 16 }: 
   );
 }
 
+/**
+ * The Mac window: a centred panel instead of a sheet from the bottom. Same props and the same
+ * close contract (visible → false, then onClosed). Esc and a click outside
+ * close it; long content scrolls inside.
+ */
+function MacPanel({ visible, onClose, onClosed, children, gap = 16 }: BottomSheetProps) {
+  const [mounted, setMounted] = useState(visible);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setMounted(true);
+  }
+  const onClosedRef = useRef(onClosed);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onClosedRef.current = onClosed;
+    onCloseRef.current = onClose;
+  });
+
+  // Appears and goes at once (WebKit can leave CSS transitions unfinished); onClosed after.
+  useEffect(() => {
+    if (visible || !mounted) return;
+    const t = setTimeout(() => {
+      setMounted(false);
+      onClosedRef.current?.();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [visible, mounted]);
+
+  useEffect(() => {
+    if (!visible || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [visible]);
+
+  return (
+    <Modal visible={mounted && visible} transparent animationType="none" onRequestClose={onClose}>
+      <View style={styles.panelRoot}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, styles.backdrop]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
+        <View style={styles.panel}>
+          <ScrollView contentContainerStyle={[styles.panelContent, { gap }]}>{children}</ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** A sheet from the bottom on the phone; a centred panel in the Mac window. */
+export const BottomSheet = Platform.OS === 'web' ? MacPanel : PhoneSheet;
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -154,6 +216,25 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingTop: 10,
     paddingHorizontal: 18,
+  },
+  panelRoot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  panel: {
+    width: '100%',
+    maxWidth: 480,
+    maxHeight: '85%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+  },
+  panelContent: {
+    padding: 20,
   },
   handle: {
     width: 40,

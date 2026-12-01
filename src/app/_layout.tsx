@@ -12,7 +12,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { BootSplash } from '@/components/boot-splash';
 import { SyncBar } from '@/components/sync-bar';
-import { WebBack } from '@/components/web-back';
+import { WebHeader } from '@/components/web-back';
 import { useMacSync } from '@/sync/use-mac-sync';
 import { DATABASE_NAME, migrate } from '@/db/migrate';
 import { useDailyBackup } from '@/db/use-daily-backup';
@@ -124,7 +124,7 @@ function App({
                       headerStyle: { backgroundColor: colors.background },
                       headerShadowVisible: false,
                       headerTintColor: colors.text,
-                      headerLeft: Platform.OS === 'web' ? () => <WebBack /> : undefined,
+                      header: Platform.OS === 'web' ? () => <WebHeader /> : undefined,
                     }}>
                     <Stack.Screen
                       name="(tabs)"
@@ -160,7 +160,11 @@ function App({
                         sheetAllowedDetents: [0.92],
                         sheetGrabberVisible: true,
                         sheetCornerRadius: 28,
-                        contentStyle: { backgroundColor: colors.card, ...column },
+                        // The Mac shows it as a page: black like the others, not the phone sheet's grey.
+                        contentStyle: {
+                          backgroundColor: Platform.OS === 'web' ? colors.background : colors.card,
+                          ...column,
+                        },
                       }}
                     />
                     <Stack.Screen name="manage-habits" options={{ headerShown: true, title: '' }} />

@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Svg, { Defs, Line, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
 
 import type { HourBar } from '@/tracking/report';
@@ -304,7 +304,10 @@ function MaybeReveal({
 }) {
   if (!id) return children;
   return (
-    <ChartReveal id={id} width={width} background={colors.card}>
+    <ChartReveal
+      id={id}
+      width={width}
+      background={Platform.OS === 'web' ? colors.background : colors.card}>
       {children}
     </ChartReveal>
   );

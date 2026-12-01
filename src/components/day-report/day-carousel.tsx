@@ -1,6 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -9,6 +9,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -145,11 +146,32 @@ export function DayCarousel({
           </Page>
         ))}
       </Animated.ScrollView>
-      <View pointerEvents="none" style={styles.dots}>
-        {pages.map((i) => (
-          <Dot key={i} index={i} width={width} x={x} />
-        ))}
-      </View>
+      {Platform.OS === 'web' ? (
+        // The Mac window: no swiping with a mouse, so the dots are buttons.
+        <View style={styles.dots}>
+          {pages.map((i) => (
+            <Pressable
+              key={i}
+              accessibilityRole="button"
+              accessibilityLabel={DAY_TYPES[i].type === 'normal' ? 'Judged day' : DAY_TYPES[i].name}
+              hitSlop={10}
+              style={styles.dotButton}
+              onPress={() => {
+                scroll.current?.scrollTo({ x: i * width, animated: true });
+                x.set(withTiming(i * width));
+                landed(i);
+              }}>
+              <Dot index={i} width={width} x={x} />
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <View pointerEvents="none" style={styles.dots}>
+          {pages.map((i) => (
+            <Dot key={i} index={i} width={width} x={x} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -260,6 +282,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  dotButton: {
+    height: 20,
+    justifyContent: 'center',
   },
   dot: {
     height: 4,
