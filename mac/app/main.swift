@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private var webView: WKWebView?
     private var quitting = false
+    /// The page the window opens on: "" for Today, "mac" for pairing.
+    private var startPath = ""
     private var restarts = 0
     private let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     private let stateItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
@@ -32,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(withTitle: "Open Focus Protocol", action: #selector(openWindow), keyEquivalent: "o").target = self
+        menu.addItem(withTitle: "Pair your phone…", action: #selector(openPairing), keyEquivalent: "p").target = self
         menu.addItem(.separator())
         stateItem.isEnabled = false
         menu.addItem(stateItem)
@@ -103,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if (response as? HTTPURLResponse)?.statusCode == 200 {
-                    self.webView?.load(URLRequest(url: appURL))
+                    self.webView?.load(URLRequest(url: appURL.appendingPathComponent(self.startPath)))
                 } else if attempt < 60 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                         self.loadWhenReady(attempt: attempt + 1)
@@ -148,6 +151,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
         NSApp.mainMenu = main
+    }
+
+    /// Settings › Mac in the window: the QR the phone scans.
+    @objc private func openPairing() {
+        if window == nil {
+            startPath = "mac"
+            openWindow()
+        } else {
+            openWindow()
+            webView?.load(URLRequest(url: appURL.appendingPathComponent("mac")))
+        }
     }
 
     @objc private func reload() {
