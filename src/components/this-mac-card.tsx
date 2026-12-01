@@ -1,8 +1,8 @@
-// The Mac's Today: the phone's day above (synced), and this card with the Mac's own: screen time,
-// Junk time, the first Junk and the top apps and sites today. Web (the Mac app) only.
+// The Mac's own day on Today, on both devices (the Mac's events reach the phone by sync): screen
+// time, Junk time, the first Junk and the top apps and sites today.
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { parseState } from '@/blocker/model';
 import { subscribeDbChanges } from '@/db/events';
@@ -68,10 +68,12 @@ export function ThisMacCard({ day }: { day: Day }) {
 
   return (
     <Card style={styles.card}>
-      <Label>This Mac</Label>
+      <Label>{Platform.OS === 'web' ? 'This Mac' : 'Mac'}</Label>
       {mac.screenMinutes === 0 ? (
         <Text size={14} color={colors.muted}>
-          Nothing on this Mac yet today.
+          {Platform.OS === 'web'
+            ? 'Nothing on this Mac yet today.'
+            : 'Nothing on the Mac yet today.'}
         </Text>
       ) : (
         <>

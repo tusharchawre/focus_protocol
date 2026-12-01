@@ -23,7 +23,11 @@ export type BlockerState = {
   sites: string[];
   /** Package names of apps blocked outside the window, e.g. com.google.android.youtube. */
   apps: string[];
-  /** Sites from `sites` whose names never show: masked in lists, unnamed on the block page. */
+  /**
+   * A private site's first letter, by its fingerprint ('#…' in `sites`): the one hint shown in
+   * the list. The name itself is never kept.
+   */
+  hints?: Record<string, string>;
   /** When the sites open each day; null: never. */
   window: BlockWindow | null;
   /** Covers this app's Accessibility page, App info and uninstall while sites are blocked. */
@@ -142,6 +146,7 @@ export function settle(state: BlockerState, now: number): BlockerState {
   return {
     ...state,
     sites,
+    hints: keepHints(state.hints, sites),
     apps,
     window,
     strict,
@@ -166,6 +171,7 @@ export function addSite(
   const s = settle(state, now);
   return {
     ...s,
+    ...(options.private ? { hints: { ...s.hints, [site]: normal.charAt(0) } } : {}),
     sites: s.sites.includes(site) ? s.sites : [...s.sites, site],
     pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
   };
@@ -201,6 +207,10 @@ export function removeSite(
     return {
       ...s,
       sites: s.sites.filter((x) => x !== site),
+      hints: keepHints(
+        s.hints,
+        s.sites.filter((x) => x !== site),
+      ),
       pending: s.pending.filter((p) => !(p.kind === 'remove' && p.site === site)),
     };
   }
@@ -294,11 +304,19 @@ export function parseState(json: string | null, tz: string): BlockerState {
         : [],
     );
     const hide = (site: string) => (old.has(site) ? hiddenSite(site) : site);
+    const hints: Record<string, string> = {};
+    if (raw.hints && typeof raw.hints === 'object') {
+      for (const [fp, letter] of Object.entries(raw.hints)) {
+        if (typeof letter === 'string') hints[fp] = letter.slice(0, 1);
+      }
+    }
+    for (const site of old) hints[hiddenSite(site)] = site.charAt(0);
     return {
       v: 1,
       sites: Array.isArray(raw.sites)
         ? raw.sites.filter((s): s is string => typeof s === 'string').map(hide)
         : [],
+      ...(Object.keys(hints).length ? { hints } : {}),
       apps: Array.isArray(raw.apps)
         ? raw.apps.filter((a) => typeof a === 'string')
         : defaultState(tz).apps,
@@ -352,6 +370,17 @@ export function windowSegments(
       [0, e],
     ] as [number, number][]
   ).filter(([a, b]) => b > a);
+}
+
+/** Only the hints of private sites still listed. */
+function keepHints(hints: Record<string, string> | undefined, sites: string[]) {
+  if (!hints) return undefined;
+  return Object.fromEntries(Object.entries(hints).filter(([fp]) => sites.includes(fp)));
+}
+
+/** A private site's one letter, or '•' when there is none. */
+export function privateHint(state: BlockerState, site: string): string {
+  return state.hints?.[site]?.toUpperCase() ?? '•';
 }
 
 /** A private site: on the list only as its fingerprint. */

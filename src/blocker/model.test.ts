@@ -24,6 +24,7 @@ import {
   removeSite,
   setStrict,
   setWindow,
+  privateHint,
   settle,
   strictLock,
   windowMinutes,
@@ -216,10 +217,12 @@ describe('private sites', () => {
     expect(blockedBy(s.sites, 'https://www.secret.example/x')).toBe(fp);
     expect(blockedBy(s.sites, 'https://m.secret.example/')).toBe(fp);
     expect(blockedBy(s.sites, 'https://notsecret.example/')).toBeNull();
+    expect(privateHint(s, fp)).toBe('S');
     const removing = removeSite(s, fp, true, NOW);
     expect(removing.sites).toContain(fp);
     const gone = settle(removing, NOW + LOOSEN_DELAY_MS);
     expect(gone.sites).not.toContain(fp);
+    expect(gone.hints).toEqual({});
   });
 
   test('an older save with plain private names turns them into fingerprints', () => {
@@ -231,6 +234,7 @@ describe('private sites', () => {
     };
     const s = parseState(JSON.stringify(old), TZ);
     expect(s.sites).toEqual(['youtube.com', hiddenSite('secret.example')]);
+    expect(privateHint(s, hiddenSite('secret.example'))).toBe('S');
     expect(s.pending).toEqual([
       { at: NOW + 1, kind: 'remove', site: hiddenSite('secret.example') },
     ]);

@@ -16,6 +16,7 @@ import {
   addApp,
   addSites,
   isPrivate,
+  privateHint,
   type BlockerState,
   cancelPending,
   isOpenAt,
@@ -565,7 +566,7 @@ function SiteList({
           <View key={site} style={[styles.siteRow, styles.rowDivider]}>
             <View style={styles.monogram}>
               <Text serif size={19} color={pending || hidden ? colors.muted : colors.text}>
-                {hidden ? '•' : site.charAt(0).toUpperCase()}
+                {hidden ? privateHint(state, site) : site.charAt(0).toUpperCase()}
               </Text>
             </View>
             <View style={styles.flex}>
