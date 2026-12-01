@@ -2,7 +2,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 
 import { exportBackup, InvalidBackupError, listDailyBackups, restoreFromFile } from '@/db/backup';
 import { useDbQuery } from '@/db/use-db-query';
@@ -23,7 +22,6 @@ import {
   haptic,
   Label,
   PressableScale,
-  radius,
   Screen,
   showDialog,
   Text,
@@ -108,7 +106,6 @@ export default function SettingsScreen() {
       <Card style={styles.card}>
         <Row
           title="Blocking"
-          icon="blocking"
           detail="Sites and apps blocked outside your window"
           busy={false}
           onPress={() => push('/blocking')}
@@ -116,7 +113,6 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
         <Row
           title="Mac"
-          icon="mac"
           detail={
             Platform.OS === 'web'
               ? 'Pair your phone with this Mac'
@@ -131,7 +127,6 @@ export default function SettingsScreen() {
       <Card style={styles.card}>
         <Row
           title="App tags"
-          icon="tags"
           detail="Growth, Neutral or Junk for each app"
           busy={false}
           onPress={() => push('/app-tags')}
@@ -141,7 +136,6 @@ export default function SettingsScreen() {
             <View style={styles.divider} />
             <Row
               title="App settings"
-              icon="phone"
               detail="Battery and permissions for Focus Protocol"
               busy={false}
               onPress={() => Linking.openSettings()}
@@ -264,14 +258,11 @@ function Row({
   detail,
   busy,
   onPress,
-  icon,
 }: {
   title: string;
   detail: string;
   busy: boolean;
   onPress: () => void;
-  /** A small glyph tile at the start (the main rows). */
-  icon?: keyof typeof GLYPHS;
 }) {
   return (
     <PressableScale
@@ -280,19 +271,6 @@ function Row({
       accessibilityRole="button"
       accessibilityState={{ busy }}
       style={[styles.row]}>
-      {icon ? (
-        <View style={styles.tile}>
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-            <Path
-              d={GLYPHS[icon].d}
-              stroke={GLYPHS[icon].color}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </View>
-      ) : null}
       <View style={styles.rowText}>
         <Text size={16}>{title}</Text>
         <Text size={13} color={colors.muted}>
@@ -308,24 +286,7 @@ function Row({
   );
 }
 
-const GLYPHS = {
-  blocking: { d: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.5 6.5l11 11', color: colors.offTask },
-  mac: { d: 'M3 5h18v12H3zM8 21h8M12 17v4', color: colors.action },
-  tags: { d: 'M4 7h10M4 12h16M4 17h7', color: colors.good },
-  phone: { d: 'M8 3h8v18H8zM11 18h2', color: colors.muted },
-} as const;
-
 const styles = StyleSheet.create({
-  tile: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.tile,
-    borderWidth: 1,
-    borderColor: colors.chipBorder,
-    backgroundColor: colors.chip,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: {
     paddingHorizontal: 4,
   },
