@@ -194,9 +194,23 @@ type Pairing = { token: string };
 function pairing(): Pairing {
   const file = join(DATA, 'mac.json');
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Pairing;
+  return newPairing();
+}
+
+/** A new token: the linked phone can't sync any more until it scans the new code. */
+function newPairing(): Pairing {
   const made = { token: crypto.randomUUID().replace(/-/g, '') };
-  writeFileSync(file, JSON.stringify(made, null, 2), { mode: 0o600 });
+  writeFileSync(join(DATA, 'mac.json'), JSON.stringify(made, null, 2), { mode: 0o600 });
   return made;
+}
+
+/** Unlinks the phone: a new token, and the Mac forgets it (its synced data stays). */
+export async function unlinkPhone() {
+  newPairing();
+  const db = asyncDb(syncDb());
+  for (const key of ['phoneName', 'phoneLinkedAt', 'lastPhoneSync', 'lastFullSync']) {
+    await setState(db, key, null);
+  }
 }
 
 /** The Mac's address on the Wi-Fi (en0 first). */
@@ -268,6 +282,10 @@ export function startServer(port = PORT) {
         return Response.json({ ok: true, app: 'focus-protocol', data: DATA });
       }
       if (url.pathname === '/api/pair') return Response.json(pairCode());
+      if (url.pathname === '/api/unlink' && req.method === 'POST') {
+        await unlinkPhone();
+        return Response.json({ ok: true });
+      }
       if (url.pathname === '/api/save' && req.method === 'POST') {
         return Response.json(saveDownload(url.searchParams.get('name') ?? '', await req.text()));
       }
@@ -303,10 +321,23 @@ export function startServer(port = PORT) {
         } catch {
           // before the first start
         }
+        let phoneName: string | null = null;
+        try {
+          phoneName =
+            (
+              raw.query("SELECT value FROM sync_state WHERE key = 'phoneName'").get() as {
+                value: string;
+              } | null
+            )?.value ?? null;
+        } catch {
+          // before the first start
+        }
         return Response.json({
           progress: progress(),
           lastPhoneSync: state('lastPhoneSync'),
           lastFullSync: state('lastFullSync'),
+          phoneLinkedAt: state('phoneLinkedAt'),
+          phoneName,
           stamp,
         });
       }
@@ -450,6 +481,12 @@ export function startSyncServer(port = SYNC_PORT) {
           session = { done: 0, total: pending + push, full, at: Date.now() };
           // A quiet sync is this one request: it counts as the phone having synced.
           await setState(db, 'lastPhoneSync', String(Date.now()));
+          // The linked phone, for the Mac's device list (like WhatsApp's linked devices).
+          const device = req.headers.get('x-device');
+          if (device) await setState(db, 'phoneName', device.slice(0, 60));
+          if (!(await getState(db, 'phoneLinkedAt'))) {
+            await setState(db, 'phoneLinkedAt', String(Date.now()));
+          }
           return json({ ok: true, app: 'focus-protocol', name: pairCode().name, schema, pending });
         }
         if (url.pathname === '/sync/done' && req.method === 'POST') {

@@ -68,6 +68,12 @@ export async function unpair(db: SQLiteDatabase) {
 
 class Unreachable extends Error {}
 
+/** This phone's name for the Mac's device list ("vivo I2011"), set by the app at start. */
+let device = 'Phone';
+export function setDeviceName(name: string) {
+  if (name) device = name;
+}
+
 /** One request to the Mac: its Wi-Fi address first, then its name (Tushars-MacBook.local). */
 async function request<T>(code: MacPairing, path: string, init: RequestInit = {}): Promise<T> {
   let last: unknown = null;
@@ -120,6 +126,8 @@ async function run(db: SQLiteDatabase, options: { full?: boolean }): Promise<Syn
     authorization: `Bearer ${code.token}`,
     'x-schema': String(schema?.user_version ?? 0),
     'content-type': 'application/json',
+    // Shown in the Mac's linked devices: "vivo I2011".
+    'x-device': device,
   };
   let received = 0;
   let sent = 0;

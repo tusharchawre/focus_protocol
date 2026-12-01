@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 
 import { BUSY_TIMEOUT_MS, DATABASE_NAME } from '@/db/migrate';
 import { getSettings } from '@/db/repos/settings';
+import { rememberDeviceName } from '@/sync/device-name';
 import { syncWithMac } from '@/sync/engine';
 
 import { androidSource } from './android';
@@ -34,6 +35,7 @@ if (source) {
       await db.execAsync(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
       await syncTracking(db, source, await getSettings(db));
       // Then the Mac, when it's on the same Wi-Fi (the day's full sync, if it's due).
+      rememberDeviceName();
       const mac = await syncWithMac(db);
       if (mac.state === 'error') console.warn('Background Mac sync failed', mac.message);
       return BackgroundTask.BackgroundTaskResult.Success;

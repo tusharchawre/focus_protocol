@@ -15,7 +15,7 @@ import {
   unpair,
 } from '@/sync/engine';
 import { useSyncProgress } from '@/sync/use-sync-progress';
-import { Button, Card, colors, fonts, haptic, Label, Screen, Text } from '@/ui';
+import { Button, Card, colors, fonts, haptic, Label, Screen, showDialog, Text } from '@/ui';
 
 /** Read in handlers and effects only, never while rendering. */
 const currentTime = () => Date.now();
@@ -253,58 +253,142 @@ const ON_MAC: [string, string][] = [
 function ThisMac() {
   const db = useSQLiteContext();
   const [code, setCode] = useState<string>('');
-  const [lastPhone, setLastPhone] = useState<number | null>(null);
-  const [lastFull, setLastFull] = useState<number | null>(null);
+  const [phone, setPhone] = useState<{
+    name: string | null;
+    linkedAt: number | null;
+    lastSync: number | null;
+  } | null>(null);
+  const [showCode, setShowCode] = useState(false);
   const [counts, setCounts] = useState<{ label: string; n: number }[]>([]);
   const [now, setNow] = useState(currentTime);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setCode(JSON.stringify(await (await fetch('/api/pair')).json()));
-        const sync = (await (await fetch('/api/sync/progress')).json()) as {
-          lastPhoneSync: number | null;
-          lastFullSync: number | null;
-        };
-        setLastPhone(sync.lastPhoneSync);
-        setLastFull(sync.lastFullSync);
-      } catch {
-        setCode('');
-      }
-      // What the phone has sent so far, to see the sync worked.
-      const rows = await Promise.all(
-        ON_MAC.map(async ([label, sql]) => ({
-          label,
-          n: (await db.getFirstAsync<{ n: number }>(sql).catch(() => null))?.n ?? 0,
-        })),
+  const load = useCallback(async () => {
+    try {
+      setCode(JSON.stringify(await (await fetch('/api/pair')).json()));
+      const sync = (await (await fetch('/api/sync/progress')).json()) as {
+        lastPhoneSync: number | null;
+        phoneLinkedAt: number | null;
+        phoneName: string | null;
+      };
+      const linked = sync.phoneLinkedAt ?? sync.lastPhoneSync;
+      setPhone(
+        linked ? { name: sync.phoneName, linkedAt: linked, lastSync: sync.lastPhoneSync } : null,
       );
-      setCounts(rows);
-      setNow(currentTime());
-    };
-    void load();
-    const tick = setInterval(() => void load(), 10_000);
-    return () => clearInterval(tick);
+    } catch {
+      setCode('');
+    }
+    // What the phone has sent so far, to see the sync worked.
+    const rows = await Promise.all(
+      ON_MAC.map(async ([label, sql]) => ({
+        label,
+        n: (await db.getFirstAsync<{ n: number }>(sql).catch(() => null))?.n ?? 0,
+      })),
+    );
+    setCounts(rows);
+    setNow(currentTime());
   }, [db]);
 
+  useEffect(() => {
+    const first = setTimeout(() => void load(), 0);
+    const tick = setInterval(() => void load(), 10_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(tick);
+    };
+  }, [load]);
+
+  const unlink = () =>
+    showDialog(
+      `Unlink ${phone?.name ?? 'the phone'}?`,
+      'It stops syncing until it scans a new code. What it has sent stays on this Mac.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unlink',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              await fetch('/api/unlink', { method: 'POST' });
+              setShowCode(false);
+              await load();
+            })();
+          },
+        },
+      ],
+    );
+
+  // Like WhatsApp's linked devices: the phone when there is one; the code only to link one.
+  const pairing = !phone || showCode;
   return (
     <>
-      <Card style={styles.card}>
-        <Label>Pair your phone</Label>
-        <View style={styles.qrFrame}>
-          <Image
-            source={{ uri: '/api/pair.svg' }}
-            style={styles.qr}
-            accessibilityLabel="Pairing code"
-          />
-        </View>
-        <Text size={15}>On the phone: Settings › Mac › Scan the code. Same Wi-Fi as this Mac.</Text>
-        <Text size={13} color={colors.muted}>
-          {lastPhone
-            ? `Phone last synced ${ago(lastPhone, now)}${lastFull ? ` · full sync ${ago(lastFull, now)}` : ''}`
-            : 'No phone has synced yet'}
-        </Text>
-      </Card>
+      {phone ? (
+        <>
+          <Label style={styles.section}>Linked devices</Label>
+          <Card style={styles.card}>
+            <View style={styles.deviceRow}>
+              <View style={styles.flex}>
+                <Text size={17}>{phone.name ?? 'Phone'}</Text>
+                <Text size={13} color={colors.muted}>
+                  {phone.lastSync ? `Synced ${ago(phone.lastSync, now)}` : 'Not synced yet'}
+                  {phone.linkedAt
+                    ? ` · linked ${new Date(phone.linkedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+                    : ''}
+                </Text>
+              </View>
+              <Button label="Unlink" variant="secondary" onPress={unlink} />
+            </View>
+          </Card>
+          {showCode ? null : (
+            <Button
+              label="Link a different phone"
+              variant="ghost"
+              onPress={() => setShowCode(true)}
+            />
+          )}
+        </>
+      ) : null}
+      {pairing ? (
+        <>
+          <Card style={styles.card}>
+            <Label>{phone ? 'Link a different phone' : 'Link your phone'}</Label>
+            <View style={styles.qrFrame}>
+              <Image
+                source={{ uri: '/api/pair.svg' }}
+                style={styles.qr}
+                accessibilityLabel="Pairing code"
+              />
+            </View>
+            <Text size={15}>
+              On the phone: Settings › Mac › Scan the code. Same Wi-Fi as this Mac.
+            </Text>
+            {phone ? (
+              <Text size={13} color={colors.muted}>
+                The phone that scans it syncs with this Mac; unlink the one above first if it
+                shouldn&apos;t.
+              </Text>
+            ) : null}
+          </Card>
+          <Label style={styles.section}>Or paste this on the phone</Label>
+          <Card style={styles.card}>
+            <Text size={12} color={colors.muted} selectable style={styles.code}>
+              {code}
+            </Text>
+            <Button
+              label={copied ? 'Copied' : 'Copy code'}
+              variant="secondary"
+              onPress={async () => {
+                try {
+                  await navigator.clipboard.writeText(code);
+                  setCopied(true);
+                } catch {
+                  setCopied(false);
+                }
+              }}
+            />
+          </Card>
+        </>
+      ) : null}
       <Label style={styles.section}>On this Mac</Label>
       <Card style={styles.counts}>
         {counts.map(({ label, n }) => (
@@ -318,29 +402,16 @@ function ThisMac() {
           </View>
         ))}
       </Card>
-      <Label style={styles.section}>Or paste this on the phone</Label>
-      <Card style={styles.card}>
-        <Text size={12} color={colors.muted} selectable style={styles.code}>
-          {code}
-        </Text>
-        <Button
-          label={copied ? 'Copied' : 'Copy code'}
-          variant="secondary"
-          onPress={async () => {
-            try {
-              await navigator.clipboard.writeText(code);
-              setCopied(true);
-            } catch {
-              setCopied(false);
-            }
-          }}
-        />
-      </Card>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  deviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   title: {
     paddingHorizontal: 4,
   },

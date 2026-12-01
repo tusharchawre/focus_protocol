@@ -6,6 +6,7 @@ import { readBlocker } from '@/blocker/store';
 import { subscribeDbChanges } from '@/db/events';
 import { deviceTimeZone } from '@/time';
 
+import { rememberDeviceName } from './device-name';
 import { syncWithMac } from './engine';
 
 const EVERY_MS = 60_000;
@@ -18,6 +19,7 @@ const AFTER_CHANGE_MS = 5_000;
  */
 export function useMacSync() {
   const db = useSQLiteContext();
+  rememberDeviceName();
   useEffect(() => {
     if (Platform.OS === 'web') return;
     let soon: ReturnType<typeof setTimeout> | undefined;
