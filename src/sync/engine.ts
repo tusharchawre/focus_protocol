@@ -28,7 +28,9 @@ export type SyncResult =
   | { state: 'error'; message: string };
 
 const TIMEOUT_MS = 8000;
-const PUSH_BATCH = 1000;
+/** Changes per request each way: few requests even for a big first sync. */
+const PUSH_BATCH = 3000;
+const PULL_BATCH = 5000;
 
 /** The QR's text (or the same code pasted); null if it isn't a Focus Protocol Mac. */
 export function parsePairCode(text: string): MacPairing | null {
@@ -93,39 +95,13 @@ async function request<T>(code: MacPairing, path: string, init: RequestInit = {}
   throw new Unreachable(last instanceof Error ? last.message : 'No answer');
 }
 
-/** The daily full sync's time (HH:MM, this phone's clock); set in Settings › Mac. */
-export const DEFAULT_FULL_SYNC_AT = '05:00';
-
-export async function getFullSyncAt(db: SQLiteDatabase): Promise<string> {
-  return (await getState(db, 'fullSyncAt')) ?? DEFAULT_FULL_SYNC_AT;
-}
-
-export async function setFullSyncAt(db: SQLiteDatabase, time: string) {
-  await setState(db, 'fullSyncAt', time);
-}
-
-/** The latest time the daily full sync was due: today at `at`, or yesterday's if not yet. */
-export function lastDue(at: string, now: number): number {
-  const [h, m] = at.split(':').map(Number);
-  const due = new Date(now);
-  due.setHours(h, m, 0, 0);
-  if (due.getTime() > now) due.setDate(due.getDate() - 1);
-  return due.getTime();
-}
-
-/** Whether this sync should be the day's full one. */
-async function fullDue(db: SQLiteDatabase, now: number): Promise<boolean> {
-  const last = Number((await getState(db, 'lastFullSync')) ?? 0);
-  return last < lastDue(await getFullSyncAt(db), now);
-}
-
 let running: Promise<SyncResult> | null = null;
 
 /**
- * Syncs once with the paired Mac; a call while one is running waits for that one. Once a day
- * (at the time set in Settings › Mac, or when asked) it's a full sync: everything both sides
- * have is sent again, and whatever the other side is missing is filled in. What's already
- * there is passed over (apply's 'same'), so it only costs the time.
+ * Syncs once with the paired Mac: only what changed since the last sync, both ways. A call while
+ * one is running waits for that one. `full` (Settings › Mac › Full sync now) sends everything
+ * both sides have again, filling in whatever the other side is missing; what's already there is
+ * passed over (apply's 'same'), so it only costs the time.
  */
 export function syncWithMac(db: SQLiteDatabase, options: { full?: boolean } = {}) {
   running ??= run(db, options).finally(() => {
@@ -138,7 +114,7 @@ export function syncWithMac(db: SQLiteDatabase, options: { full?: boolean } = {}
 async function run(db: SQLiteDatabase, options: { full?: boolean }): Promise<SyncResult> {
   const code = await getPairing(db);
   if (!code) return { state: 'unpaired' };
-  const full = options.full || (await fullDue(db, Date.now()));
+  const full = options.full ?? false;
   const schema = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const headers = {
     authorization: `Bearer ${code.token}`,
@@ -167,11 +143,13 @@ async function run(db: SQLiteDatabase, options: { full?: boolean }): Promise<Syn
     };
     step(0);
 
-    // The Mac's changes first, so a conflict is judged with both sides' latest in view.
-    for (;;) {
+    // The Mac's changes first, so a conflict is judged with both sides' latest in view. Nothing
+    // new either way (most syncs): hello was the only request.
+    // (An older Mac that doesn't count: pull anyway.)
+    while (hello.pending ?? 1) {
       const batch = await request<Omit<Batch, 'changes'> & Packed>(
         code,
-        `/sync/pull?since=${pulled}&limit=2000&wire=2`,
+        `/sync/pull?since=${pulled}&limit=${PULL_BATCH}&wire=2`,
         { headers },
       );
       const changes = readChanges(batch);
@@ -187,7 +165,7 @@ async function run(db: SQLiteDatabase, options: { full?: boolean }): Promise<Syn
       pulled = batch.next;
       if (!batch.more) break;
     }
-    for (;;) {
+    while (toPush) {
       const batch = await collect(db, pushed, PUSH_BATCH);
       if (batch.changes.length) {
         await request(code, '/sync/push', {
@@ -202,11 +180,13 @@ async function run(db: SQLiteDatabase, options: { full?: boolean }): Promise<Syn
       pushed = batch.next;
       if (!batch.more) break;
     }
-    await request(code, '/sync/done', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ full }),
-    });
+    if (done > 0 || full) {
+      await request(code, '/sync/done', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ full }),
+      });
+    }
     if (full) await setState(db, 'lastFullSync', String(Date.now()));
     await setState(db, 'lastSync', String(Date.now()));
     await setState(db, 'lastError', null);

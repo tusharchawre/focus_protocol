@@ -23,6 +23,11 @@ export type Batch = { changes: Change[]; next: number; more: boolean };
 
 type LogRow = { seq: number; tbl: string; rid: string; op: 'up' | 'del'; at: number };
 
+/** Ids per IN (…) query: well under SQLite's 32,766 bound parameters. */
+const CHUNK = 400;
+/** Bound values per multi-row insert (SQLite allows 32,766; Android's older builds 999). */
+const MAX_PARAMS = 900;
+
 /** Up to `limit` of this device's own changes after `since`, each with its row. */
 export async function collect(db: SyncDb, since: number, limit = 2000): Promise<Batch> {
   const log = await db.getAllAsync<LogRow>(
@@ -34,19 +39,36 @@ export async function collect(db: SyncDb, since: number, limit = 2000): Promise<
   // The same row changed twice in one batch: its last change is enough.
   const last = new Map<string, LogRow>();
   for (const entry of log) last.set(`${entry.tbl}\u0000${entry.rid}`, entry);
+  // The rows behind the 'up' changes, a few hundred per query per table (one query per row
+  // made a big sync slow on the phone, where every call crosses the bridge).
+  const rows = new Map<string, Record<string, unknown>>();
+  const wanted = new Map<string, string[]>();
+  for (const entry of last.values()) {
+    if (entry.op !== 'up' || !TABLE.has(entry.tbl)) continue;
+    const list = wanted.get(entry.tbl) ?? [];
+    list.push(entry.rid);
+    wanted.set(entry.tbl, list);
+  }
+  for (const [tbl, rids] of wanted) {
+    const table = TABLE.get(tbl)!;
+    for (let i = 0; i < rids.length; i += CHUNK) {
+      const part = rids.slice(i, i + CHUNK);
+      const found = await db.getAllAsync<Record<string, unknown>>(
+        `SELECT * FROM ${table.name} WHERE ${table.key} IN (${part.map(() => '?').join(', ')})`,
+        ...part.map((rid) => keyValue(table.key, rid)),
+      );
+      for (const row of found) rows.set(`${tbl}\u0000${String(row[table.key])}`, row);
+    }
+  }
   const changes: Change[] = [];
   for (const entry of log) {
-    if (last.get(`${entry.tbl}\u0000${entry.rid}`) !== entry) continue;
-    const table = TABLE.get(entry.tbl);
-    if (!table) continue;
+    const id = `${entry.tbl}\u0000${entry.rid}`;
+    if (last.get(id) !== entry || !TABLE.has(entry.tbl)) continue;
     if (entry.op === 'del') {
       changes.push({ tbl: entry.tbl, rid: entry.rid, op: 'del', at: entry.at });
       continue;
     }
-    const row = await db.getFirstAsync<Record<string, unknown>>(
-      `SELECT * FROM ${table.name} WHERE ${table.key} = ?`,
-      keyValue(table.key, entry.rid),
-    );
+    const row = rows.get(id);
     // Gone since: its delete comes later in the log.
     if (row) changes.push({ tbl: entry.tbl, rid: entry.rid, op: 'up', at: entry.at, row });
   }
@@ -77,71 +99,115 @@ export async function apply(
   let skipped = 0;
   // Already here as sent (a full sync sends everything again): nothing to do, nothing logged.
   let same = 0;
-  await db.execAsync('UPDATE sync_flag SET applying = 1');
-  {
-    for (const change of changes) {
-      const table = TABLE.get(change.tbl);
-      if (!table) {
-        skipped++;
-        continue;
-      }
-      const latest = await db.getFirstAsync<{ at: number | null }>(
-        'SELECT max(at) AS at FROM sync_change WHERE tbl = ? AND rid = ?',
-        change.tbl,
-        change.rid,
+  // Each row's latest change here, read up front a few hundred at a time (one query per change
+  // was most of a big sync's time on the phone).
+  const latest = new Map<string, number>();
+  const byTable = new Map<string, Set<string>>();
+  for (const change of changes) {
+    const set = byTable.get(change.tbl) ?? new Set<string>();
+    set.add(change.rid);
+    byTable.set(change.tbl, set);
+  }
+  for (const [tbl, set] of byTable) {
+    const rids = [...set];
+    for (let i = 0; i < rids.length; i += CHUNK) {
+      const part = rids.slice(i, i + CHUNK);
+      const found = await db.getAllAsync<{ rid: string; at: number }>(
+        `SELECT rid, max(at) AS at FROM sync_change
+         WHERE tbl = ? AND rid IN (${part.map(() => '?').join(', ')}) GROUP BY rid`,
+        tbl,
+        ...part,
       );
-      if (latest?.at != null && latest.at > change.at) {
-        skipped++;
-        continue;
-      }
-      if (latest?.at != null && latest.at === change.at) {
-        const here = await db.getFirstAsync<{ x: number }>(
-          `SELECT 1 AS x FROM ${table.name} WHERE ${table.key} = ?`,
-          keyValue(table.key, change.rid),
-        );
-        if (change.op === 'del' ? !here : here) {
-          same++;
-          continue;
-        }
-      }
-      if (change.op === 'del') {
-        await db.runAsync(
-          `DELETE FROM ${table.name} WHERE ${table.key} = ?`,
-          keyValue(table.key, change.rid),
-        );
-      } else if (change.row) {
-        const columns = Object.keys(change.row).filter((c) => !(table.ownId && c === 'id'));
-        const values = columns.map((c) => change.row![c]);
-        const marks = columns.map(() => '?').join(', ');
-        const list = columns.join(', ');
-        if (table.mode === 'append') {
-          // Already there (or the same reversal made on both sides): keep one. Anything else,
-          // like a missing parent, fails the batch.
-          await db.runAsync(
-            `INSERT INTO ${table.name} (${list}) VALUES (${marks}) ON CONFLICT DO NOTHING`,
-            ...values,
-          );
-        } else {
-          const set = columns
-            .filter((c) => c !== table.key)
-            .map((c) => `${c} = excluded.${c}`)
-            .join(', ');
-          await db.runAsync(
-            `INSERT INTO ${table.name} (${list}) VALUES (${marks})
-             ON CONFLICT(${table.key}) DO ${set ? `UPDATE SET ${set}` : 'NOTHING'}`,
-            ...values,
-          );
-        }
-      }
-      await db.runAsync(
-        `INSERT INTO sync_change (tbl, rid, op, at, origin) VALUES (?, ?, ?, ?, 'peer')`,
-        change.tbl,
-        change.rid,
-        change.op,
-        change.at,
-      );
-      applied++;
+      for (const r of found) latest.set(`${tbl}\u0000${r.rid}`, r.at);
     }
+  }
+  const logged: Change[] = [];
+  // Append-only rows wait here and go in as multi-row inserts (most of a big sync is the
+  // phone's events); anything else flushes them first, so the order holds (parents first).
+  let pending: { table: string; list: string; width: number; values: unknown[][] } | null = null;
+  const flush = async () => {
+    if (!pending) return;
+    const { table, list, width, values } = pending;
+    pending = null;
+    const per = Math.max(1, Math.floor(MAX_PARAMS / width));
+    for (let i = 0; i < values.length; i += per) {
+      const part = values.slice(i, i + per);
+      const row = `(${Array.from({ length: width }, () => '?').join(', ')})`;
+      await db.runAsync(
+        `INSERT INTO ${table} (${list}) VALUES ${part.map(() => row).join(', ')} ON CONFLICT DO NOTHING`,
+        ...part.flat(),
+      );
+    }
+  };
+  await db.execAsync('UPDATE sync_flag SET applying = 1');
+  for (const change of changes) {
+    const table = TABLE.get(change.tbl);
+    if (!table) {
+      skipped++;
+      continue;
+    }
+    const id = `${change.tbl}\u0000${change.rid}`;
+    const at = latest.get(id);
+    if (at != null && at > change.at) {
+      skipped++;
+      continue;
+    }
+    if (at != null && at === change.at) {
+      await flush();
+      const here = await db.getFirstAsync<{ x: number }>(
+        `SELECT 1 AS x FROM ${table.name} WHERE ${table.key} = ?`,
+        keyValue(table.key, change.rid),
+      );
+      if (change.op === 'del' ? !here : here) {
+        same++;
+        continue;
+      }
+    }
+    if (change.op === 'del') {
+      await flush();
+      await db.runAsync(
+        `DELETE FROM ${table.name} WHERE ${table.key} = ?`,
+        keyValue(table.key, change.rid),
+      );
+    } else if (change.row) {
+      const columns = Object.keys(change.row).filter((c) => !(table.ownId && c === 'id'));
+      const values = columns.map((c) => change.row![c]);
+      const marks = columns.map(() => '?').join(', ');
+      const list = columns.join(', ');
+      if (table.mode === 'append') {
+        // Already there (or the same reversal made on both sides): keep one. Anything else,
+        // like a missing parent, fails the batch.
+        if (!pending || pending.table !== table.name || pending.list !== list) {
+          await flush();
+          pending = { table: table.name, list, width: columns.length, values: [] };
+        }
+        pending.values.push(values);
+      } else {
+        await flush();
+        const set = columns
+          .filter((c) => c !== table.key)
+          .map((c) => `${c} = excluded.${c}`)
+          .join(', ');
+        await db.runAsync(
+          `INSERT INTO ${table.name} (${list}) VALUES (${marks})
+           ON CONFLICT(${table.key}) DO ${set ? `UPDATE SET ${set}` : 'NOTHING'}`,
+          ...values,
+        );
+      }
+    }
+    latest.set(id, change.at);
+    logged.push(change);
+    applied++;
+  }
+  await flush();
+  // The peer log in a few multi-row inserts, not one per change.
+  const perLog = Math.floor(MAX_PARAMS / 4);
+  for (let i = 0; i < logged.length; i += perLog) {
+    const part = logged.slice(i, i + perLog);
+    await db.runAsync(
+      `INSERT INTO sync_change (tbl, rid, op, at, origin) VALUES ${part.map(() => "(?, ?, ?, ?, 'peer')").join(', ')}`,
+      ...part.flatMap((c) => [c.tbl, c.rid, c.op, c.at]),
+    );
   }
   await db.execAsync('UPDATE sync_flag SET applying = 0');
   return { applied, skipped, same };

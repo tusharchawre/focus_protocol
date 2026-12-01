@@ -448,6 +448,8 @@ export function startSyncServer(port = SYNC_PORT) {
           const push = Number(url.searchParams.get('push') ?? 0);
           const full = url.searchParams.get('full') === '1';
           session = { done: 0, total: pending + push, full, at: Date.now() };
+          // A quiet sync is this one request: it counts as the phone having synced.
+          await setState(db, 'lastPhoneSync', String(Date.now()));
           return json({ ok: true, app: 'focus-protocol', name: pairCode().name, schema, pending });
         }
         if (url.pathname === '/sync/done' && req.method === 'POST') {

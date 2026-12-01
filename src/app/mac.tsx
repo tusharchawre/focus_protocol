@@ -6,31 +6,16 @@ import { Image, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { subscribeDbChanges } from '@/db/events';
 import { getState } from '@/sync/changes';
 import {
-  getFullSyncAt,
   getPairing,
   type MacPairing,
   pair,
   parsePairCode,
-  setFullSyncAt,
   type SyncResult,
   syncWithMac,
   unpair,
 } from '@/sync/engine';
 import { useSyncProgress } from '@/sync/use-sync-progress';
-import {
-  BottomSheet,
-  Button,
-  Card,
-  ChevronRightIcon,
-  colors,
-  fonts,
-  haptic,
-  Label,
-  PressableScale,
-  Screen,
-  Text,
-  TimeWheel,
-} from '@/ui';
+import { Button, Card, colors, fonts, haptic, Label, Screen, Text } from '@/ui';
 
 /** Read in handlers and effects only, never while rendering. */
 const currentTime = () => Date.now();
@@ -67,16 +52,13 @@ function PhoneSide() {
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [now, setNow] = useState(currentTime);
   const [permission, requestPermission] = useCameraPermissions();
-  const [fullAt, setFullAt] = useState('05:00');
   const [lastFull, setLastFull] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<{ open: boolean; key: number } | null>(null);
   const progress = useSyncProgress();
 
   const load = useCallback(async () => {
     setCode(await getPairing(db));
     const last = await getState(db, 'lastSync');
     setLastSync(last ? Number(last) : null);
-    setFullAt(await getFullSyncAt(db));
     const full = await getState(db, 'lastFullSync');
     setLastFull(full ? Number(full) : null);
     setLastError(await getState(db, 'lastError'));
@@ -169,24 +151,13 @@ function PhoneSide() {
             />
           </View>
         </Card>
-        <Label style={styles.section}>Daily full sync</Label>
+        <Label style={styles.section}>Full sync</Label>
         <Card style={styles.card}>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={`Daily full sync at ${fullAt}, change`}
-            onPress={() => setSheet((x) => ({ open: true, key: (x?.key ?? 0) + 1 }))}
-            style={styles.timeRow}>
-            <View style={styles.flex}>
-              <Text size={16}>Every day at</Text>
-              <Text size={13} color={colors.muted}>
-                {lastFull ? `Last full sync ${ago(lastFull, now)}` : 'No full sync yet'}
-              </Text>
-            </View>
-            <Text serif size={26} tabular>
-              {fullAt}
-            </Text>
-            <ChevronRightIcon color={colors.muted} />
-          </PressableScale>
+          <Text size={14} color={colors.muted}>
+            {lastFull
+              ? `Everything was last checked ${ago(lastFull, now)}.`
+              : 'Everything is checked on the first sync after pairing.'}
+          </Text>
           <Button
             label="Full sync now"
             variant="secondary"
@@ -195,26 +166,12 @@ function PhoneSide() {
           />
         </Card>
         <Text size={13} color={colors.muted} style={styles.note}>
-          Syncs over your Wi-Fi when the phone and the Mac are on the same one: on opening, every
-          minute while the app is open, after each change, and every few hours in the background.
-          Habits, sessions, the journal, settings, blocking and tracking, both ways; the newest edit
-          wins. Once a day, the first sync after this time is a full one: everything is checked
-          again and whatever either side is missing is filled in.
+          Syncs over your Wi-Fi when the phone and the Mac are on the same one, sending only what
+          changed: on opening, every minute while the app is open, after each change, and every few
+          hours in the background. Habits, sessions, the journal, settings, blocking and tracking,
+          both ways; the newest edit wins. Full sync checks everything again, for when something
+          looks missing.
         </Text>
-        {sheet ? (
-          <FullSyncSheet
-            key={sheet.key}
-            visible={sheet.open}
-            current={fullAt}
-            onClose={() => setSheet((x) => (x ? { ...x, open: false } : x))}
-            onSave={async (time) => {
-              await setFullSyncAt(db, time);
-              setSheet((x) => (x ? { ...x, open: false } : x));
-              haptic.success();
-              await load();
-            }}
-          />
-        ) : null}
       </>
     );
   }
@@ -280,35 +237,6 @@ function PhoneSide() {
         />
       </Card>
     </>
-  );
-}
-
-function FullSyncSheet({
-  visible,
-  current,
-  onClose,
-  onSave,
-}: {
-  visible: boolean;
-  current: string;
-  onClose: () => void;
-  onSave: (time: string) => void;
-}) {
-  const [time, setTime] = useState(current);
-  return (
-    <BottomSheet visible={visible} onClose={onClose}>
-      <Text serif size={28}>
-        Daily full sync
-      </Text>
-      <Text size={14} color={colors.muted}>
-        The first sync after this time each day checks everything again. Pick a time the phone is
-        usually home on Wi-Fi.
-      </Text>
-      <View style={styles.wheel}>
-        <TimeWheel value={time} onChange={setTime} label="Full sync time" minuteStep={15} />
-      </View>
-      <Button label="Save" onPress={() => onSave(time)} />
-    </BottomSheet>
   );
 }
 
@@ -433,15 +361,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 40,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 52,
-  },
-  wheel: {
-    alignItems: 'center',
   },
   flex: {
     flex: 1,
