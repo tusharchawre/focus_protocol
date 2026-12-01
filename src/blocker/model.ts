@@ -31,6 +31,10 @@ export type BlockerState = {
   tz: string;
   /** The app's day start (dayBoundaryHour), for the block page's day bar and count. */
   dayStart: number;
+  /** When the lists were last edited, on either device: the newest edit wins in sync. */
+  updatedAt: number;
+  /** When a blocker first ran (phone or Mac); from then on, loosening waits a day. 0: never. */
+  armedAt: number;
   pending: Pending[];
 };
 
@@ -51,6 +55,8 @@ export function defaultState(tz: string): BlockerState {
     strict: true,
     tz,
     dayStart: 4,
+    updatedAt: 0,
+    armedAt: 0,
     pending: [],
   };
 }
@@ -272,6 +278,8 @@ export function parseState(json: string | null, tz: string): BlockerState {
       strict: raw.strict ?? true,
       tz: raw.tz || tz,
       dayStart: typeof raw.dayStart === 'number' ? raw.dayStart : 4,
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+      armedAt: typeof raw.armedAt === 'number' ? raw.armedAt : 0,
       pending: Array.isArray(raw.pending) ? raw.pending : [],
     };
   } catch {
@@ -318,4 +326,40 @@ export function windowSegments(
 
 export function isPrivate(state: BlockerState, site: string): boolean {
   return state.private.includes(site);
+}
+
+export const PRIVATE_NAME = 'A private site';
+
+export type CheckResult =
+  { blocked: false } | { blocked: true; name: string; kind: 'site' | 'app' };
+
+/**
+ * Is this app or address blocked right now? The Mac's blocker asks this for the app in front and
+ * the browser's address (the phone's service holds the same rules in Kotlin). A private site is
+ * never named.
+ */
+export function check(
+  state: BlockerState,
+  now: number,
+  input: { app?: string; appName?: string; url?: string },
+): CheckResult {
+  const s = settle(state, now);
+  if (isOpenAt(s.window, now, s.tz)) return { blocked: false };
+  if (input.url) {
+    const site = blockedBy(s.sites, input.url);
+    if (site) {
+      return { blocked: true, kind: 'site', name: s.private.includes(site) ? PRIVATE_NAME : site };
+    }
+  }
+  if (input.app && s.apps.includes(input.app)) {
+    return { blocked: true, kind: 'app', name: input.appName ?? input.app };
+  }
+  return { blocked: false };
+}
+
+/** The newer of two copies (the phone's own, the synced one); null when neither exists. */
+export function newest(a: BlockerState | null, b: BlockerState | null): BlockerState | null {
+  if (!a) return b;
+  if (!b) return a;
+  return b.updatedAt > a.updatedAt ? b : a;
 }

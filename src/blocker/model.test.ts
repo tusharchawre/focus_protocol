@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import cases from './cases.json';
 import {
   addApp,
+  check,
+  newest,
   isPrivate,
   addSite,
   blockedBy,
@@ -203,5 +205,34 @@ describe('private sites', () => {
   test('saved state without the list has no private sites', () => {
     const { private: _p, ...old } = defaultState('UTC');
     expect(parseState(JSON.stringify(old), TZ).private).toEqual([]);
+  });
+});
+
+describe('check: what the Mac asks', () => {
+  const base = () => ({ ...defaultState(TZ), window: { start: '22:00', end: '00:00' } });
+  test('sites by address, apps by id, nothing inside the window', () => {
+    const s = addSite(base(), 'secret.example', NOW, { private: true })!;
+    expect(check(s, NOW, { url: 'https://m.youtube.com/watch?v=1' })).toEqual({
+      blocked: true,
+      kind: 'site',
+      name: 'youtube.com',
+    });
+    expect(check(s, NOW, { url: 'secret.example/x' })).toMatchObject({ name: 'A private site' });
+    expect(check(s, NOW, { url: 'example.com' })).toEqual({ blocked: false });
+    expect(
+      check({ ...s, apps: ['com.valvesoftware.steam'] }, NOW, {
+        app: 'com.valvesoftware.steam',
+        appName: 'Steam',
+      }),
+    ).toEqual({ blocked: true, kind: 'app', name: 'Steam' });
+    const inWindow = Date.parse('2026-12-01T17:30:00Z'); // 23:00 in Kolkata
+    expect(check(s, inWindow, { url: 'youtube.com' })).toEqual({ blocked: false });
+  });
+  test('newest picks the later edit', () => {
+    const a = { ...base(), updatedAt: 5 };
+    const b = { ...base(), updatedAt: 9, sites: ['x.com'] };
+    expect(newest(a, b)).toBe(b);
+    expect(newest(b, a)).toBe(b);
+    expect(newest(null, a)).toBe(a);
   });
 });

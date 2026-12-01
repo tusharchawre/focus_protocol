@@ -1,38 +1,73 @@
-// The blocker's state lives on the phone with the service (SharedPreferences, read by
-// BlockerService), not in SQLite: it has to work while the app is closed. Where the native
-// module isn't built in (iOS, Expo Go) an in-memory copy stands in so the screen still works.
-import { type NativeApp, UsageTracker } from '../../modules/usage-tracker';
+// Where the blocker's lists and window live. Two copies, kept equal:
+// - the synced one: `settings` row 'blocker' (JSON), so the Mac gets the phone's edits and the
+//   other way round;
+// - on the phone, the service's own (SharedPreferences, read by BlockerService), since it must
+//   work while the app is closed.
+// Each copy carries updatedAt; reading picks the newer and copies it over the older one.
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { Platform } from 'react-native';
 
-import { type BlockerState, parseState } from './model';
+import { type NativeApp, UsageTracker } from '../../modules/usage-tracker';
+import { type BlockerState, defaultState, newest, parseState } from './model';
+
+const KEY = 'blocker';
 
 export type BlockerSnapshot = {
   state: BlockerState;
-  /** The service has run at least once: loosening now waits a day. */
+  /** A blocker has run (here or on the other device): loosening now waits a day. */
   armed: boolean;
-  /** Switched on in Accessibility settings. */
+  /** Switched on in Accessibility settings (phone). */
   enabled: boolean;
   /** The app may switch it on itself (WRITE_SECURE_SETTINGS granted over adb). */
   canSwitch: boolean;
-  /** Blocks, newest last. */
+  /** Blocks on this device, newest last. */
   hits: { at: number; site: string }[];
-  /** False on iOS / Expo Go, where nothing is enforced. */
+  /** False on the Mac (web) and iOS: nothing native here; the Mac's own blocker is separate. */
   native: boolean;
 };
 
-let memory: string | null = null;
+async function readSynced(db: SQLiteDatabase, tz: string): Promise<BlockerState | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    KEY,
+  );
+  return row ? parseState(row.value, tz) : null;
+}
 
-export function readBlocker(tz: string): BlockerSnapshot {
+async function writeSynced(db: SQLiteDatabase, state: BlockerState) {
+  await db.runAsync(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    KEY,
+    JSON.stringify(state),
+  );
+}
+
+/**
+ * The blocker as it stands, both copies made equal: the newer one wins (an edit on the Mac
+ * reaches the phone's service; the phone's own reaches the Mac on the next sync).
+ */
+export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<BlockerSnapshot> {
+  const synced = await readSynced(db, tz);
   if (!UsageTracker) {
+    const state = synced ?? defaultState(tz);
+    const hits = Platform.OS === 'web' ? await macHits() : [];
     return {
-      state: parseState(memory, tz),
-      armed: false,
+      state,
+      armed: state.armedAt > 0,
       enabled: false,
       canSwitch: false,
-      hits: [],
+      hits,
       native: false,
     };
   }
   const raw = UsageTracker.getBlocker();
+  const local = raw.state ? parseState(raw.state, tz) : null;
+  let state = newest(local, synced) ?? defaultState(tz);
+  // The service ran first: the synced copy learns it, so the Mac holds the 24-hour rule too.
+  if (raw.armedAt > 0 && !state.armedAt) state = { ...state, armedAt: raw.armedAt };
+  const json = JSON.stringify(state);
+  if (raw.state !== json) UsageTracker.setBlockerState(json);
+  if (!synced || JSON.stringify(synced) !== json) await writeSynced(db, state);
   let hits: BlockerSnapshot['hits'] = [];
   try {
     hits = (JSON.parse(raw.hits) as [number, string][]).map(([at, site]) => ({ at, site }));
@@ -40,8 +75,8 @@ export function readBlocker(tz: string): BlockerSnapshot {
     hits = [];
   }
   return {
-    state: parseState(raw.state, tz),
-    armed: raw.armedAt > 0,
+    state,
+    armed: raw.armedAt > 0 || state.armedAt > 0,
     enabled: raw.enabled,
     canSwitch: raw.canSwitch,
     hits,
@@ -49,22 +84,46 @@ export function readBlocker(tz: string): BlockerSnapshot {
   };
 }
 
-/** Apps the picker offers; empty where the native module isn't built in. */
+/** Saves an edit to both copies, stamped now. */
+export async function writeBlocker(db: SQLiteDatabase, state: BlockerState): Promise<void> {
+  const next = { ...state, updatedAt: Date.now() };
+  if (UsageTracker) UsageTracker.setBlockerState(JSON.stringify(next));
+  await writeSynced(db, next);
+}
+
+/** The Mac's blocks today and before, from its server. */
+async function macHits(): Promise<BlockerSnapshot['hits']> {
+  try {
+    return (await (await fetch('/api/blocker/hits')).json()) as BlockerSnapshot['hits'];
+  } catch {
+    return [];
+  }
+}
+
+/** Apps the picker offers: the phone's launcher apps, or the Mac's /Applications. */
 export async function listApps(): Promise<{ packageName: string; label: string }[]> {
-  return UsageTracker ? UsageTracker.listApps() : [];
+  if (UsageTracker) return UsageTracker.listApps();
+  if (Platform.OS !== 'web') return [];
+  try {
+    return (await (await fetch('/api/apps')).json()) as { packageName: string; label: string }[];
+  } catch {
+    return [];
+  }
 }
 
-/** Label and icon for each blocked app that's installed. */
+/** Label and icon for each blocked app that's on this device. */
 export async function appInfos(packages: string[]): Promise<Map<string, NativeApp>> {
-  if (!UsageTracker || packages.length === 0) return new Map();
-  const apps = await UsageTracker.getApps(packages);
-  return new Map(apps.map((a) => [a.packageName, a]));
-}
-
-export function writeBlocker(state: BlockerState) {
-  const json = JSON.stringify(state);
-  if (UsageTracker) UsageTracker.setBlockerState(json);
-  else memory = json;
+  if (packages.length === 0) return new Map();
+  if (UsageTracker) {
+    const apps = await UsageTracker.getApps(packages);
+    return new Map(apps.map((a) => [a.packageName, a]));
+  }
+  const mac = await listApps();
+  return new Map(
+    mac
+      .filter((a) => packages.includes(a.packageName))
+      .map((a) => [a.packageName, { packageName: a.packageName, label: a.label, icon: null }]),
+  );
 }
 
 /** Switches the blocker on directly; false when the app isn't allowed to (open settings then). */

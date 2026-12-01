@@ -2,7 +2,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { readBlocker } from '@/blocker/store';
 import { subscribeDbChanges } from '@/db/events';
+import { deviceTimeZone } from '@/time';
 
 import { syncWithMac } from './engine';
 
@@ -20,7 +22,10 @@ export function useMacSync() {
     if (Platform.OS === 'web') return;
     let soon: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
-      void syncWithMac(db);
+      void syncWithMac(db).then((result) => {
+        // The Mac's blocker edits reach the phone's service (readBlocker copies the newer over).
+        if (result.state === 'ok' && result.received) void readBlocker(db, deviceTimeZone());
+      });
     };
     sync();
     const every = setInterval(() => {

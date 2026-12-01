@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, Image, Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import type { NativeApp } from '../../modules/usage-tracker';
@@ -27,6 +28,7 @@ import {
 } from '@/blocker/store';
 import { AppPicker } from '@/components/blocker/app-picker';
 import { DayBar } from '@/components/blocker/day-bar';
+import { subscribeDbChanges } from '@/db/events';
 import { WindowSheet } from '@/components/blocker/window-sheet';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
@@ -63,9 +65,45 @@ const STATUS: Record<Status, { label: string; color: string }> = {
 
 /** Settings → Blocking: sites (every browser) and apps blocked outside one open window a day. */
 export default function BlockingScreen() {
+  const db = useSQLiteContext();
   const settings = useSettings();
-  const [snap, setSnap] = useState<BlockerSnapshot>(() => readBlocker(settings.timeZone));
-  const [now, setNow] = useState(currentTime);
+  const [loaded, setLoaded] = useState<{ snap: BlockerSnapshot; now: number } | null>(null);
+  const reload = useCallback(async () => {
+    const snap = await readBlocker(db, settings.timeZone);
+    setLoaded({ snap, now: currentTime() });
+  }, [db, settings.timeZone]);
+
+  // Back from Accessibility settings, every 15 s (blocks today), and after a sync from the Mac.
+  useEffect(() => {
+    const first = setTimeout(() => void reload(), 0);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void reload();
+    });
+    const timer = setInterval(() => void reload(), 15_000);
+    const changes = subscribeDbChanges(() => void reload());
+    return () => {
+      clearTimeout(first);
+      sub.remove();
+      clearInterval(timer);
+      changes();
+    };
+  }, [reload]);
+
+  if (!loaded) return <Screen underHeader>{null}</Screen>;
+  return <BlockingBody snap={loaded.snap} now={loaded.now} reload={reload} />;
+}
+
+function BlockingBody({
+  snap,
+  now,
+  reload,
+}: {
+  snap: BlockerSnapshot;
+  now: number;
+  reload: () => Promise<void>;
+}) {
+  const db = useSQLiteContext();
+  const settings = useSettings();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   // Private sites: the next one added is private; which ones are shown by name right now.
@@ -83,20 +121,6 @@ export default function BlockingScreen() {
   const [picker, setPicker] = useState<{ open: boolean; key: number } | null>(null);
   const [infos, setInfos] = useState<Map<string, NativeApp>>(() => new Map());
 
-  // Back from Accessibility settings, and every 15 s: switched on yet? blocks today?
-  useEffect(() => {
-    const refresh = () => {
-      setSnap(readBlocker(settings.timeZone));
-      setNow(currentTime());
-    };
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
-    const timer = setInterval(refresh, 15_000);
-    return () => {
-      sub.remove();
-      clearInterval(timer);
-    };
-  }, [settings.timeZone]);
-
   const state = settle(snap.state, now);
   // Labels and icons of the blocked apps, read again when the list changes.
   const appsKey = state.apps.join(',');
@@ -110,10 +134,11 @@ export default function BlockingScreen() {
   const tz = state.tz;
   const window = state.window;
   const save = (next: BlockerState) => {
-    writeBlocker({ ...next, dayStart: settings.dayBoundaryHour });
-    setSnap(readBlocker(settings.timeZone));
-    setNow(currentTime());
-    haptic.success();
+    void (async () => {
+      await writeBlocker(db, { ...next, dayStart: settings.dayBoundaryHour });
+      await reload();
+      haptic.success();
+    })();
   };
   const onAdd = () => {
     const next = addSite(snap.state, draft, currentTime(), { private: addPrivate });
@@ -184,7 +209,7 @@ export default function BlockingScreen() {
                 label="Turn on"
                 onPress={() => {
                   if (!turnOnBlocker()) openBlockerSettings();
-                  setSnap(readBlocker(settings.timeZone));
+                  void reload();
                 }}
               />
             ) : (
