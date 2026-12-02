@@ -25,25 +25,32 @@ type UsageTrackerModule = {
   /** Sampled now. Neither needs a runtime permission. */
   getUtilityState(): { hotspot: boolean; call: boolean };
   /**
-   * The blocker (BlockerService): the saved state (JSON, null until first saved), when the service
-   * first ran (0: never), its last sign of life, whether it's switched on in Accessibility, and
-   * recent blocks as a JSON array of [timestamp, site].
+   * The blocker (BlockerVpn, a local VPN): the saved state (JSON, null until first saved), when
+   * it first ran (0: never), its last sign of life, whether it runs, and recent blocks as a JSON
+   * array of [timestamp, site].
    */
   getBlocker(): {
     state: string | null;
     armedAt: number;
     aliveAt: number;
+    /** The VPN is allowed and running. */
     enabled: boolean;
-    /** WRITE_SECURE_SETTINGS was granted over adb: the app can switch the blocker on itself. */
+    /** Always true: the app can start it (Android asks the first time). */
     canSwitch: boolean;
+    /** Android's VPN prompt was accepted. */
+    allowed: boolean;
+    /** When it was last switched off in Settings or by another VPN (0: never). */
+    revokedAt: number;
+    /** Settings.Global private_dns_mode: 'hostname' (a provider) can go around the blocker. */
+    privateDns: string;
     hits: string;
   };
   setBlockerState(json: string): void;
   /** Apps with a launcher icon (not this one), by label: for the blocked-apps picker. */
   listApps(): Promise<{ packageName: string; label: string }[]>;
-  /** Switches the blocker on directly (needs WRITE_SECURE_SETTINGS); false if it can't. */
+  /** Starts the blocker's VPN; false while Android's prompt to allow it is showing. */
   turnOnBlocker(): boolean;
-  /** The Accessibility settings list. */
+  /** Android's VPN settings, for Always-on. */
   openBlockerSettings(): void;
 };
 

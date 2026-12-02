@@ -8,11 +8,14 @@ private const val KEY_STATE = "state"
 private const val KEY_ARMED = "armedAt"
 private const val KEY_ALIVE = "aliveAt"
 private const val KEY_HITS = "hits"
+private const val KEY_RUNNING = "running"
+private const val KEY_REVOKED = "revokedAt"
 private const val MAX_HITS = 300
 
 /**
- * The Blocking list's storage, shared by the service and the app (one process). The app writes
- * the state; the service writes when it first ran (armed), its last sign of life and each block.
+ * The Blocking list's storage, shared by the blocker's VPN and the app (one process). The app
+ * writes the state; the VPN writes when it first ran (armed), whether it runs, when it was
+ * switched off from outside, and each block.
  */
 internal class BlockerStore(context: Context) {
   private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -33,6 +36,21 @@ internal class BlockerStore(context: Context) {
   }
 
   fun aliveAt(): Long = prefs.getLong(KEY_ALIVE, 0L)
+
+  /** The tunnel is up. */
+  fun running(): Boolean = prefs.getBoolean(KEY_RUNNING, false)
+
+  fun markRunning(on: Boolean) {
+    prefs.edit().putBoolean(KEY_RUNNING, on).apply()
+    if (on) touch(System.currentTimeMillis())
+  }
+
+  /** When the VPN was last switched off in Settings or by another VPN (0: never). */
+  fun revokedAt(): Long = prefs.getLong(KEY_REVOKED, 0L)
+
+  fun markRevoked(now: Long) {
+    prefs.edit().putLong(KEY_REVOKED, now).putBoolean(KEY_RUNNING, false).apply()
+  }
 
   /** At most one write a minute. */
   fun touch(now: Long) {

@@ -1,5 +1,6 @@
 package expo.modules.usagetracker
 
+import android.app.Activity
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.usage.UsageEvents
@@ -13,6 +14,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
 import android.net.Uri
+import android.net.VpnService
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Process
@@ -28,6 +30,8 @@ import java.net.NetworkInterface
 private const val TAG = "UsageTracker"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 private const val ICON_PX = 96
+/** The VPN prompt's request code (turnOnBlocker). */
+private const val VPN_REQUEST = 4721
 
 // UsageEvents.Event types, as numbers so older API levels compile and run.
 private const val ACTIVITY_RESUMED = 1
@@ -63,8 +67,9 @@ class UsageTrackerModule : Module() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         OLD_CHANNELS.forEach { manager?.deleteNotificationChannel(it) }
       }
-      // A force stop switches the blocker off; the app turns it back on whenever it runs.
-      appContext.reactContext?.let { BlockerSwitch.repair(it) }
+      // The blocker's VPN: up whenever the app runs, once it has been allowed (never forced on;
+      // Android's own VPN prompt and switch decide).
+      appContext.reactContext?.let { BlockerVpn.refresh(it) }
     }
 
     Function("hasUsageAccess") { hasUsageAccess() }
@@ -93,22 +98,28 @@ class UsageTrackerModule : Module() {
       mapOf("hotspot" to isTethering(), "call" to isInCall())
     }
 
-    // Blocking (BlockerService): the state the app saves, and what the service reports.
+    // Blocking (BlockerVpn): the state the app saves, and what the VPN reports.
     Function("getBlocker") {
-      BlockerSwitch.repair(context)
       val store = BlockerStore(context)
+      val allowed = VpnService.prepare(context) == null
       mapOf(
         "state" to store.stateJson(),
         "armedAt" to store.armedAt().toDouble(),
         "aliveAt" to store.aliveAt().toDouble(),
-        "enabled" to BlockerSwitch.isEnabled(context),
-        "canSwitch" to BlockerSwitch.canSwitch(context),
+        "enabled" to (allowed && store.running()),
+        "canSwitch" to true,
+        "allowed" to allowed,
+        "revokedAt" to store.revokedAt().toDouble(),
+        // Private DNS set to a provider ("hostname") can go around the blocker's DNS.
+        "privateDns" to (Settings.Global.getString(context.contentResolver, "private_dns_mode") ?: ""),
         "hits" to store.hitsJson(),
       )
     }
 
     Function("setBlockerState") { json: String ->
       BlockerStore(context).writeState(json)
+      // New lists or apps: the tunnel is rebuilt with them.
+      BlockerVpn.refresh(context)
     }
 
     // Apps with a launcher icon, for the blocked-apps picker: package and label, by label.
@@ -124,12 +135,27 @@ class UsageTrackerModule : Module() {
         .map { mapOf("packageName" to it.first, "label" to it.second) }
     }
 
-    // Switches the blocker on directly when WRITE_SECURE_SETTINGS was granted over adb.
-    Function("turnOnBlocker") { BlockerSwitch.turnOn(context) }
+    // Starts the blocker's VPN; the first time, Android asks to allow it (false: asking).
+    Function("turnOnBlocker") {
+      val ask = VpnService.prepare(context)
+      if (ask == null) {
+        BlockerVpn.refresh(context)
+        true
+      } else {
+        appContext.currentActivity?.startActivityForResult(ask, VPN_REQUEST)
+        false
+      }
+    }
 
-    // The Accessibility list: a third-party app can't open its own service's page directly.
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == VPN_REQUEST && payload.resultCode == Activity.RESULT_OK) {
+        BlockerVpn.refresh(context)
+      }
+    }
+
+    // The VPN settings, where Always-on keeps the blocker running after restarts.
     Function("openBlockerSettings") {
-      startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
     }
   }
 

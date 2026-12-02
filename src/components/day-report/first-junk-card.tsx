@@ -185,6 +185,7 @@ function FullCard({ report, answers }: { report: Ready; answers: Answers }) {
 
       <Animated.View style={barsStyle}>
         <HourChart
+          surface={colors.background}
           bars={report.bars}
           boundaryHour={dayBoundaryHour}
           firstJunkMinute={stats.firstJunkMinute}
@@ -408,10 +409,17 @@ function LoadingCard() {
 }
 
 const styles = StyleSheet.create({
+  // On the page, not in a box (the redesign): a divider closes the section.
   card: {
-    paddingVertical: 16,
-    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 18,
+    paddingHorizontal: 4,
     gap: CARD_GAP,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderRadius: 0,
+    borderColor: colors.divider,
+    backgroundColor: 'transparent',
   },
   compact: {
     gap: 10,

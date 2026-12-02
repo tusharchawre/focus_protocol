@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { FirstJunkCard } from '@/components/day-report/first-junk-card';
+import { BlockerOffStrip } from '@/components/blocker-off';
 import { ThisMacCard } from '@/components/this-mac-card';
 import { duration } from '@/components/day-report/format';
 import { dayTypeLabel, dayTypeName, useDayType, useMarkDay } from '@/components/day-type';
@@ -135,6 +136,7 @@ export default function TodayScreen() {
         ) : null}
         {/* No layout animation here: on Android it could leave the card shifted up over the
           header when the card above it appeared and went during loading. */}
+        <BlockerOffStrip />
         <Animated.View entering={motion.enterItem(1)}>
           <FirstJunkCard report={report} answers={answers} />
         </Animated.View>
@@ -220,8 +222,11 @@ function partOfDay(minute: number) {
 const styles = StyleSheet.create({
   todayCard: {
     gap: 4,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
   },
   habitRow: {
     flexDirection: 'row',

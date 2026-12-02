@@ -22,7 +22,7 @@ private val PORTS = listOf(47213, 47214, 47215, 47216)
  * The block page, served on the phone only (127.0.0.1, never the network): a blocked tab goes
  * to http://127.0.0.1:47213/blocked?site=youtube.com. It looks like the app's status card:
  * black, Instrument Serif and Sans (the app's own fonts, served here too), "Opens in …", the day
- * bar with the open window and now, and today's blocks. Runs while BlockerService runs.
+ * bar with the open window and now, and today's blocks. Runs while the blocker's VPN runs.
  */
 internal class BlockPageServer(context: Context) {
   private val app = context.applicationContext
@@ -101,6 +101,8 @@ internal class BlockPageServer(context: Context) {
         val site = Uri.parse("http://page$target").getQueryParameter("site") ?: "This site"
         send(out, "200 OK", "text/html; charset=utf-8", page(site).toByteArray(Charsets.UTF_8))
       }
+      // Counts from the blocker's VPN, for checking it over adb (adb forward + curl).
+      "/status" -> send(out, "200 OK", "application/json", VpnStats.json().toByteArray())
       "/serif.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_serif), cache = true)
       "/sans.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_sans), cache = true)
       else -> send(out, "404 Not Found", "text/plain", "Not found".toByteArray())

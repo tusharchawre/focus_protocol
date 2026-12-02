@@ -141,7 +141,18 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 14 },
+  // On the page like Today's other sections (the redesign).
+  card: {
+    gap: 14,
+    paddingHorizontal: 4,
+    paddingTop: 4,
+    paddingBottom: 18,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderRadius: 0,
+    borderColor: colors.divider,
+    backgroundColor: 'transparent',
+  },
   head: { flexDirection: 'row' },
   junkRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   stats: {

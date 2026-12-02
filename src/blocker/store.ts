@@ -16,10 +16,14 @@ export type BlockerSnapshot = {
   state: BlockerState;
   /** A blocker has run (here or on the other device): loosening now waits a day. */
   armed: boolean;
-  /** Switched on in Accessibility settings (phone). */
+  /** The blocker's VPN is allowed and running (phone); the Mac app always blocks. */
   enabled: boolean;
-  /** The app may switch it on itself (WRITE_SECURE_SETTINGS granted over adb). */
+  /** The app can start it (Android asks to allow the VPN the first time). */
   canSwitch: boolean;
+  /** When the VPN was last switched off from outside (0: never; phone). */
+  revokedAt: number;
+  /** Private DNS on (Automatic or a provider): it goes around the blocker (phone). */
+  privateDnsOn: boolean;
   /** Blocks on this device, newest last. */
   hits: { at: number; site: string }[];
   /** False on the Mac (web) and iOS: nothing native here; the Mac's own blocker is separate. */
@@ -64,6 +68,8 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
       // The Mac app blocks while it runs (its menu-bar half watches every app and browser).
       enabled: Platform.OS === 'web',
       canSwitch: false,
+      revokedAt: 0,
+      privateDnsOn: false,
       hits,
       native: false,
     };
@@ -88,6 +94,9 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
     armed: raw.armedAt > 0 || state.armedAt > 0,
     enabled: raw.enabled,
     canSwitch: raw.canSwitch,
+    revokedAt: raw.revokedAt ?? 0,
+    // Automatic or a provider: the phone tries encrypted DNS first and the blocker sees nothing.
+    privateDnsOn: raw.privateDns === 'hostname' || raw.privateDns === 'opportunistic',
     hits,
     native: true,
   };

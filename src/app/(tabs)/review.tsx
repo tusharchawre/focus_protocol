@@ -14,6 +14,7 @@ import { useVisited } from '@/hooks/use-visited';
 import { type DayDot, reviewWeeks, shownWeek, weekDays, weekRows } from '@/review/week';
 import type { WeekTotals } from '@/review/week-report';
 import { useWeekReport } from '@/review/use-week-report';
+import { parseState } from '@/blocker/model';
 import { useSettings } from '@/settings/provider';
 import { addDays, type Day, formatMinutes, formatWeekRange } from '@/time';
 import {
@@ -74,6 +75,19 @@ function ReviewScreenContent() {
   const week = shownWeek(range, picked);
   const rows = input ? weekRows(input, week) : [];
   const report = useWeekReport(week, range, paused);
+  // Blocker passes taken this week (both devices: the blocker state syncs), shown honestly.
+  const blocker = useDbQuery(
+    'review-blocker',
+    (db) => db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'blocker'"),
+    ['settings'],
+    { paused },
+  );
+  const weekStartMs = new Date(`${week}T00:00:00`).getTime();
+  const passes = blocker
+    ? (parseState(blocker.value, settings.timeZone).passes?.filter(
+        (p) => p.made >= weekStartMs && p.made < weekStartMs + 7 * 86_400_000,
+      ).length ?? 0)
+    : 0;
   const mounted = useAfterFirstFrame();
   // The charts follow a step behind: a week switch draws the top at once, the charts next.
   const charts = useDeferredValue(report);
@@ -103,7 +117,7 @@ function ReviewScreenContent() {
         </Arrow>
       </View>
 
-      {report !== null ? <StatLine totals={report?.totals ?? null} /> : null}
+      {report !== null ? <StatLine totals={report?.totals ?? null} passes={passes} /> : null}
 
       {input && rows.length === 0 ? (
         <Text size={12} color={colors.muted} style={[styles.caps, styles.empty]}>
@@ -193,7 +207,7 @@ function useAfterFirstFrame() {
  * FOCUS 18h 20m · JUNK 9h 05m · EARNED 4/7 · SLIP 2 · UNKNOWN 1, over the week's normal days so
  * far. Dashes until the week is derived; the same two lines either way, so nothing moves.
  */
-function StatLine({ totals }: { totals: WeekTotals | null }) {
+function StatLine({ totals, passes }: { totals: WeekTotals | null; passes: number }) {
   const t = totals;
   const big: [string, string, string][] = [
     ['FOCUS', t ? duration(t.focus) : '–', colors.good],
@@ -205,7 +219,12 @@ function StatLine({ totals }: { totals: WeekTotals | null }) {
     ['UNKNOWN', t ? String(t.unknown) : '–'],
   ];
   const extra =
-    t && t.marked > 0 ? `${t.marked} ${t.marked === 1 ? 'day' : 'days'} marked out` : null;
+    [
+      t && t.marked > 0 ? `${t.marked} ${t.marked === 1 ? 'day' : 'days'} marked out` : null,
+      passes > 0 ? `${passes} blocker ${passes === 1 ? 'pass' : 'passes'} taken` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || null;
   return (
     <View style={styles.stats} accessibilityRole="summary">
       <View style={styles.statRow}>

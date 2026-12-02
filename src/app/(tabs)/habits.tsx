@@ -38,7 +38,7 @@ import {
   Text,
   PressableScale,
   haptic,
-  Chip,
+  UnderlineTabs,
 } from '@/ui';
 
 /**
@@ -334,23 +334,20 @@ export default function HabitsScreen() {
           </View>
         </View>
 
+        {everything.length > 0 ? <Summary habits={everything} /> : null}
+
         {everything.length > 0 ? (
           <View style={styles.filters}>
-            {(
-              [
-                ['all', 'All'],
-                ['growth', 'Growth'],
-                ['maintenance', 'Maintenance'],
-              ] as const
-            ).map(([value, label]) => (
-              <Chip
-                key={value}
-                label={label}
-                size="lg"
-                variant={filter === value ? 'selected' : 'default'}
-                onPress={() => setFilter(value)}
-              />
-            ))}
+            <UnderlineTabs
+              accessibilityLabel="Show"
+              value={filter}
+              onChange={setFilter}
+              tabs={[
+                { value: 'all', label: 'All' },
+                { value: 'growth', label: 'Growth' },
+                { value: 'maintenance', label: 'Maintenance' },
+              ]}
+            />
           </View>
         ) : null}
 
@@ -412,6 +409,55 @@ export default function HabitsScreen() {
 type Item = { key: string; node: ReactNode };
 
 /** '11:24' for a timestamp in the user's timezone. */
+/**
+ * The page's three numbers (the redesign): done today out of what counts today, the best streak
+ * running, and this week's quota habits so far.
+ */
+function Summary({ habits }: { habits: HabitDayState[] }) {
+  const live = habits.filter((h) => !h.paused);
+  const done = live.filter((h) => h.done).length;
+  const best = Math.max(0, ...habits.map((h) => h.streak ?? 0));
+  const weekly = habits.filter((h) => h.week);
+  const weekDone = weekly.reduce((sum, h) => sum + Math.min(h.week!.done, h.week!.target), 0);
+  const weekTarget = weekly.reduce((sum, h) => sum + h.week!.target, 0);
+  return (
+    <View style={styles.summary}>
+      <View style={styles.stat}>
+        <Text serif size={34} tabular>
+          {done}
+          <Text serif size={34} color={colors.muted}>
+            {`/${live.length}`}
+          </Text>
+        </Text>
+        <Text size={12} color={colors.muted}>
+          done today
+        </Text>
+      </View>
+      <View style={styles.stat}>
+        <Text serif size={34} color={best > 0 ? colors.good : colors.muted} tabular>
+          {best}
+        </Text>
+        <Text size={12} color={colors.muted}>
+          best streak
+        </Text>
+      </View>
+      {weekTarget > 0 ? (
+        <View style={styles.stat}>
+          <Text serif size={34} tabular>
+            {weekDone}
+            <Text serif size={34} color={colors.muted}>
+              {`/${weekTarget}`}
+            </Text>
+          </Text>
+          <Text size={12} color={colors.muted}>
+            this week
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function clock(ts: number, timeZone: string) {
   const m = minuteOfDay(ts, timeZone);
   return formatTimeOfDay(
@@ -421,9 +467,17 @@ function clock(ts: number, timeZone: string) {
 
 const styles = StyleSheet.create({
   filters: {
-    flexDirection: 'row',
-    gap: 8,
     paddingHorizontal: 4,
+  },
+  summary: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  stat: {
+    flex: 1,
+    gap: 2,
   },
   content: {
     gap: 10,

@@ -1,15 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AppState,
-  Image,
-  Linking,
-  Platform,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-} from 'react-native';
+import { AppState, Image, Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import type { NativeApp } from '../../modules/usage-tracker';
 import {
@@ -46,6 +37,7 @@ import { AppPicker } from '@/components/blocker/app-picker';
 import { DayBar } from '@/components/blocker/day-bar';
 import { subscribeDbChanges } from '@/db/events';
 import { PlanPassSheet, QuickPassSheet } from '@/components/blocker/pass-sheet';
+import { SiteLogo } from '@/components/blocker/site-logo';
 import { WindowSheet } from '@/components/blocker/window-sheet';
 import { dayConfig } from '@/settings/model';
 import { useSettings } from '@/settings/provider';
@@ -65,6 +57,7 @@ import {
   PressableScale,
   Screen,
   Text,
+  Toggle,
 } from '@/ui';
 
 /** Read in handlers and effects only, never while rendering. */
@@ -228,6 +221,15 @@ function BlockingBody({
             onPress={() => setPassSheet((x) => ({ open: true, key: (x?.key ?? 0) + 1 }))}
           />
         ) : null}
+        {snap.native || snap.enabled ? (
+          <PressableScale
+            accessibilityRole="button"
+            onPress={() => setPlanSheet((x) => ({ open: true, key: (x?.key ?? 0) + 1 }))}>
+            <Text size={14} color={colors.action}>
+              Travelling? Plan a pass ahead
+            </Text>
+          </PressableScale>
+        ) : null}
         {planned.map((p) => (
           <View key={p.made} style={styles.plannedRow}>
             <Text size={13} color={colors.muted} style={styles.flex}>
@@ -243,35 +245,34 @@ function BlockingBody({
         {status === 'off' ? (
           <View style={styles.setup}>
             <View style={styles.divider} />
-            {snap.canSwitch ? (
-              <Button
-                label="Turn on"
-                onPress={() => {
-                  if (!turnOnBlocker()) openBlockerSettings();
-                  void reload();
-                }}
-              />
-            ) : (
-              <>
-                <Text size={14}>
-                  1. App settings: set battery to Unrestricted (vivo: allow background power use and
-                  autostart). Lock the app in Recents so clearing them doesn&apos;t stop it.
-                </Text>
-                <Text size={14}>
-                  2. Accessibility: open Focus Protocol blocker and switch it on. Greyed out? App
-                  settings › ⋮ › Allow restricted settings, then try again.
-                </Text>
-                <View style={styles.buttons}>
-                  <Button
-                    label="App settings"
-                    variant="secondary"
-                    style={styles.flex}
-                    onPress={() => Linking.openSettings()}
-                  />
-                  <Button label="Accessibility" style={styles.flex} onPress={openBlockerSettings} />
-                </View>
-              </>
-            )}
+            <Text size={14}>
+              {snap.revokedAt > 0
+                ? `The blocker was switched off ${when(snap.revokedAt)}. Turn it back on:`
+                : 'The blocker is a VPN that stays on the phone: only the browsers and the blocked apps go through it, and only to look up names. GPay and other apps never touch it.'}
+            </Text>
+            <Button
+              label="Turn on"
+              onPress={() => {
+                // The first time, Android asks to allow the VPN.
+                turnOnBlocker();
+                void reload();
+              }}
+            />
+          </View>
+        ) : null}
+        {snap.native && status !== 'off' ? (
+          <View style={styles.setup}>
+            {snap.privateDnsOn ? (
+              <Text size={13} color={colors.offTask}>
+                Private DNS is on, which goes around the blocker. Settings › Network › Private
+                DNS › Off.
+              </Text>
+            ) : null}
+            <PressableScale onPress={openBlockerSettings} accessibilityRole="button">
+              <Text size={13} color={colors.action}>
+                Keep it on after restarts: VPN settings › Focus Protocol › Always-on
+              </Text>
+            </PressableScale>
           </View>
         ) : null}
       </Card>
@@ -427,16 +428,13 @@ function BlockingBody({
             <Text size={16}>Lock the off switches</Text>
             <Text size={13} color={colors.muted}>
               {Platform.OS === 'web'
-                ? 'While sites are blocked, Focus Protocol on this Mac won’t quit and keeps starting at login. On the phone, App info, uninstall and the Accessibility switch close as soon as they open.'
-                : 'While sites are blocked, Focus Protocol’s App info, uninstall and its Accessibility switch close as soon as they open.'}
+                ? 'While sites are blocked, Focus Protocol on this Mac won’t quit and keeps starting at login. Loosening the lists or the window waits 24 hours on both.'
+                : 'Loosening the lists or the window waits 24 hours. Switching the blocker’s VPN off shows here and in Review.'}
             </Text>
           </View>
-          <Switch
+          <Toggle
             value={strictWanted}
             onValueChange={(v) => save(setStrict(snap.state, v, snap.armed, currentTime()))}
-            trackColor={{ false: colors.chipBorder, true: colors.good }}
-            thumbColor={colors.text}
-            ios_backgroundColor={colors.chipBorder}
             accessibilityLabel="Strict"
           />
         </View>
@@ -643,11 +641,11 @@ function SiteList({
         const hidden = isPrivate(site);
         return (
           <View key={site} style={[styles.siteRow, styles.rowDivider]}>
-            <View style={styles.monogram}>
-              <Text serif size={19} color={pending || hidden ? colors.muted : colors.text}>
-                {hidden ? privateHint(state, site) : site.charAt(0).toUpperCase()}
-              </Text>
-            </View>
+            <SiteLogo
+              site={site}
+              letter={hidden ? privateHint(state, site) : undefined}
+              muted={!!pending || hidden}
+            />
             <View style={styles.flex}>
               <Text
                 size={16}

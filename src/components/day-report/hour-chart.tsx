@@ -53,6 +53,7 @@ export function HourChart({
   muted = false,
   nowMinute = null,
   onPressMinute,
+  surface,
 }: {
   bars: HourBar[];
   boundaryHour: number;
@@ -76,6 +77,8 @@ export function HourChart({
   nowMinute?: number | null;
   /** A tap on the chart, as minutes after the day's start. */
   onPressMinute?: (minute: number) => void;
+  /** What the chart sits on (its reveal wipes in that colour): a card, or the page. */
+  surface?: string;
 }) {
   const { width, onLayout } = useChartWidth(inset);
   const step = width / 24;
@@ -153,7 +156,7 @@ export function HourChart({
   const chart = (
     <View onLayout={onLayout} style={{ height: HEIGHT, opacity: muted ? 0.4 : 1 }}>
       {width > 0 ? (
-        <MaybeReveal id={reveal} width={width}>
+        <MaybeReveal id={reveal} width={width} surface={surface}>
           <Svg width={width} height={HEIGHT}>
             <Line x1={0} x2={width} y1={TOP} y2={TOP} stroke={colors.cardBorder} strokeWidth={1} />
             <Line
@@ -296,10 +299,12 @@ export function HourChart({
 function MaybeReveal({
   id,
   width,
+  surface,
   children,
 }: {
   id: string | undefined;
   width: number;
+  surface?: string;
   children: React.ReactNode;
 }) {
   if (!id) return children;
@@ -307,7 +312,7 @@ function MaybeReveal({
     <ChartReveal
       id={id}
       width={width}
-      background={Platform.OS === 'web' ? colors.background : colors.card}>
+      background={surface ?? (Platform.OS === 'web' ? colors.background : colors.card)}>
       {children}
     </ChartReveal>
   );

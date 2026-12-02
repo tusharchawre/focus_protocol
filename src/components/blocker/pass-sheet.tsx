@@ -138,6 +138,7 @@ export function QuickPassSheet({
             onPress={() => reason && onTake(Number(minutes), reason)}
           />
           <Button label="Never mind" variant="ghost" onPress={onClose} />
+          <Button label="Travelling? Plan a pass instead" variant="ghost" onPress={onPlan} />
         </>
       )}
     </BottomSheet>

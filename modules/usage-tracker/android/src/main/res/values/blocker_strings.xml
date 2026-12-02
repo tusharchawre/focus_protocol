@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="blocker_label">Focus Protocol blocker</string>
-  <!-- BlockerService finds its own settings page by this first sentence: keep them in step. -->
-  <string name="blocker_description">Blocks the sites on your Blocking list outside the window you set in Focus Protocol. It reads the address in your browser; nothing leaves the phone.</string>
-</resources>
