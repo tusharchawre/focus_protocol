@@ -24,6 +24,8 @@ export type BlockerSnapshot = {
   revokedAt: number;
   /** Private DNS on (Automatic or a provider): it goes around the blocker (phone). */
   privateDnsOn: boolean;
+  /** The blocker may open the block page (phone: "Display over other apps"). */
+  canOpenPages: boolean;
   /** Blocks on this device, newest last. */
   hits: { at: number; site: string }[];
   /** False on the Mac (web) and iOS: nothing native here; the Mac's own blocker is separate. */
@@ -70,6 +72,7 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
       canSwitch: false,
       revokedAt: 0,
       privateDnsOn: false,
+      canOpenPages: true,
       hits,
       native: false,
     };
@@ -97,6 +100,7 @@ export async function readBlocker(db: SQLiteDatabase, tz: string): Promise<Block
     revokedAt: raw.revokedAt ?? 0,
     // Automatic or a provider: the phone tries encrypted DNS first and the blocker sees nothing.
     privateDnsOn: raw.privateDns === 'hostname' || raw.privateDns === 'opportunistic',
+    canOpenPages: raw.canOpenPages ?? true,
     hits,
     native: true,
   };
@@ -166,4 +170,9 @@ export function turnOnBlocker(): boolean {
 
 export function openBlockerSettings() {
   UsageTracker?.openBlockerSettings();
+}
+
+/** Settings for "Display over other apps", which lets the blocker open the block page. */
+export function allowOpeningPages() {
+  UsageTracker?.allowOpeningPages();
 }

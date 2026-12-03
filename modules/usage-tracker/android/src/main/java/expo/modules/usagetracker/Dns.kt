@@ -70,6 +70,31 @@ internal object Dns {
     return out
   }
 
+  /** The question's type (1: A), or 0 when malformed. */
+  fun type(query: ByteArray): Int {
+    val end = questionEnd(query) ?: return 0
+    return u16(query, end - 4)
+  }
+
+  /** "No records of that type": NOERROR, no answers (AAAA, HTTPS… for a blocked site). */
+  fun empty(query: ByteArray): ByteArray {
+    val out = refusal(query)
+    out[3] = 0x80.toByte()
+    return out
+  }
+
+  /** One A record: the name is at `ip`, for `ttl` seconds. */
+  fun address(query: ByteArray, ip: ByteArray, ttl: Int): ByteArray {
+    val head = empty(query)
+    head[7] = 1
+    val rr = byteArrayOf(
+      0xc0.toByte(), 0x0c, 0, 1, 0, 1,
+      (ttl shr 24).toByte(), (ttl shr 16).toByte(), (ttl shr 8).toByte(), ttl.toByte(),
+      0, 4,
+    ) + ip
+    return head + rr
+  }
+
   /** "Server failure": the query couldn't be answered (no network). */
   fun failure(query: ByteArray): ByteArray {
     val out = refusal(query)

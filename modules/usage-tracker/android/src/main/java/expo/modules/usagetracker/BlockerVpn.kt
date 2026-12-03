@@ -1,8 +1,7 @@
 package expo.modules.usagetracker
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,6 +13,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.system.OsConstants
@@ -29,8 +29,15 @@ private const val TAG = "BlockerVpn"
 private const val ADDRESS = "10.111.222.1"
 /** The DNS server the VPN advertises; its only route. */
 private const val DNS = "10.111.222.2"
-private const val CHANNEL = "blocker_alerts"
-private const val NOTIFY_EVERY_MS = 60_000L
+/** Page addresses, one per blocked site, that only exist inside the tunnel (TcpRelay). */
+private const val PAGES = "10.111.223.0"
+private const val NOTE_EVERY_MS = 60_000L
+/** The same page isn't opened again within this. */
+private const val SHOW_EVERY_MS = 4_000L
+/** How often the foreground app is checked for a blocked one (screen on, blocking). */
+private const val WATCH_MS = 400L
+/** Browser.EXTRA_APPLICATION_ID: the browser reuses one tab for this app's pages. */
+private const val APP_ID_EXTRA = "com.android.browser.application_id"
 private const val CHECK_EVERY_MS = 20_000L
 
 /** Browsers we know; any other app that opens web links counts too (Browsers.query). */
@@ -67,14 +74,34 @@ class BlockerVpn : VpnService() {
   private val handler = Handler(Looper.getMainLooper())
   private val resolver = Executors.newFixedThreadPool(4)
   private val notified = HashMap<String, Long>()
+  private val shown = HashMap<String, Long>()
+  /** The rules as of the last refresh (every 20 s and on every change). */
+  @Volatile private var current: BlockRules? = null
+  private var watchedUntil = 0L
   /** The routed apps when the tunnel was built, and whether it was blocking: rebuilt on change. */
   private var routed: Set<String> = emptySet()
   private var wasBlocking = false
+  private var relay: TcpRelay? = null
+  /** Page address (last byte) → site, and back. */
+  private val pageSites = arrayOfNulls<String>(256)
+  private val pageIndex = HashMap<String, Int>()
+  private var nextPage = 1
 
   private val check = object : Runnable {
     override fun run() {
       refresh()
       handler.postDelayed(this, CHECK_EVERY_MS)
+    }
+  }
+
+  private val watch = object : Runnable {
+    override fun run() {
+      try {
+        checkForeground()
+      } catch (e: Exception) {
+        VpnStats.lastError = "watch: $e"
+      }
+      handler.postDelayed(this, WATCH_MS)
     }
   }
 
@@ -92,6 +119,8 @@ class BlockerVpn : VpnService() {
     refresh(force = intent?.action == ACTION_REFRESH)
     handler.removeCallbacks(check)
     handler.postDelayed(check, CHECK_EVERY_MS)
+    handler.removeCallbacks(watch)
+    handler.post(watch)
     return START_STICKY
   }
 
@@ -104,6 +133,7 @@ class BlockerVpn : VpnService() {
 
   override fun onDestroy() {
     handler.removeCallbacks(check)
+    handler.removeCallbacks(watch)
     teardown()
     server?.stop()
     server = null
@@ -119,9 +149,11 @@ class BlockerVpn : VpnService() {
     val store = BlockerStore(this)
     val now = TrustedClock.now()
     val rules = store.rules(now)
+    current = rules
     val blocking = !rules.isEmpty && !rules.isOpen(now)
     val apps = routedApps(rules)
-    val stale = tun == null || apps != routed || (blocking && !wasBlocking)
+    // Either way round: a new network makes browsers forget lookups made before the change.
+    val stale = tun == null || apps != routed || blocking != wasBlocking
     wasBlocking = blocking
     if (!stale && !force) return
     teardown()
@@ -131,6 +163,7 @@ class BlockerVpn : VpnService() {
       .addAddress(ADDRESS, 32)
       .addDnsServer(DNS)
       .addRoute(DNS, 32)
+      .addRoute(PAGES, 24)
       .setBlocking(true)
     var added = 0
     for (pkg in apps) {
@@ -155,6 +188,7 @@ class BlockerVpn : VpnService() {
     store.markRunning(true)
     val input = FileInputStream(fd.fileDescriptor)
     output = FileOutputStream(fd.fileDescriptor)
+    relay = TcpRelay(::write, ::siteFor, ::connecting) { server?.relayPort ?: 0 }
     thread(name = "focus-blocker-dns", isDaemon = true) {
       loop(fd, input)
       // The reader stopped while its tunnel is still the live one: nothing would answer the
@@ -171,6 +205,8 @@ class BlockerVpn : VpnService() {
     }
     tun = null
     output = null
+    relay?.close()
+    relay = null
     BlockerStore(this).markRunning(false)
   }
 
@@ -190,6 +226,13 @@ class BlockerVpn : VpnService() {
       }
       if (n <= 0) continue
       VpnStats.packets.incrementAndGet()
+      if (n >= 20 && (packet[0].toInt() shr 4) == 4 && packet[16] == 10.toByte() &&
+        packet[17] == 111.toByte() && packet[18] == 223.toByte()
+      ) {
+        // To a page address: TCP goes to the relay; anything else (QUIC) is dropped.
+        if ((packet[9].toInt() and 0xff) == 6) relay?.onPacket(packet, n)
+        continue
+      }
       val query = Dns.parse(packet, n)
       if (query == null) {
         VpnStats.recent.addLast(describe(packet, n))
@@ -244,30 +287,72 @@ class BlockerVpn : VpnService() {
     val pkgs = owner(query)
     val blockedApp = pkgs.firstOrNull { it in rules.apps }
     if (blockedApp != null) {
+      // No internet for it; the foreground check puts the block page over it.
       reply(query, Dns.refusal(query.message))
-      tell(appLabel(blockedApp), rules, now)
+      note(appLabel(blockedApp), now)
       return
     }
     val name = query.name
     if (name in DOH_HOSTS) return reply(query, Dns.refusal(query.message))
     val entry = rules.match("https://$name/")
     if (entry != null) {
-      reply(query, Dns.refusal(query.message))
-      tell(rules.displayName(entry), rules, now)
+      // The site's address is its page address: the browser shows the block page there.
+      val answer = if (Dns.type(query.message) == 1) {
+        Dns.address(query.message, pageAddress(name), 1)
+      } else {
+        Dns.empty(query.message)
+      }
+      reply(query, answer)
+      note(rules.displayName(entry), now)
       return
     }
     forward(query)
   }
 
+  @Synchronized
+  private fun pageAddress(site: String): ByteArray {
+    val i = pageIndex[site] ?: nextPage.also { i ->
+      pageSites[i]?.let { pageIndex.remove(it) }
+      pageSites[i] = site
+      pageIndex[site] = i
+      nextPage = if (i >= 254) 1 else i + 1
+    }
+    return byteArrayOf(10, 111, 223.toByte(), i.toByte())
+  }
+
+  /** The site a page address stands for, while it's blocked. */
+  private fun siteFor(dst: ByteArray): String? {
+    val site = synchronized(this) { pageSites[dst[3].toInt() and 0xff] } ?: return null
+    val now = TrustedClock.now()
+    val rules = BlockerStore(this).rules(now)
+    if (rules.isEmpty || rules.isOpen(now) || rules.match("https://$site/") == null) return null
+    return site
+  }
+
+  /** Logs a block, at most once a minute per name. False if it was logged just now. */
+  private fun note(name: String, now: Long): Boolean {
+    val tick = SystemClock.elapsedRealtime()
+    synchronized(notified) {
+      val last = notified[name]
+      if (last != null && tick - last < NOTE_EVERY_MS) return false
+      notified[name] = tick
+    }
+    BlockerStore(this).recordHit(now, name)
+    return true
+  }
+
   /** The app that asked: by the connection's owner (Android 10+). */
-  private fun owner(query: DnsQuery): List<String> {
+  private fun owner(query: DnsQuery): List<String> =
+    owner(OsConstants.IPPROTO_UDP, query.srcAddr, query.srcPort, query.dstAddr, query.dstPort)
+
+  private fun owner(protocol: Int, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int): List<String> {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
     val cm = getSystemService(ConnectivityManager::class.java) ?: return emptyList()
     return try {
       val uid = cm.getConnectionOwnerUid(
-        OsConstants.IPPROTO_UDP,
-        InetSocketAddress(InetAddress.getByAddress(query.srcAddr), query.srcPort),
-        InetSocketAddress(InetAddress.getByAddress(query.dstAddr), query.dstPort),
+        protocol,
+        InetSocketAddress(InetAddress.getByAddress(src), srcPort),
+        InetSocketAddress(InetAddress.getByAddress(dst), dstPort),
       )
       if (uid < 0) emptyList() else packageManager.getPackagesForUid(uid)?.toList().orEmpty()
     } catch (e: Exception) {
@@ -330,56 +415,86 @@ class BlockerVpn : VpnService() {
     pkg
   }
 
-  /** A notification, at most once a minute per name: "YouTube is blocked · opens 22:00". */
-  private fun tell(name: String, rules: BlockRules, now: Long) {
+  /**
+   * A browser opening a blocked site's page address. Plain http gets the page right there; https
+   * can't (no certificate the browser trusts), so the page opens in that same browser instead, as
+   * soon as it tries, and the attempt is refused.
+   */
+  private fun connecting(site: String, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int): Boolean {
+    val now = TrustedClock.now()
+    val rules = current ?: BlockerStore(this).rules(now)
+    val name = rules.match("https://$site/")?.let(rules::displayName) ?: site
+    note(name, now)
+    if (dstPort == 80) return true
+    val browser = owner(OsConstants.IPPROTO_TCP, src, srcPort, dst, dstPort).firstOrNull()
+    showPage(name, browser)
+    return false
+  }
+
+  /** A blocked app in front: the block page goes over it. */
+  private fun checkForeground() {
+    val rules = current ?: return
+    if (rules.apps.isEmpty() || tun == null) return
+    val power = getSystemService(PowerManager::class.java)
+    if (power != null && !power.isInteractive) return
+    val now = TrustedClock.now()
+    if (rules.isOpen(now)) return
+    val usage = getSystemService(UsageStatsManager::class.java) ?: return
+    val wall = System.currentTimeMillis()
+    val events = usage.queryEvents(maxOf(watchedUntil, wall - 5_000) - 1_000, wall)
+    val e = UsageEvents.Event()
+    var front: String? = null
+    var at = watchedUntil
+    while (events.getNextEvent(e)) {
+      // ACTIVITY_RESUMED, newer than any seen
+      if (e.eventType == 1 && e.timeStamp > watchedUntil) {
+        front = e.packageName
+        at = e.timeStamp
+      }
+    }
+    watchedUntil = maxOf(at, wall - 5_000)
+    if (front != null && front in rules.apps) {
+      val name = appLabel(front)
+      note(name, now)
+      showPage(name, null)
+    }
+  }
+
+  /** Opens the block page in the browser, at most once every few seconds per name. */
+  private fun showPage(name: String, browser: String?) {
     val tick = SystemClock.elapsedRealtime()
-    synchronized(notified) {
-      val last = notified[name]
-      if (last != null && tick - last < NOTIFY_EVERY_MS) return
-      notified[name] = tick
+    synchronized(shown) {
+      val last = shown[name]
+      if (last != null && tick - last < SHOW_EVERY_MS) return
+      shown[name] = tick
     }
-    BlockerStore(this).recordHit(now, name)
-    val manager = getSystemService(NotificationManager::class.java) ?: return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      // High: it pops up over the browser, since the browser itself can only say "can't be
-      // reached" (a blocked lookup); tapping it opens the block page.
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Blocked sites and apps", NotificationManager.IMPORTANCE_HIGH),
-      )
+    val url = server?.url(name) ?: return
+    val target = browser?.takeIf { it in Browsers.query(this) || it in KNOWN_BROWSERS } ?: preferredBrowser()
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      .putExtra(APP_ID_EXTRA, packageName)
+    handler.post {
+      try {
+        startActivity(Intent(intent).apply { if (target != null) setPackage(target) })
+        VpnStats.pages.incrementAndGet()
+      } catch (e: Exception) {
+        VpnStats.lastError = "page: $e"
+        try {
+          startActivity(intent)
+        } catch (e2: Exception) {
+          // no browser
+        }
+      }
     }
-    val page = server?.url(name)
-    val tap = page?.let {
-      PendingIntent.getActivity(
-        this,
-        name.hashCode(),
-        Intent(Intent.ACTION_VIEW, Uri.parse(it)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    }
-    val title = "$name is blocked"
-    val text = listOf(rules.opensText().replaceFirstChar { it.uppercase() }, "tap for details")
-      .filter { it.isNotEmpty() }
-      .joinToString(" · ")
-    @Suppress("DEPRECATION")
-    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      android.app.Notification.Builder(this, CHANNEL)
-    } else {
-      android.app.Notification.Builder(this)
-    }
-    val notification = builder
-      .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-      .setContentTitle(title)
-      .setContentText(text)
-      .setCategory(android.app.Notification.CATEGORY_STATUS)
-      .apply { if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) @Suppress("DEPRECATION") setPriority(android.app.Notification.PRIORITY_HIGH) }
-      .setAutoCancel(true)
-      .apply { if (tap != null) setContentIntent(tap) }
-      .build()
-    try {
-      manager.notify(name.hashCode(), notification)
-    } catch (e: SecurityException) {
-      // notifications not allowed
-    }
+  }
+
+  /** The default browser, else Brave or Chrome. */
+  private fun preferredBrowser(): String? {
+    val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+    val chosen = packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    if (chosen != null && chosen != "android" && chosen in Browsers.query(this)) return chosen
+    val installed = Browsers.query(this)
+    return listOf("com.brave.browser", "com.android.chrome").firstOrNull { it in installed } ?: installed.firstOrNull()
   }
 
   companion object {
@@ -439,6 +554,8 @@ internal object VpnStats {
   val refused = java.util.concurrent.atomic.AtomicLong()
   val tunnels = java.util.concurrent.atomic.AtomicLong()
   val resets = java.util.concurrent.atomic.AtomicLong()
+  /** Block pages opened in a browser. */
+  val pages = java.util.concurrent.atomic.AtomicLong()
   /** The last packets that weren't a plain DNS query: protocol and destination. */
   val recent = java.util.concurrent.ConcurrentLinkedDeque<String>()
   @Volatile var lastError = ""
@@ -447,7 +564,7 @@ internal object VpnStats {
   fun json(): String = org.json.JSONObject()
     .put("packets", packets.get()).put("queries", queries.get()).put("forwarded", forwarded.get())
     .put("answered", answered.get()).put("failed", failed.get()).put("refused", refused.get())
-    .put("tunnels", tunnels.get()).put("resets", resets.get())
+    .put("tunnels", tunnels.get()).put("resets", resets.get()).put("pages", pages.get())
     .put("recent", org.json.JSONArray(recent.toList())).put("lastError", lastError).put("lastName", lastName)
     .toString()
 }

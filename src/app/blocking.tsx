@@ -29,6 +29,7 @@ import {
   appInfos,
   type BlockerSnapshot,
   openBlockerSettings,
+  allowOpeningPages,
   readBlocker,
   turnOnBlocker,
   writeBlocker,
@@ -264,8 +265,8 @@ function BlockingBody({
           <View style={styles.setup}>
             {snap.privateDnsOn ? (
               <Text size={13} color={colors.offTask}>
-                Private DNS is on, which goes around the blocker. Settings › Network › Private
-                DNS › Off.
+                Private DNS is on, which goes around the blocker. Settings › Network › Private DNS ›
+                Off.
               </Text>
             ) : null}
             <PressableScale onPress={openBlockerSettings} accessibilityRole="button">
@@ -273,6 +274,14 @@ function BlockingBody({
                 Keep it on after restarts: VPN settings › Focus Protocol › Always-on
               </Text>
             </PressableScale>
+            {snap.canOpenPages ? null : (
+              <PressableScale onPress={allowOpeningPages} accessibilityRole="button">
+                <Text size={13} color={colors.offTask}>
+                  To show the block page when a blocked site or app opens: allow Display over other
+                  apps. It only lets the blocker open the page; it draws nothing.
+                </Text>
+              </PressableScale>
+            )}
           </View>
         ) : null}
       </Card>

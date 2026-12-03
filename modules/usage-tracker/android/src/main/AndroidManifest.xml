@@ -7,6 +7,8 @@
        in a notification. -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Only so the blocker may open the block page from the background; it draws nothing. -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
   <!-- The blocker routes the browsers (apps that open any web link) through it. -->
   <queries>

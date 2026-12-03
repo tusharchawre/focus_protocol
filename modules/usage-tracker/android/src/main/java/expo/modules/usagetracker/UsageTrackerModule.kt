@@ -43,7 +43,7 @@ private const val DEVICE_SHUTDOWN = 26
 private const val DEVICE_STARTUP = 27
 
 /** Channels the removed First-Junk watcher made ("Tracking", "First Junk"); deleted on launch. */
-private val OLD_CHANNELS = listOf("tracking", "first_junk")
+private val OLD_CHANNELS = listOf("tracking", "first_junk", "blocker_alerts")
 
 /** Interface name prefixes used for Wi-Fi hotspot, USB and Bluetooth tethering. */
 private val TETHER_INTERFACES = listOf("ap", "swlan", "softap", "rndis", "bt-pan", "ncm")
@@ -113,6 +113,15 @@ class UsageTrackerModule : Module() {
         // Private DNS set to a provider ("hostname") can go around the blocker's DNS.
         "privateDns" to (Settings.Global.getString(context.contentResolver, "private_dns_mode") ?: ""),
         "hits" to store.hitsJson(),
+        // "Display over other apps": lets the blocker open the block page from the background.
+        "canOpenPages" to Settings.canDrawOverlays(context),
+      )
+    }
+
+    // Where "Display over other apps" is allowed for this app.
+    Function("allowOpeningPages") {
+      startActivity(
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
       )
     }
 

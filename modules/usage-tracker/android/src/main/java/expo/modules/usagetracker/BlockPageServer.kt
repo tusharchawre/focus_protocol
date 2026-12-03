@@ -32,8 +32,15 @@ internal class BlockPageServer(context: Context) {
   @Volatile
   private var socket: ServerSocket? = null
 
+  /** Where the VPN's relay hands over browser connections to a blocked site (TcpRelay). */
+  @Volatile
+  private var relay: ServerSocket? = null
+
   val port: Int
     get() = socket?.localPort ?: 0
+
+  val relayPort: Int
+    get() = relay?.localPort ?: 0
 
   fun start() {
     if (socket != null) return
@@ -49,6 +56,7 @@ internal class BlockPageServer(context: Context) {
       return
     }
     socket = server
+    startRelay()
     thread(name = "focus-block-page", isDaemon = true) {
       while (!server.isClosed) {
         val client = try {
@@ -72,12 +80,63 @@ internal class BlockPageServer(context: Context) {
   }
 
   fun stop() {
-    try {
-      socket?.close()
-    } catch (e: IOException) {
-      // closing anyway
+    for (s in listOf(socket, relay)) {
+      try {
+        s?.close()
+      } catch (e: IOException) {
+        // closing anyway
+      }
     }
     socket = null
+    relay = null
+  }
+
+  /**
+   * Connections from the relay: a first line "youtube.com http", then the browser's own bytes.
+   */
+  private fun startRelay() {
+    val server = try {
+      ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+    } catch (e: IOException) {
+      Log.w(TAG, "no port for the relay", e)
+      return
+    }
+    relay = server
+    thread(name = "focus-block-relay", isDaemon = true) {
+      while (!server.isClosed) {
+        val client = try {
+          server.accept()
+        } catch (e: IOException) {
+          break
+        }
+        thread(name = "focus-block-relayed", isDaemon = true) {
+          try {
+            relayed(client)
+          } catch (e: Exception) {
+            Log.w(TAG, "relayed request failed", e)
+          } finally {
+            try {
+              client.close()
+            } catch (e: IOException) {
+              // closing anyway
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private fun relayed(raw: Socket) {
+    raw.soTimeout = 10_000
+    val input = raw.getInputStream()
+    val line = StringBuilder()
+    while (line.length < 300) {
+      val b = input.read()
+      if (b < 0) return
+      if (b == '\n'.code) break
+      line.append(b.toChar())
+    }
+    handle(raw, line.toString().substringBefore(' '))
   }
 
   /** The page for a blocked site or app, or null while the server isn't up. */
@@ -86,8 +145,9 @@ internal class BlockPageServer(context: Context) {
     return if (p == 0) null else "http://127.0.0.1:$p/blocked?site=${Uri.encode(site)}"
   }
 
-  private fun handle(client: Socket) {
-    client.soTimeout = 3000
+  /** A request on 127.0.0.1, or (with `site`) one a browser sent to a blocked site. */
+  private fun handle(client: Socket, site: String? = null) {
+    if (site == null) client.soTimeout = 3000
     val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
     val request = reader.readLine() ?: return
     while (true) {
@@ -96,15 +156,22 @@ internal class BlockPageServer(context: Context) {
     }
     val target = request.split(' ').getOrNull(1) ?: "/"
     val out = client.getOutputStream()
-    when (target.substringBefore('?')) {
+    val path = target.substringBefore('?')
+    if (site != null && !path.startsWith("/__focus/")) {
+      // https://youtube.com/anything: the page for whatever entry it falls under.
+      val rules = store.rules(System.currentTimeMillis())
+      val name = rules.match("https://$site$target")?.let(rules::displayName) ?: site
+      return send(out, "200 OK", "text/html; charset=utf-8", page(name).toByteArray(Charsets.UTF_8))
+    }
+    when (path) {
       "/blocked" -> {
         val site = Uri.parse("http://page$target").getQueryParameter("site") ?: "This site"
         send(out, "200 OK", "text/html; charset=utf-8", page(site).toByteArray(Charsets.UTF_8))
       }
       // Counts from the blocker's VPN, for checking it over adb (adb forward + curl).
       "/status" -> send(out, "200 OK", "application/json", VpnStats.json().toByteArray())
-      "/serif.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_serif), cache = true)
-      "/sans.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_sans), cache = true)
+      "/serif.ttf", "/__focus/serif.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_serif), cache = true)
+      "/sans.ttf", "/__focus/sans.ttf" -> send(out, "200 OK", "font/ttf", font(R.font.fp_instrument_sans), cache = true)
       else -> send(out, "404 Not Found", "text/plain", "Not found".toByteArray())
     }
   }
@@ -153,7 +220,7 @@ internal class BlockPageServer(context: Context) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000">
 <title>Blocked · $name</title><style>
-@font-face{font-family:S;src:url(/serif.ttf)}@font-face{font-family:N;src:url(/sans.ttf)}
+@font-face{font-family:S;src:url(/__focus/serif.ttf)}@font-face{font-family:N;src:url(/__focus/sans.ttf)}
 *{box-sizing:border-box}html,body{margin:0;background:#000;color:#F5F5F5;font-family:N,sans-serif}
 main{min-height:100vh;padding:56px 22px 40px;display:flex;flex-direction:column;justify-content:center;gap:18px;max-width:560px;margin:0 auto}
 .label{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:1.2px;color:#3DD26B}

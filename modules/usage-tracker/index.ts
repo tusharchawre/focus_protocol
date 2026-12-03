@@ -44,6 +44,8 @@ type UsageTrackerModule = {
     /** Settings.Global private_dns_mode: 'hostname' (a provider) can go around the blocker. */
     privateDns: string;
     hits: string;
+    /** "Display over other apps" is allowed, so the blocker can open the block page. */
+    canOpenPages: boolean;
   };
   setBlockerState(json: string): void;
   /** Apps with a launcher icon (not this one), by label: for the blocked-apps picker. */
@@ -52,6 +54,8 @@ type UsageTrackerModule = {
   turnOnBlocker(): boolean;
   /** Android's VPN settings, for Always-on. */
   openBlockerSettings(): void;
+  /** Settings for "Display over other apps", which lets the blocker open the block page. */
+  allowOpeningPages(): void;
 };
 
 export const UsageTracker = requireOptionalNativeModule<UsageTrackerModule>('UsageTracker');
