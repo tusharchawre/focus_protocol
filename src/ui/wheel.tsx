@@ -285,11 +285,11 @@ function StepWheel<T>({
 }
 
 /** An iOS drum on the phone; arrows, scroll and keys on the Mac. */
-export const Wheel: <T>(props: WheelProps<T>) => JSX.Element =
+const Wheel: <T>(props: WheelProps<T>) => JSX.Element =
   Platform.OS === 'web' ? StepWheel : DrumWheel;
 
 /** The picker's frame: one selection band behind the middle row of every wheel inside. */
-export function WheelFrame({ children }: { children: React.ReactNode }) {
+function WheelFrame({ children }: { children: React.ReactNode }) {
   const web = Platform.OS === 'web';
   return (
     <View style={[styles.frame, web && styles.stepFrame]}>

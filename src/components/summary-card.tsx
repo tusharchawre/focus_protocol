@@ -14,7 +14,7 @@ import {
   PressableScale,
 } from '@/ui';
 
-export type SummaryCardProps = {
+type SummaryCardProps = {
   disc: DiscKind;
   title: string;
   /** One line under the title: text, or a node such as progress bars. */

@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { radius as radii } from './tokens';
 
-export type Segment = {
+type Segment = {
   /** Relative size; segments share the width in proportion. */
   value: number;
   color: string;

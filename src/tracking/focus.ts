@@ -52,7 +52,7 @@ export type DayMark = {
 };
 
 /** Windows match when they overlap by this share of the longer one. */
-export const SAME_WINDOW_OVERLAP = 0.8;
+const SAME_WINDOW_OVERLAP = 0.8;
 
 /**
  * Whether two windows are the same window seen at different times: a later sync can move a
@@ -87,15 +87,10 @@ export function dayTypeOf(marks: DayMark[], day: Day): DayType {
   return standing(marks.filter((m) => m.day === day)).sort(newestFirst)[0]?.type ?? 'normal';
 }
 
-/** The latest standing mark for `day` (what Undo reverses), or null. */
-export function latestMark(marks: DayMark[], day: Day): DayMark | null {
-  return standing(marks.filter((m) => m.day === day)).sort(newestFirst)[0] ?? null;
-}
-
 // ─── Intervals ───────────────────────────────────────────────────────────────
 
 /** `from` minus every interval in `cut`, as the pieces left (in order). */
-export function subtract(from: Interval[], cut: Interval[]): Interval[] {
+function subtract(from: Interval[], cut: Interval[]): Interval[] {
   let pieces = from.filter((i) => i.end > i.start);
   for (const c of cut) {
     pieces = pieces.flatMap((p) => {
@@ -126,7 +121,7 @@ const lengthMs = (list: Interval[]) => list.reduce((sum, i) => sum + i.end - i.s
 // ─── Focus from answers ──────────────────────────────────────────────────────
 
 /** What an answer credits: the whole window, the first `minutes` of it, or nothing. */
-export function creditedSpan(c: Confirmation): Interval | null {
+function creditedSpan(c: Confirmation): Interval | null {
   if (c.decision === 'focus') return { start: c.start, end: c.end };
   if (c.decision === 'partial' && c.minutes) {
     return { start: c.start, end: Math.min(c.end, c.start + c.minutes * MINUTE) };
@@ -153,7 +148,7 @@ export function confirmedFocus(decisions: Confirmation[], sessions: FocusSession
 
 // ─── Unconfirmed windows ─────────────────────────────────────────────────────
 
-export type WindowSettings = SleepSettings & {
+type WindowSettings = SleepSettings & {
   unconfirmedMinMin: number;
   /** Days before this ask nothing (see Settings.unconfirmedFromDay). */
   unconfirmedFromDay?: string;
@@ -166,7 +161,7 @@ export type WindowSettings = SleepSettings & {
  * and time in this app ignored. Nothing before waking: that's Downtime, never a window. Empty until the day has
  * started (wake pending).
  */
-export function idleSinceWake(input: DayInput, settings: SleepSettings): Interval[] {
+function idleSinceWake(input: DayInput, settings: SleepSettings): Interval[] {
   const wake = wakeFor(input, settings);
   if (wake.status === 'pending') return [];
   const window = dayWindow(input.day, input.config);
@@ -191,7 +186,7 @@ const IN_HAND_MAX_MS = 5 * MINUTE;
  * Idle time inside a work block, minus what sessions cover, in pieces of at least
  * `unconfirmedMinMin`, once each has ended. Answered or not; `focusWindows` sorts them out.
  */
-export function idleWorkWindows(input: DayInput, settings: WindowSettings): Interval[] {
+function idleWorkWindows(input: DayInput, settings: WindowSettings): Interval[] {
   const blocks = workBlocks(settings).flatMap((b) => rangeInDay(input.day, b, input.config));
   const sessions = input.focus.filter((f) => f.source !== 'confirmed');
   const idle = idleSinceWake(input, settings).filter(

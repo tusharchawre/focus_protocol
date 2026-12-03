@@ -103,7 +103,7 @@ export async function deleteEntry(db: SQLiteDatabase, rootId: number, ts = Date.
 }
 
 /** Finished sessions with a note or a rating: data drops, derived (never copied). */
-export type SessionDrop = {
+type SessionDrop = {
   id: number;
   name: string;
   start: number;

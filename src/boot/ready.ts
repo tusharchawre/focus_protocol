@@ -11,10 +11,6 @@ export function markBootReady() {
   listeners.forEach((l) => l());
 }
 
-export function isBootReady() {
-  return ready;
-}
-
 /** Calls `listener` once launch work is done (at once if it already is). */
 export function onBootReady(listener: () => void) {
   if (ready) {

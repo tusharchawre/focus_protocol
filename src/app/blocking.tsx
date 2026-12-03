@@ -89,7 +89,7 @@ export default function BlockingScreen() {
     setLoaded({ snap, now: currentTime() });
   }, [db, settings.timeZone]);
 
-  // Back from Accessibility settings, every 15 s (blocks today), and after a sync from the Mac.
+  // Back from Settings (VPN, Display over other apps), every 15 s (blocks today), and after a sync from the Mac.
   useEffect(() => {
     const first = setTimeout(() => void reload(), 0);
     const sub = AppState.addEventListener('change', (s) => {

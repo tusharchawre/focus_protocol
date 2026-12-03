@@ -2,7 +2,7 @@
 
 import type { HabitDayState, Routine } from './model';
 
-export type TodayRow = {
+type TodayRow = {
   /** 'habit:12' or 'routine:3'. */
   key: string;
   name: string;

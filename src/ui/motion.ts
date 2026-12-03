@@ -30,7 +30,7 @@ export const durations = {
 } as const;
 
 /** Delay between items in a staggered list entrance. */
-export const STAGGER_MS = 35;
+const STAGGER_MS = 35;
 
 /** Pressed scale for anything tappable. */
 export const PRESSED_SCALE = 0.97;

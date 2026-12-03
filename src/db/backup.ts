@@ -82,7 +82,7 @@ async function makeDailyBackup(db: SQLiteDatabase, day: Day, keep: number) {
   for (const old of filesStartingWith(dir, DAILY_PREFIX).slice(keep)) old.delete();
 }
 
-export type BackupInfo = { day: Day; size: number | null };
+type BackupInfo = { day: Day; size: number | null };
 
 /** Automatic daily backups, newest first. */
 export function listDailyBackups(): BackupInfo[] {

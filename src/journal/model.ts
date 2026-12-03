@@ -6,14 +6,6 @@ import { lastReason, type ReasonMark } from '@/db/repos/reasons';
 
 export type EntryType = 'rule' | 'learning' | 'data_drop' | 'problem' | 'purpose';
 
-export const ENTRY_TYPES: { type: EntryType; label: string }[] = [
-  { type: 'rule', label: 'Rules' },
-  { type: 'learning', label: 'Learnings' },
-  { type: 'data_drop', label: 'Data drops' },
-  { type: 'problem', label: 'Problems' },
-  { type: 'purpose', label: 'Purpose' },
-];
-
 /** One journal_entry row. */
 export type EntryRow = {
   id: number;
@@ -28,7 +20,7 @@ export type EntryRow = {
 };
 
 /** What a Problem saved by mess-up recovery carries. */
-export type ProblemMeta = {
+type ProblemMeta = {
   habitId: number;
   missedDay: Day;
   causes: string[];
@@ -139,7 +131,7 @@ export function problemMeta(item: Pick<JournalItem, 'meta'>): ProblemMeta | null
 // ─── Data drops, derived ─────────────────────────────────────────────────────
 
 /** What a phone-on check needs to become a data drop. */
-export type CheckForDrop = {
+type CheckForDrop = {
   id: number;
   day: Day;
   ts: number;
@@ -212,7 +204,7 @@ export function reasonDrops(
 }
 
 /** What a finished session needs to become a data drop. */
-export type SessionForDrop = {
+type SessionForDrop = {
   id: number;
   name: string;
   end: number;
@@ -270,7 +262,7 @@ export function groupByDay(items: JournalItem[]): { day: Day; items: JournalItem
 }
 
 /** A recovery Problem's parts for its card: protocol, what it cost, causes, the fix. */
-export type ProblemCard = {
+type ProblemCard = {
   protocol: string;
   damage: string | null;
   causes: string[];

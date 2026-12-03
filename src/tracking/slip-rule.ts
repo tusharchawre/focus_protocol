@@ -4,7 +4,7 @@
 const MINUTE = 60_000;
 
 /** A focus session as the rule needs it: when it ended, how many minutes it counts. */
-export type FocusSpan = { end: number; minutes: number };
+type FocusSpan = { end: number; minutes: number };
 
 /**
  * Whether a first Junk starting at `junkStart` is a Slip. With any focus that day: Slip unless

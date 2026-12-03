@@ -1,5 +1,5 @@
 // Blocking: sites (in every browser) and apps blocked outside one open window a day. The phone's
-// BlockerService (modules/usage-tracker, BlockRules.kt) enforces this same state and the same
+// BlockerVpn (modules/usage-tracker, BlockRules.kt) enforces this same state and the same
 // rules; src/blocker/cases.json is checked against both.
 //
 // Tightening works at once: adding a site or an app, narrowing the window, Strict on. Once the
@@ -44,7 +44,7 @@ export type BlockerState = {
   hints?: Record<string, string>;
   /** When the sites open each day; null: never. */
   window: BlockWindow | null;
-  /** Covers this app's Accessibility page, App info and uninstall while sites are blocked. */
+  /** Mac: Quit is refused while sites are blocked. (The phone's guard needed Accessibility.) */
   strict: boolean;
   /** The window's time zone, kept from the first save. */
   tz: string;
@@ -410,10 +410,9 @@ export function isPrivate(site: string): boolean {
   return isHidden(site);
 }
 
-export const PRIVATE_NAME = 'A private site';
+const PRIVATE_NAME = 'A private site';
 
-export type CheckResult =
-  { blocked: false } | { blocked: true; name: string; kind: 'site' | 'app' };
+type CheckResult = { blocked: false } | { blocked: true; name: string; kind: 'site' | 'app' };
 
 /**
  * Is this app or address blocked right now? The Mac's blocker asks this for the app in front and
@@ -469,7 +468,7 @@ export const QUICK_PASS_MINUTES = [5, 15, 30] as const;
 /** The wait before a quick pass can be taken (the app counts it down). */
 export const PASS_WAIT_SECONDS = 60;
 /** The longest planned pass. */
-export const MAX_PLANNED_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_PLANNED_MS = 7 * 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_PASSES_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -549,6 +548,6 @@ export function endPass(state: BlockerState, pass: Pass, now: number): BlockerSt
 }
 
 /** Open now: inside the window, or a pass. */
-export function isOpenNow(state: BlockerState, now: number): boolean {
+function isOpenNow(state: BlockerState, now: number): boolean {
   return isOpenAt(state.window, now, state.tz) || activePass(state, now) !== null;
 }

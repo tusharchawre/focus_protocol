@@ -31,8 +31,8 @@ const ID_KEYED = new Set(
     .map(([table]) => table),
 );
 
-export const toPhoneId = (id: number) => (id >= MAC_FIRST_ID ? MAC_FIRST_ID - id : id);
-export const toMacId = (id: number) => (id < 0 ? MAC_FIRST_ID - id : id);
+const toPhoneId = (id: number) => (id >= MAC_FIRST_ID ? MAC_FIRST_ID - id : id);
+const toMacId = (id: number) => (id < 0 ? MAC_FIRST_ID - id : id);
 
 function translate(change: Change, map: (id: number) => number): Change {
   const columns = ID_COLUMNS[change.tbl];

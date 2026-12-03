@@ -222,14 +222,6 @@ export async function countPending(db: SyncDb, since: number): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** The last of this device's own changes (where a full sync leaves the counters). */
-export async function lastLocalSeq(db: SyncDb): Promise<number> {
-  const row = await db.getFirstAsync<{ seq: number | null }>(
-    "SELECT max(seq) AS seq FROM sync_change WHERE origin = 'local'",
-  );
-  return row?.seq ?? 0;
-}
-
 /** This device's sync bookkeeping (sync_state): pairing, how far it has sent and received. */
 export async function getState(db: SyncDb, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>(

@@ -30,7 +30,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** Days needed on each side of the cutoff before comparing them. */
-export const MIN_DAYS_PER_SIDE = 5;
+const MIN_DAYS_PER_SIDE = 5;
 
 const ms = (i: Interval) => i.end - i.start;
 const toMinutes = (msValue: number) => Math.round(msValue / MINUTE);
@@ -244,7 +244,7 @@ export function dayStats(input: DayInput, settings: ChillSettings): DayStats {
 }
 
 /** Times the phone was unlocked (screen-ons where the phone reports no unlocks). */
-export function pickups(input: DayInput): number {
+function pickups(input: DayInput): number {
   const span = elapsed(input);
   const events = normalizeEvents(input.events).filter((e) => e.ts >= span.start && e.ts < span.end);
   const unlocks = events.filter((e) => e.kind === 'unlock').length;
@@ -382,7 +382,7 @@ const isLauncher = (app: string) => /launcher|\.home$|homescreen|systemui/i.test
 
 // ─── Apps ────────────────────────────────────────────────────────────────────
 
-export type AppRow = { app: string; cls: AppClass; minutes: number; opens: number; vsAvg: number };
+type AppRow = { app: string; cls: AppClass; minutes: number; opens: number; vsAvg: number };
 
 /** Today's most used apps with opens and the change against their average on earlier days. */
 export function appRows(today: DayInput, earlier: DayInput[], limit = 6): AppRow[] {

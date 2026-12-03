@@ -5,7 +5,7 @@ import type { AppInfo, TrackingEvent, TrackingSource, UtilityState } from './typ
 type Native = NonNullable<typeof UsageTracker>;
 
 /** The phone's own usage events, through the local usage-tracker module (dev/release builds). */
-export class AndroidTrackingSource implements TrackingSource {
+class AndroidTrackingSource implements TrackingSource {
   readonly device = 'phone';
   readonly available = true;
 

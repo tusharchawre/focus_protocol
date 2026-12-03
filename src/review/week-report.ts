@@ -26,7 +26,7 @@ import {
 import { weekDays } from './week';
 
 /** Days of First-Junk Impact, ending on the week's last day (or today). */
-export const IMPACT_DAYS = 14;
+const IMPACT_DAYS = 14;
 
 /** The days the week's report reads: IMPACT_DAYS ending on the week's last day, up to today. */
 export function weekWindow(start: Day, today: Day): Day[] {

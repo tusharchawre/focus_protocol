@@ -13,8 +13,7 @@ import type { Day } from '@/time';
 
 import { daysMask, type ImportItem } from './import-format';
 
-export type Resolved =
-  { ok: true; habitIds: Map<string, number> } | { ok: false; errors: string[] };
+type Resolved = { ok: true; habitIds: Map<string, number> } | { ok: false; errors: string[] };
 
 const key = (name: string) => name.trim().toLowerCase();
 

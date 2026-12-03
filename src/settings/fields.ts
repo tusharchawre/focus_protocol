@@ -27,7 +27,7 @@ export type NumberKey = Exclude<KeysOf<number>, 'dayBoundaryHour' | 'weekStartsO
 export type TimeKey = KeysOf<TimeOfDay> & ('wakeTarget' | 'bedtimeProtocol' | 'suggestRestAfter');
 export type RangeKey = KeysOf<TimeRange>;
 
-export type FieldGroup = { title: string; fields: Field[] };
+type FieldGroup = { title: string; fields: Field[] };
 
 /** Every editable setting, in the order Settings shows them. */
 export const FIELD_GROUPS: FieldGroup[] = [

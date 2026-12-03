@@ -18,7 +18,7 @@ type OverrideRow = {
   reverses_id: number | null;
 };
 
-export type OverrideMark = JunkOverride & { id: number; day: Day };
+type OverrideMark = JunkOverride & { id: number; day: Day };
 
 /** Overrides that still stand (not undone) for days in [from, to]. */
 export async function loadJunkOverrides(
@@ -77,11 +77,11 @@ export async function undoNotJunk(db: SQLiteDatabase, id: number, now = Date.now
 }
 
 /** Why the phone came out, as the old phone-on check asked it. */
-export type PhoneOnReason = 'groggy' | 'habit' | 'bored' | 'real';
+type PhoneOnReason = 'groggy' | 'habit' | 'bored' | 'real';
 
 type CheckAction = 'session' | 'not_junk' | 'continue';
 
-export type PhoneOnCheck = {
+type PhoneOnCheck = {
   id: number;
   day: Day;
   ts: number;

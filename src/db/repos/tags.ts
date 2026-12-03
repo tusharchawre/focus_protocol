@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { notifyDbChanged } from '../events';
 import { serial } from '../serial';
 
-export type ActivityTag = { id: number; habitId: number; name: string };
+type ActivityTag = { id: number; habitId: number; name: string };
 
 export async function listTags(db: SQLiteDatabase, habitId: number): Promise<ActivityTag[]> {
   const rows = await db.getAllAsync<{ id: number; habit_id: number; name: string }>(

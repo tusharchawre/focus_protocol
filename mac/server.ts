@@ -205,7 +205,7 @@ function newPairing(): Pairing {
 }
 
 /** Unlinks the phone: a new token, and the Mac forgets it (its synced data stays). */
-export async function unlinkPhone() {
+async function unlinkPhone() {
   newPairing();
   const db = asyncDb(syncDb());
   for (const key of ['phoneName', 'phoneLinkedAt', 'lastPhoneSync', 'lastFullSync']) {

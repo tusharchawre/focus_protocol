@@ -35,7 +35,7 @@ export function dayWindow(day: Day, config: DayConfig): Interval {
 }
 
 /** Wall-clock `time` during `day`; a time on the boundary is the day's end, not its start. */
-export function endOfDayTime(day: Day, time: string, config: DayConfig): number {
+function endOfDayTime(day: Day, time: string, config: DayConfig): number {
   return minutesSinceDayStart(parseTimeOfDay(time), config.boundaryHour) === 0
     ? dayWindow(day, config).end
     : timestampAt(day, time, config);
@@ -193,7 +193,7 @@ export type Wake =
   | { status: 'pending'; settled: false };
 
 /** The sleep window that leads into `day` (00:00–08:00 on the morning the day starts). */
-export function sleepWindowFor(
+function sleepWindowFor(
   day: Day,
   range: { start: string; end: string },
   config: DayConfig,
@@ -240,7 +240,7 @@ export function pickedUpAt(events: TrackingEvent[], now: number): number | null 
 }
 
 /** This app's package: time in it is logging or checking focus, not using the phone. */
-export const OWN_PACKAGE = 'com.tushar.focusprotocol';
+const OWN_PACKAGE = 'com.tushar.focusprotocol';
 
 /**
  * Apps that don't count against "phone idle" in a work block: this app, and the system shell
@@ -295,7 +295,7 @@ export function phoneActivity(
  * too (still asleep, or it may yet grow longer). No events at all count as idle, so a phone
  * switched off overnight is a night.
  */
-export function nightBefore(
+function nightBefore(
   events: TrackingEvent[],
   day: Day,
   config: DayConfig,
@@ -410,7 +410,7 @@ export type JunkReasonMark = { reason: JunkReason | null; junkAt: number; app: s
  * The reason standing for the First Junk at `at` in `app`: the latest pick that answered it.
  * A pick for an open since marked Not Junk doesn't carry over to the next First Junk.
  */
-export function reasonFor(
+function reasonFor(
   marks: readonly JunkReasonMark[] | undefined,
   at: number,
   app: string,
@@ -519,7 +519,7 @@ export function junkTest(input: DayInput): (use: AppUse) => boolean {
 }
 
 /** Junk app use that started inside the day (a use from 3:59 AM belongs to yesterday). */
-export function junkUses(input: DayInput): AppUse[] {
+function junkUses(input: DayInput): AppUse[] {
   const { start, end } = dayWindow(input.day, input.config);
   const isJunk = junkTest(input);
   return appUses(input.events, input.now).filter(

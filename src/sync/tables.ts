@@ -6,7 +6,7 @@
 // the receiver keeps the newest change per row (last write wins). Append-only tables only ever
 // add rows, so for them sync is a union.
 
-export type SyncTable = {
+type SyncTable = {
   name: string;
   /** How the same row is found on both sides. */
   key: string;
@@ -17,7 +17,7 @@ export type SyncTable = {
 };
 
 /** Parents before children: the first sync sends them in this order (foreign keys are on). */
-export const SYNC_TABLES: SyncTable[] = [
+const SYNC_TABLES: SyncTable[] = [
   { name: 'settings', key: 'key', mode: 'mutable' },
   { name: 'app_info', key: 'package', mode: 'mutable' },
   { name: 'app_rule', key: 'app_or_domain', mode: 'mutable', ownId: true },

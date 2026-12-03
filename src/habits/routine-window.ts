@@ -15,7 +15,7 @@ type WindowSettings = Pick<
 >;
 
 /** [start, end) in minutes since midnight, or null for routines with no time of day. */
-export function routineWindow(trigger: RoutineTrigger, settings: WindowSettings) {
+function routineWindow(trigger: RoutineTrigger, settings: WindowSettings) {
   if (trigger === 'wake_up') {
     // From the start of the day until a few hours after the wake target.
     return {

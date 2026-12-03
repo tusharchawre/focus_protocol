@@ -2,7 +2,7 @@
 // a readable column in both: phone width when tall, a little wider beside the sidebar when wide.
 import { useWindowDimensions } from 'react-native';
 
-export type WindowShape = 'portrait' | 'landscape';
+type WindowShape = 'portrait' | 'landscape';
 
 /** The widest a screen's content gets, per shape. */
 export const COLUMN: Record<WindowShape, number> = { portrait: 560, landscape: 720 };

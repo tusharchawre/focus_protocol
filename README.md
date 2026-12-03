@@ -36,19 +36,19 @@ backend; data lives in SQLite on the phone.
   malformed rejects the whole reply, so nothing is half-applied.
 - **Blocking** (Settings › Blocking): sites on the list (youtube.com, reddit.com…, subdomains
   included, or a path like youtube.com/shorts) in every browser, and apps on the list (YouTube,
-  Netflix, Prime Video…), blocked outside one open window a day. An Accessibility service reads the
-  browser's address bar and sends a blocked tab to the block page, which the app serves on the phone
-  only (`http://127.0.0.1:47213/blocked`, BlockPageServer.kt): "youtube.com is blocked · Opens in
-  8h 20m", the day bar, today's blocks. A blocked app goes Home and opens the same page. Adding a
-  site or app, a narrower window or Strict on work at once; once the service has run, removing one,
-  a wider window or Strict off take 24 hours. Strict also closes this app's Accessibility page, App
-  info and uninstall while blocked. The window runs on network time, so moving the clock doesn't
-  open it. Safe mode always turns the blocker off.
-- **Staying on (vivo):** vivo force-stops background apps, and a force stop switches Accessibility
-  services off. Set Battery › Background power consumption management › Focus Protocol › Don't
-  restrict. With `WRITE_SECURE_SETTINGS` granted once over adb
-  (`adb shell pm grant com.tushar.focusprotocol android.permission.WRITE_SECURE_SETTINGS`), the app
-  switches the blocker back on whenever it runs.
+  Netflix, Prime Video…), blocked outside one open window a day. No Accessibility service (GPay
+  refuses to pay while one is on): the blocker is a local VPN that only the browsers and the
+  blocked apps go through, and only for name lookups. A blocked app gets no internet; a blocked
+  site opens the block page in that browser, which the app serves on the phone only
+  (`http://127.0.0.1:47213/blocked`, BlockPageServer.kt): "youtube.com is blocked · Opens in
+  8h 20m", the day bar, today's blocks. A blocked app in front gets the same page within about
+  0.5 s. Opening the page from the background needs Display over other apps (it draws nothing).
+  Adding a site or app, a narrower window or Strict on work at once; once the blocker has run,
+  removing one, a wider window or Strict off take 24 hours. Passes: a quick one (60 s wait, 3 a
+  week) or one planned a day ahead for travel. The window runs on network time, so moving the
+  clock doesn't open it. Safe mode always turns the blocker off.
+- **Staying on:** VPN settings › Focus Protocol › Always-on, Private DNS off (Blocking warns), and
+  on vivo Battery › Background power consumption management › Focus Protocol › Don't restrict.
 - **Settings:** every tunable (work blocks, thresholds, day start, backups) is editable.
 
 <p>
@@ -60,7 +60,7 @@ backend; data lives in SQLite on the phone.
 
 Expo (SDK 57) + TypeScript, expo-router, expo-sqlite, Reanimated, react-native-svg. One Kotlin
 module (`modules/usage-tracker`) reads Android UsageStats events, app labels and icons, and holds
-the blocker (`BlockerService`, an Accessibility service; its rules in `BlockRules.kt` match
+the blocker (`BlockerVpn`, a local DNS-only VPN, and `TcpRelay`; its rules in `BlockRules.kt` match
 `src/blocker/model.ts`, both checked against `src/blocker/cases.json`). Every
 number is derived on read from append-only rows; nothing computed is stored.
 

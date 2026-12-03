@@ -2,10 +2,10 @@
 // (Expo Go, iOS, web), so callers fall back to the mock or "Not tracked" instead of crashing.
 import { requireOptionalNativeModule } from 'expo';
 
-export type NativeEventKind =
+type NativeEventKind =
   'app_fg' | 'app_bg' | 'screen_on' | 'screen_off' | 'unlock' | 'shutdown' | 'startup';
 
-export type NativeEvent = { kind: NativeEventKind; ts: number; package: string | null };
+type NativeEvent = { kind: NativeEventKind; ts: number; package: string | null };
 
 export type NativeApp = {
   packageName: string;

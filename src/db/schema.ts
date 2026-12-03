@@ -7,15 +7,15 @@ import { dayOf, deviceTimeZone } from '@/time';
 
 import { syncMigrationSql } from '../sync/tables';
 
-export type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
+type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
 
 /**
  * Plain SQL, or a step that needs to look before it changes something. A step marked
  * `foreignKeysOff` rebuilds a table other tables point at: the runner turns foreign keys off
  * around its transaction (SQLite's documented way to change a constraint) and checks them after.
  */
-export type MigrationStep = ((db: MigrationDb) => Promise<void>) & { foreignKeysOff?: boolean };
-export type Migration = string | MigrationStep;
+type MigrationStep = ((db: MigrationDb) => Promise<void>) & { foreignKeysOff?: boolean };
+type Migration = string | MigrationStep;
 
 /** A step that rebuilds a table other tables reference (see MigrationStep). */
 const rebuilding = (step: (db: MigrationDb) => Promise<void>): MigrationStep =>

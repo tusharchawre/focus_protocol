@@ -6,7 +6,7 @@ import type { DayType } from '../tracking/focus';
 import type { Habit } from './model';
 
 /** Per-day sum of log values for one habit. */
-export type DayTotals = ReadonlyMap<Day, number>;
+type DayTotals = ReadonlyMap<Day, number>;
 
 /** How far back a streak is walked. */
 const MAX_STREAK_LOOKBACK = 400;

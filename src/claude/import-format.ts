@@ -28,7 +28,7 @@ export type ImportItem =
   | { type: 'quota'; habit: string; quota: number; from: Day | null }
   | { type: 'archive'; habit: string };
 
-export type ParseResult =
+type ParseResult =
   { ok: true; items: ImportItem[]; note: string | null } | { ok: false; errors: string[] };
 
 /** The format as Claude is asked to reply in it: shown in every export. */

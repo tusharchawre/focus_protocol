@@ -4,8 +4,8 @@ import { PressableScale } from './pressable-scale';
 import { Text, type TextWeight } from './text';
 import { colors, radius } from './tokens';
 
-export type ChipVariant = 'default' | 'selected' | 'good' | 'goodSelected' | 'action' | 'dashed';
-export type ChipSize = 'sm' | 'md' | 'lg' | 'xl';
+type ChipVariant = 'default' | 'selected' | 'good' | 'goodSelected' | 'action' | 'dashed';
+type ChipSize = 'sm' | 'md' | 'lg' | 'xl';
 
 type ChipProps = {
   label: string;

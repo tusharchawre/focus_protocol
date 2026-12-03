@@ -124,15 +124,6 @@ internal class BlockRules(
     return BlockEntry("", fp)
   }
 
-  /** When the sites open, "22:00", or null: never. */
-  fun opensAt(): String? {
-    val w = window ?: return null
-    return String.format(Locale.ROOT, "%02d:%02d", w[0] / 60, w[0] % 60)
-  }
-
-  /** "opens 22:00", or "" when there's no window. */
-  fun opensText(): String = opensAt()?.let { "opens $it" } ?: ""
-
   fun minuteOfDay(now: Long): Int {
     val cal = Calendar.getInstance(timeZone)
     cal.timeInMillis = now

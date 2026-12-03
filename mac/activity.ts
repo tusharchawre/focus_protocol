@@ -22,7 +22,7 @@ export type Activity =
   | { kind: 'app'; app: string; name: string; url?: string; browser?: boolean; ts?: number }
   | { kind: 'away' | 'back' | 'lock' | 'unlock' | 'sleep' | 'wake'; ts?: number };
 
-export type Block = { kind: 'site' | 'app'; name: string; page: string };
+type Block = { kind: 'site' | 'app'; name: string; page: string };
 
 /**
  * What a browser is playing (a video or audio holds the Mac awake), reported every few seconds:
@@ -31,7 +31,7 @@ export type Block = { kind: 'site' | 'app'; name: string; page: string };
 export type Media = { playing: boolean; app?: string; name?: string; urls?: string[] };
 
 /** The second track: what's playing in a browser, even behind another app (device 'mac-media'). */
-export const MEDIA_DEVICE = 'mac-media';
+const MEDIA_DEVICE = 'mac-media';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 const MAX_HITS = 500;

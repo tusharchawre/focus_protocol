@@ -5,7 +5,7 @@ import type { Day } from '@/time';
 import { notifyDbChanged } from '../events';
 import { serial } from '../serial';
 
-export type LogSource = 'tap' | 'auto' | 'session';
+type LogSource = 'tap' | 'auto' | 'session';
 
 /**
  * Appends a log for `day` (the logical day from dayOf with the user's settings).
@@ -53,7 +53,7 @@ export async function undoLog(db: SQLiteDatabase, logId: number, ts = Date.now()
 }
 
 /** Latest log for a habit on a day that is not a reversal and hasn't been undone. */
-export async function latestUndoableLog(db: SQLiteDatabase, habitId: number, day: Day) {
+async function latestUndoableLog(db: SQLiteDatabase, habitId: number, day: Day) {
   const row = await db.getFirstAsync<{ id: number }>(
     `SELECT l.id FROM habit_log l
      WHERE l.habit_id = ? AND l.day = ? AND l.reverts_id IS NULL

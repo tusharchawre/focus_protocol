@@ -22,7 +22,7 @@ export type HabitWeekInput = {
 export const weekDays = (start: Day) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
 
 /** The week the first habit was made in: the earliest week to browse to. */
-export function firstWeek(input: Pick<HabitWeekInput, 'habits' | 'weekStartsOn'>): Day | null {
+function firstWeek(input: Pick<HabitWeekInput, 'habits' | 'weekStartsOn'>): Day | null {
   const first = input.habits.reduce<Day | null>(
     (min, h) => (min === null || h.createdDay < min ? h.createdDay : min),
     null,
@@ -56,7 +56,7 @@ export function shownWeek(range: { first: Day; latest: Day }, picked: Day | null
  */
 export type DayDot = 'done' | 'partial' | 'missed' | 'paused' | 'open';
 
-export type WeekRow = {
+type WeekRow = {
   habit: Habit;
   /** Mon–Sun (the week's order). */
   days: DayDot[];

@@ -11,7 +11,7 @@ const font = { fontFamily: fonts.sans400, fontSize: 10 };
 const HOUR = 60;
 const DOT = 'rgba(245,245,245,0.42)';
 
-export type ScatterPoint = {
+type ScatterPoint = {
   /** Minutes from waking to the first Junk. */
   afterWake: number;
   junk: number;

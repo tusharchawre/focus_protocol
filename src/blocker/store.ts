@@ -1,7 +1,7 @@
 // Where the blocker's lists and window live. Two copies, kept equal:
 // - the synced one: `settings` row 'blocker' (JSON), so the Mac gets the phone's edits and the
 //   other way round;
-// - on the phone, the service's own (SharedPreferences, read by BlockerService), since it must
+// - on the phone, the service's own (SharedPreferences, read by BlockerVpn), since it must
 //   work while the app is closed.
 // Each copy carries updatedAt; reading picks the newer and copies it over the older one.
 import type { SQLiteDatabase } from 'expo-sqlite';
