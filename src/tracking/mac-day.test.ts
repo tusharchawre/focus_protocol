@@ -44,6 +44,20 @@ describe('macDay', () => {
     expect(day.top[1]).toEqual({ app: 'youtube.com', minutes: 30, junk: true });
   });
 
+  test('a Junk site open for seconds (blocked, or a glance) is not the first Junk', () => {
+    const blink = { kind: 'app_fg' as const, ts: at(30) + 5_000, app: 'github.com' };
+    const events = [
+      fg(0, 'github.com'),
+      fg(30, 'youtube.com'),
+      blink,
+      fg(60, 'youtube.com'),
+      off(90),
+    ];
+    const day = macDay([events], new Map(), ['youtube.com'], at(0), at(24 * 60), at(100), 3 * MIN);
+    expect(day.firstJunk).toEqual({ at: at(60), app: 'youtube.com' });
+    expect(day.junkMinutes).toBe(30);
+  });
+
   test('the lock screen is idle time, not use', () => {
     const day = macDay(
       [[fg(0, 'com.apple.loginwindow'), fg(60, 'github.com'), off(70)]],

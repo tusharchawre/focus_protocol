@@ -13,8 +13,17 @@ export type EventKind =
   | 'utility_start'
   | 'utility_end';
 
-/** One raw event. `app` is a package name, or 'call' / 'hotspot' for utility windows. */
-export type TrackingEvent = { kind: EventKind; ts: number; app: string | null };
+/**
+ * One raw event. `app` is a package name, or 'call' / 'hotspot' for utility windows. A phone
+ * browser's site lookup (through the blocker's VPN) is a 'window' event with the browser as `app`
+ * and the site's domain, or a private site's fingerprint, as `site`.
+ */
+export type TrackingEvent = {
+  kind: EventKind;
+  ts: number;
+  app: string | null;
+  site?: string | null;
+};
 
 export type AppClass = 'growth' | 'neutral' | 'junk';
 

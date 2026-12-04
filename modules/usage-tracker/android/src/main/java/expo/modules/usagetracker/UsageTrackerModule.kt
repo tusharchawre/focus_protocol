@@ -118,6 +118,13 @@ class UsageTrackerModule : Module() {
       )
     }
 
+    // Sites the browsers looked up through the blocker's VPN (SiteLog), for tracking.
+    AsyncFunction("getSiteLookups") { fromMs: Double, toMs: Double ->
+      SiteLog.read(context, fromMs.toLong(), toMs.toLong()).map {
+        mapOf("ts" to it.ts.toDouble(), "package" to it.pkg, "site" to it.site)
+      }
+    }
+
     // Where "Display over other apps" is allowed for this app.
     Function("allowOpeningPages") {
       startActivity(

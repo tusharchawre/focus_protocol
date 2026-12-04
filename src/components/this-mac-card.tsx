@@ -25,6 +25,7 @@ export function ThisMacCard({ day }: { day: Day }) {
   const [data, setData] = useState<{ day: MacDay; names: Map<string, string> } | null>(null);
   const config = dayConfig(settings);
   const { boundaryHour, timeZone } = config;
+  const graceMs = settings.junkGraceMin * 60_000;
 
   const load = useCallback(async () => {
     const window = dayWindow(day, { boundaryHour, timeZone });
@@ -37,7 +38,15 @@ export function ThisMacCard({ day }: { day: Day }) {
       db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'blocker'"),
     ]);
     const blocker = parseState(blockerRow?.value ?? null, timeZone);
-    const summary = macDay([front, media], rules, blocker.sites, window.start, window.end, now);
+    const summary = macDay(
+      [front, media],
+      rules,
+      blocker.sites,
+      window.start,
+      window.end,
+      now,
+      graceMs,
+    );
     const apps = summary.top.map((t) => t.app);
     if (summary.firstJunk) apps.push(summary.firstJunk.app);
     const names = new Map<string, string>();
@@ -49,7 +58,7 @@ export function ThisMacCard({ day }: { day: Day }) {
       for (const r of rows) names.set(r.package, r.name);
     }
     setData({ day: summary, names });
-  }, [db, day, boundaryHour, timeZone]);
+  }, [db, day, boundaryHour, timeZone, graceMs]);
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);

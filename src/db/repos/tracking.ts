@@ -13,11 +13,11 @@ export async function insertEvents(db: SQLiteDatabase, device: string, events: T
   // can collide with other writers. INSERT OR IGNORE keeps it safe to interleave.
   await db.withTransactionAsync(async () => {
     const statement = await db.prepareAsync(
-      'INSERT OR IGNORE INTO device_event (device, kind, app, ts) VALUES (?, ?, ?, ?)',
+      'INSERT OR IGNORE INTO device_event (device, kind, app, url, ts) VALUES (?, ?, ?, ?, ?)',
     );
     try {
       for (const e of events) {
-        const result = await statement.executeAsync(device, e.kind, e.app, e.ts);
+        const result = await statement.executeAsync(device, e.kind, e.app, e.site ?? null, e.ts);
         added += result.changes;
       }
     } finally {
@@ -34,7 +34,7 @@ export async function loadEvents(
   to: number,
 ): Promise<TrackingEvent[]> {
   return db.getAllAsync<TrackingEvent>(
-    'SELECT kind, ts, app FROM device_event WHERE device = ? AND ts >= ? AND ts < ? ORDER BY ts',
+    'SELECT kind, ts, app, url AS site FROM device_event WHERE device = ? AND ts >= ? AND ts < ? ORDER BY ts',
     device,
     from,
     to,

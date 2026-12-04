@@ -160,7 +160,12 @@ After `suggestRestAfter` (15:00), a day with no focus and `suggestRestIdleMin` (
 
 Only Junk is judged; the phone being on means nothing. The app analyzes after the fact: no service watches the phone, nothing pops up.
 
-- **Browsers** (`app_rule.is_browser`, Brave by default) are Junk only after `junkGraceMin` (3) continuous minutes. Then the whole session counts, from its start. Shorter ones are Other apps. A session is one app's uses under a minute apart, even with a quick detour in between.
+- **Browsers** (`app_rule.is_browser`, Brave by default) are Junk only after `junkGraceMin` (3) continuous minutes; shorter sessions are Other apps. A session is one app's uses under a minute apart, even with a quick detour in between.
+  - **By site, when the phone knows them:** the blocker's VPN logs each site a browser looks up (`SiteLog.kt`, by registrable domain, a private site only as its fingerprint, at most once a minute per site; refused and blocked lookups aren't logged). They're stored as `window` events with the domain in `url` (`site` in code). If a browser has any lookups, a session is Junk only when it looked up a **Junk site** at least twice (tagged Junk in App tags, or on the blocking list; `src/tracking/sites.ts` maps a site's own CDNs, googlevideo.com → youtube.com). It counts from the first of those lookups, so First Junk is when YouTube opened, not when Brave did. One lookup alone is treated as a preload.
+  - **Before a browser's first logged lookup** that day (the VPN wasn't logging yet): the whole session counts from its start, as before.
+  - DNS is cached, so a site reopened within a few minutes may not be looked up again; a session judged only by cached sites stays Other apps.
+- **Blocked opens:** a Junk app in front for under 10 s isn't Junk (the blocker covers it with the block page within about half a second).
+- **Mac:** a Junk site visit shorter than `junkGraceMin` in a row isn't Junk and can't be the Mac's First Junk (a blocked youtube.com shows for a second before the block page).
 - **Not Junk** (`junk_override`, append-only, undo = reversal) marks one session Neutral. First Junk moves to the next qualifying open. Set by holding the First Junk time on Today (Undo there).
 - One classifier, `junkTest(input)` in `derive.ts`, decides Junk for every number.
 - **The Slip rule** is `wouldSlip` in `src/tracking/slip-rule.ts`; its cases, with the wake cases, are in `src/tracking/slip-cases.json`.

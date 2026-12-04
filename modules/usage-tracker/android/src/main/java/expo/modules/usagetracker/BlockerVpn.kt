@@ -35,10 +35,10 @@ private const val NOTE_EVERY_MS = 60_000L
 /** The same page isn't opened again within this. */
 private const val SHOW_EVERY_MS = 4_000L
 /** How often the foreground app is checked for a blocked one (screen on, blocking). */
-private const val WATCH_MS = 400L
+private const val WATCH_MS = 1_000L
 /** Browser.EXTRA_APPLICATION_ID: the browser reuses one tab for this app's pages. */
 private const val APP_ID_EXTRA = "com.android.browser.application_id"
-private const val CHECK_EVERY_MS = 20_000L
+private const val CHECK_EVERY_MS = 60_000L
 
 /** Browsers we know; any other app that opens web links counts too (Browsers.query). */
 internal val KNOWN_BROWSERS = setOf(
@@ -90,10 +90,17 @@ class BlockerVpn : VpnService() {
   private val check = object : Runnable {
     override fun run() {
       refresh()
+      // Blocking may have just begun (the window closed): the foreground check starts again.
+      startWatch()
       handler.postDelayed(this, CHECK_EVERY_MS)
     }
   }
 
+  /**
+   * The foreground check, once a second, only while it can matter: screen on, blocking, some
+   * apps blocked. A blocked app's own lookups also trigger it at once (most apps look a name up
+   * as they open), so the second is a fallback, not the usual delay.
+   */
   private val watch = object : Runnable {
     override fun run() {
       try {
@@ -101,13 +108,37 @@ class BlockerVpn : VpnService() {
       } catch (e: Exception) {
         VpnStats.lastError = "watch: $e"
       }
-      handler.postDelayed(this, WATCH_MS)
+      if (shouldWatch()) handler.postDelayed(this, WATCH_MS)
+    }
+  }
+
+  private val screen = object : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) handler.removeCallbacks(watch) else startWatch()
     }
   }
 
   override fun onCreate() {
     super.onCreate()
     server = BlockPageServer(this).also { it.start() }
+    registerReceiver(
+      screen,
+      android.content.IntentFilter().apply {
+        addAction(Intent.ACTION_SCREEN_ON)
+        addAction(Intent.ACTION_SCREEN_OFF)
+      },
+    )
+  }
+
+  private fun shouldWatch(): Boolean {
+    val rules = current ?: return false
+    if (tun == null || rules.apps.isEmpty() || rules.isOpen(TrustedClock.now())) return false
+    return getSystemService(PowerManager::class.java)?.isInteractive != false
+  }
+
+  private fun startWatch() {
+    handler.removeCallbacks(watch)
+    if (shouldWatch()) handler.post(watch)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -119,8 +150,7 @@ class BlockerVpn : VpnService() {
     refresh(force = intent?.action == ACTION_REFRESH)
     handler.removeCallbacks(check)
     handler.postDelayed(check, CHECK_EVERY_MS)
-    handler.removeCallbacks(watch)
-    handler.post(watch)
+    startWatch()
     return START_STICKY
   }
 
@@ -134,6 +164,11 @@ class BlockerVpn : VpnService() {
   override fun onDestroy() {
     handler.removeCallbacks(check)
     handler.removeCallbacks(watch)
+    try {
+      unregisterReceiver(screen)
+    } catch (e: Exception) {
+      // not registered
+    }
     teardown()
     server?.stop()
     server = null
@@ -212,7 +247,7 @@ class BlockerVpn : VpnService() {
 
   /** The blocked apps and every browser on the phone. */
   private fun routedApps(rules: BlockRules): Set<String> {
-    val installed = Browsers.query(this) + KNOWN_BROWSERS
+    val installed = Browsers.cached(this) + KNOWN_BROWSERS
     return (rules.apps + installed).filter { it != packageName }.toSortedSet()
   }
 
@@ -282,17 +317,23 @@ class BlockerVpn : VpnService() {
     }
     val now = TrustedClock.now()
     val rules = BlockerStore(this).rules(now)
-    if (rules.isEmpty || rules.isOpen(now)) return forward(query)
-    VpnStats.refused.incrementAndGet()
     val pkgs = owner(query)
     val blockedApp = pkgs.firstOrNull { it in rules.apps }
+    // Everything routed that isn't a blocked app is a browser.
+    val browser = if (blockedApp == null) pkgs.firstOrNull() else null
+    val name = query.name
+    if (rules.isEmpty || rules.isOpen(now)) {
+      logSite(rules, browser, name)
+      return forward(query)
+    }
+    VpnStats.refused.incrementAndGet()
     if (blockedApp != null) {
-      // No internet for it; the foreground check puts the block page over it.
+      // No internet for it; the foreground check puts the block page over it, now.
       reply(query, Dns.refusal(query.message))
+      handler.post { checkForeground() }
       note(appLabel(blockedApp), now)
       return
     }
-    val name = query.name
     if (name in DOH_HOSTS) return reply(query, Dns.refusal(query.message))
     val entry = rules.match("https://$name/")
     if (entry != null) {
@@ -306,7 +347,16 @@ class BlockerVpn : VpnService() {
       note(rules.displayName(entry), now)
       return
     }
+    logSite(rules, browser, name)
     forward(query)
+  }
+
+  /** A site a browser is about to load, for tracking (SiteLog); a private one by fingerprint. */
+  private fun logSite(rules: BlockRules, browser: String?, name: String) {
+    if (browser == null || name in DOH_HOSTS) return
+    val hidden = rules.match("https://$name/")?.label?.takeIf { it.startsWith("#") }
+    val site = hidden ?: SiteLog.registrable(name) ?: return
+    SiteLog.record(this, browser, site)
   }
 
   @Synchronized
@@ -469,7 +519,7 @@ class BlockerVpn : VpnService() {
       shown[name] = tick
     }
     val url = server?.url(name) ?: return
-    val target = browser?.takeIf { it in Browsers.query(this) || it in KNOWN_BROWSERS } ?: preferredBrowser()
+    val target = browser?.takeIf { it in Browsers.cached(this) || it in KNOWN_BROWSERS } ?: preferredBrowser()
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       .putExtra(APP_ID_EXTRA, packageName)
@@ -492,8 +542,8 @@ class BlockerVpn : VpnService() {
   private fun preferredBrowser(): String? {
     val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
     val chosen = packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-    if (chosen != null && chosen != "android" && chosen in Browsers.query(this)) return chosen
-    val installed = Browsers.query(this)
+    if (chosen != null && chosen != "android" && chosen in Browsers.cached(this)) return chosen
+    val installed = Browsers.cached(this)
     return listOf("com.brave.browser", "com.android.chrome").firstOrNull { it in installed } ?: installed.firstOrNull()
   }
 
@@ -554,6 +604,9 @@ internal object VpnStats {
   val refused = java.util.concurrent.atomic.AtomicLong()
   val tunnels = java.util.concurrent.atomic.AtomicLong()
   val resets = java.util.concurrent.atomic.AtomicLong()
+  /** Browser site lookups written to SiteLog, and the last one (diagnostics). */
+  val sites = java.util.concurrent.atomic.AtomicLong()
+  @Volatile var lastSite = ""
   /** Block pages opened in a browser. */
   val pages = java.util.concurrent.atomic.AtomicLong()
   /** The last packets that weren't a plain DNS query: protocol and destination. */
@@ -564,13 +617,28 @@ internal object VpnStats {
   fun json(): String = org.json.JSONObject()
     .put("packets", packets.get()).put("queries", queries.get()).put("forwarded", forwarded.get())
     .put("answered", answered.get()).put("failed", failed.get()).put("refused", refused.get())
-    .put("tunnels", tunnels.get()).put("resets", resets.get()).put("pages", pages.get())
+    .put("tunnels", tunnels.get()).put("resets", resets.get()).put("pages", pages.get()).put("sites", sites.get()).put("lastSite", lastSite)
     .put("recent", org.json.JSONArray(recent.toList())).put("lastError", lastError).put("lastName", lastName)
     .toString()
 }
 
 /** Apps that open web links: the browsers. */
 internal object Browsers {
+  private const val KEEP_MS = 10 * 60_000L
+  private var known: Set<String>? = null
+  private var knownAt = 0L
+
+  /** The browsers, asked of Android at most every 10 minutes (it's a costly query). */
+  @Synchronized
+  fun cached(context: Context): Set<String> {
+    val now = SystemClock.elapsedRealtime()
+    known?.let { if (now - knownAt < KEEP_MS) return it }
+    return query(context).also {
+      known = it
+      knownAt = now
+    }
+  }
+
   fun query(context: Context): Set<String> {
     val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
       .addCategory(Intent.CATEGORY_BROWSABLE)

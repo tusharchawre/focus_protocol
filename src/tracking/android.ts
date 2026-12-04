@@ -20,9 +20,16 @@ class AndroidTrackingSource implements TrackingSource {
     this.native.openUsageAccessSettings();
   }
 
+  /** Usage events, plus the sites the browsers looked up (as 'window' events with a site). */
   async queryEvents(from: number, to: number): Promise<TrackingEvent[]> {
-    const events = await this.native.queryEvents(from, to);
-    return events.map((e) => ({ kind: e.kind, ts: e.ts, app: e.package }));
+    const [events, sites] = await Promise.all([
+      this.native.queryEvents(from, to),
+      this.native.getSiteLookups(from, to),
+    ]);
+    return [
+      ...events.map((e) => ({ kind: e.kind, ts: e.ts, app: e.package })),
+      ...sites.map((s) => ({ kind: 'window' as const, ts: s.ts, app: s.package, site: s.site })),
+    ].sort((a, b) => a.ts - b.ts);
   }
 
   async getApps(packageNames: string[]): Promise<AppInfo[]> {

@@ -5,6 +5,7 @@ import { loadJunkOverrides } from '@/db/repos/junk';
 import { loadJunkReasons, reasonsInForce } from '@/db/repos/reasons';
 import { listFocusSessions } from '@/db/repos/sessions';
 import { getAppRules, getBrowserApps, loadEvents } from '@/db/repos/tracking';
+import { parseState } from '@/blocker/model';
 import { dayConfig, type Settings } from '@/settings/model';
 import type { Day } from '@/time';
 
@@ -47,6 +48,16 @@ function sameBrowsers(browsers: Set<string>) {
   return browsers;
 }
 
+let stableSites: string[] | null = null;
+function sameSites(sites: string[]) {
+  const last = stableSites;
+  if (last && last.length === sites.length && sites.every((site, i) => last[i] === site)) {
+    return last;
+  }
+  stableSites = sites;
+  return sites;
+}
+
 function sameRules(rules: Map<string, AppClass>) {
   const last = stableRules;
   if (last && last.size === rules.size && [...rules].every(([app, c]) => last.get(app) === c)) {
@@ -78,16 +89,19 @@ export async function loadTrackingDays(
   const from = Math.min(...starts);
   const to = Math.min(Math.max(...windows.map((w) => w.end)) + 14 * HOUR, now + 1);
   const sorted = [...days].sort();
-  const [events, rules, focus, answers, marks, browsers, overrides, reasons] = await Promise.all([
-    loadEvents(db, source.device, from, to),
-    getAppRules(db),
-    listFocusSessions(db, from, to, now),
-    loadConfirmations(db, sorted[0], sorted[sorted.length - 1]),
-    loadDayMarks(db, sorted[0], sorted[sorted.length - 1]),
-    getBrowserApps(db),
-    loadJunkOverrides(db, sorted[0], sorted[sorted.length - 1]),
-    loadJunkReasons(db, sorted[0], sorted[sorted.length - 1]),
-  ]);
+  const [events, rules, focus, answers, marks, browsers, overrides, reasons, blockerRow] =
+    await Promise.all([
+      loadEvents(db, source.device, from, to),
+      getAppRules(db),
+      listFocusSessions(db, from, to, now),
+      loadConfirmations(db, sorted[0], sorted[sorted.length - 1]),
+      loadDayMarks(db, sorted[0], sorted[sorted.length - 1]),
+      getBrowserApps(db),
+      loadJunkOverrides(db, sorted[0], sorted[sorted.length - 1]),
+      loadJunkReasons(db, sorted[0], sorted[sorted.length - 1]),
+      db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'blocker'"),
+    ]);
+  const blockedSites = sameSites(parseState(blockerRow?.value ?? null, config.timeZone).sites);
   const inForce = decisionsInForce(answers);
   const tags = sameRules(rules);
   const browserSet = sameBrowsers(browsers);
@@ -113,6 +127,7 @@ export async function loadTrackingDays(
       dayType: dayTypeOf(marks, day),
       browsers: browserSet,
       junkGraceMin: settings.junkGraceMin,
+      blockedSites,
       overrides: overrides.filter((o) => o.day === day).map(({ app, start }) => ({ app, start })),
       junkReasons: reasonsInForce(reasons, day, w.end),
     };

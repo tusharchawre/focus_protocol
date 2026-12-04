@@ -13,6 +13,7 @@ import {
 
 import { classOf } from './apps';
 import type { Confirmation, DayType } from './focus';
+import { siteClass } from './sites';
 import { wouldSlip } from './slip-rule';
 import type { AppClass, TrackingEvent } from './types';
 
@@ -441,6 +442,8 @@ export type DayInput = {
   /** Browsers (app_rule.is_browser): Junk only after `junkGraceMin` continuous minutes. */
   browsers?: ReadonlySet<string>;
   junkGraceMin?: number;
+  /** The blocking list's sites (and private fingerprints): Junk sites for a phone browser. */
+  blockedSites?: readonly string[];
   /** Sessions marked "Not Junk" (junk_override), by app and session start. */
   overrides?: JunkOverride[];
   /**
@@ -479,19 +482,34 @@ export function mergeSessions(uses: AppUse[]): AppUse[] {
   return sessions;
 }
 
-const junkTests = new WeakMap<DayInput, (use: AppUse) => boolean>();
+/** A Junk app open shorter than this is the blocker covering it, not use. */
+const BLINK_MS = 10_000;
+/** Site lookups a browser session needs before it counts as Junk (one alone may be a preload). */
+const SITE_LOOKUPS_FOR_JUNK = 2;
+
+type JunkJudge = { test: (use: AppUse) => boolean; from: (use: AppUse) => number };
+const junkJudges = new WeakMap<DayInput, JunkJudge>();
 
 /**
- * Whether an app use counts as Junk: its app is tagged Junk, unless it's a browser session
- * shorter than `junkGraceMin` (a quick lookup: Other apps) or a session marked Not Junk. A
- * browser session that reaches the grace counts as Junk from its start. Session = uses of the
- * same app under a minute apart (other apps in between don't split it), so a use is judged by
- * the whole session it belongs to.
+ * Whether an app use counts as Junk: its app is tagged Junk, unless it's a session marked Not
+ * Junk, an open shorter than 10 s (the blocker put its page over it), or a browser session that
+ * isn't Junk. Session = uses of the same app under a minute apart (other apps in between don't
+ * split it), so a use is judged by the whole session it belongs to.
+ *
+ * A browser: from when the phone has its site lookups (the blocker's VPN logs them), a session
+ * is Junk only if it's at least `junkGraceMin` long and looked up a Junk site (tagged
+ * Junk, or on the blocking list) at least twice in it; it counts from the first of those
+ * lookups. Before its first lookup (the VPN wasn't logging yet), any session that reaches
+ * `junkGraceMin` is Junk from its start.
  */
 export function junkTest(input: DayInput): (use: AppUse) => boolean {
-  const cached = junkTests.get(input);
+  return junkJudge(input).test;
+}
+
+function junkJudge(input: DayInput): JunkJudge {
+  const cached = junkJudges.get(input);
   if (cached) return cached;
-  const { rules, browsers, overrides = [] } = input;
+  const { rules, browsers, overrides = [], blockedSites = [] } = input;
   const grace = (input.junkGraceMin ?? 0) * MINUTE;
   // Per app, so a quick detour (a reply in WhatsApp) doesn't split a Brave session.
   const usesByApp = new Map<string, AppUse[]>();
@@ -502,29 +520,71 @@ export function junkTest(input: DayInput): (use: AppUse) => boolean {
     usesByApp.set(u.app, list);
   }
   const sessionsByApp = new Map([...usesByApp].map(([app, uses]) => [app, mergeSessions(uses)]));
-  const test = (use: AppUse) => {
-    if (classOf(use.app, rules) !== 'junk') return false;
-    const session = sessionsByApp
+  // Each browser's site lookups: when they start (the VPN was logging), and its Junk sites.
+  const lookedUp = new Map<string, number>();
+  const junkLookups = new Map<string, number[]>();
+  for (const e of input.events) {
+    if (e.kind !== 'window' || !e.app || !e.site) continue;
+    if (!lookedUp.has(e.app)) lookedUp.set(e.app, e.ts);
+    if (siteClass(e.site, rules, blockedSites) !== 'junk') continue;
+    const list = junkLookups.get(e.app) ?? [];
+    list.push(e.ts);
+    junkLookups.set(e.app, list);
+  }
+  const sessionOf = (use: AppUse) =>
+    sessionsByApp
       .get(use.app)
       ?.find((s) => s.start <= use.start && use.start < Math.max(s.end, s.start + 1));
+  /** Judged by its sites: a browser session from when its lookups were being logged. */
+  const bySite = (app: string, session: AppUse) => {
+    const since = lookedUp.get(app);
+    return since !== undefined && session.end > since - MINUTE;
+  };
+  /** When a browser session turned Junk by its lookups (null: it didn't). */
+  const junkSince = (app: string, session: AppUse): number | null => {
+    // A lookup up to a minute before the browser came to the front loaded it (a link opened).
+    const hits = (junkLookups.get(app) ?? []).filter(
+      (t) => t >= session.start - MINUTE && t < session.end,
+    );
+    return hits.length >= SITE_LOOKUPS_FOR_JUNK ? Math.max(session.start, hits[0]) : null;
+  };
+  const test = (use: AppUse) => {
+    if (classOf(use.app, rules) !== 'junk') return false;
+    const session = sessionOf(use);
     if (!session) return true;
-    if (browsers?.has(use.app) && session.end - session.start < grace) return false;
+    const length = session.end - session.start;
+    if (browsers?.has(use.app)) {
+      if (length < grace) return false;
+      if (bySite(use.app, session)) {
+        const since = junkSince(use.app, session);
+        if (since === null || use.end <= since) return false;
+      }
+    } else if (length < BLINK_MS) {
+      return false;
+    }
     const overridden = overrides.some(
       (o) => o.app === use.app && o.start >= session.start - MINUTE && o.start < session.end,
     );
     return !overridden;
   };
-  junkTests.set(input, test);
-  return test;
+  const from = (use: AppUse) => {
+    const session = browsers?.has(use.app) ? sessionOf(use) : undefined;
+    const since = session && bySite(use.app, session) ? junkSince(use.app, session) : null;
+    return since === null ? use.start : Math.max(use.start, since);
+  };
+  const judge = { test, from };
+  junkJudges.set(input, judge);
+  return judge;
 }
 
 /** Junk app use that started inside the day (a use from 3:59 AM belongs to yesterday). */
 function junkUses(input: DayInput): AppUse[] {
   const { start, end } = dayWindow(input.day, input.config);
-  const isJunk = junkTest(input);
-  return appUses(input.events, input.now).filter(
-    (u) => u.start >= start && u.start < end && isJunk(u),
-  );
+  const { test, from } = junkJudge(input);
+  // A browser use that turned Junk partway (a Junk site opened) starts there.
+  return appUses(input.events, input.now)
+    .filter((u) => u.start >= start && u.start < end && test(u))
+    .map((u) => ({ ...u, start: from(u) }));
 }
 
 /**

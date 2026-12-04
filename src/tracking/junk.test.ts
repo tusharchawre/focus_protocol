@@ -219,3 +219,80 @@ describe('reason chips on a would-be Slip', () => {
     expect(day([mark('groggy'), mark(null)])).toMatchObject({ status: 'unknown', reason: null });
   });
 });
+
+describe('browser sites from the VPN', () => {
+  const site = (time: string, domain: string): TrackingEvent => ({
+    kind: 'window',
+    ts: at(time),
+    app: BRAVE,
+    site: domain,
+  });
+
+  test('Brave on work sites is not Junk once its lookups are known', () => {
+    const day = input([
+      ...inApp(BRAVE, '12:00', '12:30'),
+      site('12:00', 'tickertape.in'),
+      site('12:05', 'github.com'),
+    ]);
+    expect(firstChill(day, settings)).toMatchObject({ status: 'notYet' });
+    expect(dayStats(day, settings).junk).toBe(0);
+  });
+
+  test('a Junk site makes the session Junk from its first lookup', () => {
+    const day = input(
+      [
+        ...inApp(BRAVE, '12:00', '12:30'),
+        site('12:00', 'tickertape.in'),
+        ev('app_bg', '12:10', BRAVE),
+        ev('app_fg', '12:10', BRAVE),
+        site('12:10', 'youtube.com'),
+        site('12:10', 'googlevideo.com'),
+      ].sort((a, b) => a.ts - b.ts),
+      { blockedSites: ['youtube.com'] },
+    );
+    expect(firstChill(day, settings)).toMatchObject({ at: at('12:10'), app: BRAVE });
+  });
+
+  test('one lookup alone (a preload) is not enough', () => {
+    const day = input([...inApp(BRAVE, '12:00', '12:30'), site('12:01', 'youtube.com')], {
+      blockedSites: ['youtube.com'],
+    });
+    expect(firstChill(day, settings)).toMatchObject({ status: 'notYet' });
+  });
+
+  test('a site tagged Junk counts like a blocked one; a private site by its fingerprint', () => {
+    const tagged = new Map(rules).set('7movies.ws', 'junk');
+    const movies = input(
+      [...inApp(BRAVE, '12:00', '12:30'), site('12:02', '7movies.ws'), site('12:03', '7movies.ws')],
+      { rules: tagged },
+    );
+    expect(firstChill(movies, settings)).toMatchObject({ at: at('12:02'), app: BRAVE });
+    const hidden = input(
+      [...inApp(BRAVE, '12:00', '12:30'), site('12:04', '#abc'), site('12:05', '#abc')],
+      { blockedSites: ['#abc'] },
+    );
+    expect(firstChill(hidden, settings)).toMatchObject({ at: at('12:04'), app: BRAVE });
+  });
+
+  test('a blocked app covered by the block page within seconds is not Junk', () => {
+    const day = input([
+      ev('screen_on', '12:00'),
+      ev('app_fg', '12:00', YT),
+      { kind: 'app_bg', ts: at('12:00') + 800, app: YT },
+      { kind: 'app_fg', ts: at('12:00') + 800, app: BRAVE },
+      ev('app_bg', '12:01', BRAVE),
+      ev('screen_off', '12:01'),
+    ]);
+    expect(firstChill(day, settings)).toMatchObject({ status: 'notYet' });
+  });
+});
+
+test('sessions before the first logged lookup keep the old rule (no rewriting the morning)', () => {
+  const day = input([
+    ...inApp(BRAVE, '12:00', '12:10'),
+    ...inApp(BRAVE, '15:00', '15:30'),
+    { kind: 'window', ts: at('15:01'), app: BRAVE, site: 'github.com' },
+  ]);
+  expect(firstChill(day, settings)).toMatchObject({ at: at('12:00'), app: BRAVE });
+  expect(dayStats(day, settings).junk).toBe(10);
+});

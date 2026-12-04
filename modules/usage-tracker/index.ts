@@ -54,6 +54,11 @@ type UsageTrackerModule = {
   turnOnBlocker(): boolean;
   /** Android's VPN settings, for Always-on. */
   openBlockerSettings(): void;
+  /** Sites the browsers looked up through the blocker's VPN, by domain (or a fingerprint). */
+  getSiteLookups(
+    fromMs: number,
+    toMs: number,
+  ): Promise<{ ts: number; package: string; site: string }[]>;
   /** Settings for "Display over other apps", which lets the blocker open the block page. */
   allowOpeningPages(): void;
 };

@@ -36,6 +36,7 @@ function daySig(input: DayInput) {
     ...input.focus.map((f) => `${f.start}-${f.end}-${f.minutes}-${f.source}`),
     ...(input.confirmations ?? []).map((c) => c.id),
     input.junkGraceMin ?? 0,
+    ...(input.blockedSites ?? []),
     ...(input.overrides ?? []).map((o) => `${o.app}@${o.start}`),
     ...(input.junkReasons ?? []).map((r) => `${r.reason}@${r.junkAt}@${r.app}`),
   ].join('|');
