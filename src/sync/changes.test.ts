@@ -174,3 +174,41 @@ describe('sync between a phone and a Mac database', () => {
     ]);
   });
 });
+
+describe('deleting Mac history', () => {
+  test("a Mac event deleted on the Mac is deleted on the phone; the phone's own events can't be", async () => {
+    const phone = await testDb();
+    const mac = await testDb();
+    await seedMacIds(mac.db, MAC_FIRST_ID);
+    await mac.db.runAsync(
+      "INSERT INTO device_event (device, kind, app, ts) VALUES ('mac', 'app_fg', 'site.example', 9), ('mac', 'app_fg', 'docs.rs', 10)",
+    );
+    await phone.db.runAsync(
+      "INSERT INTO device_event (device, kind, app, ts) VALUES ('phone', 'app_fg', 'com.brave.browser', 11)",
+    );
+    const since = await toPhone(mac, phone);
+    // Deleted on the Mac the way it's done there: no direct deletes outside sync.
+    await expect(
+      mac.db.runAsync("DELETE FROM device_event WHERE app = 'site.example'"),
+    ).rejects.toThrow('append-only');
+    const row = (
+      await all<{ id: number }>(mac, "SELECT id FROM device_event WHERE app = 'site.example'")
+    )[0];
+    await mac.db.execAsync('UPDATE sync_flag SET applying = 1');
+    await mac.db.runAsync('DELETE FROM device_event WHERE id = ?', row.id);
+    await mac.db.execAsync('UPDATE sync_flag SET applying = 0');
+    await mac.db.runAsync(
+      "INSERT INTO sync_change (tbl, rid, op, at) VALUES ('device_event', ?, 'del', ?)",
+      String(row.id),
+      Date.now() + 1000,
+    );
+    await toPhone(mac, phone, since);
+    expect(await all(phone, 'SELECT device, app FROM device_event ORDER BY ts')).toEqual([
+      { device: 'mac', app: 'docs.rs' },
+      { device: 'phone', app: 'com.brave.browser' },
+    ]);
+    await expect(
+      phone.db.runAsync("DELETE FROM device_event WHERE device = 'phone'"),
+    ).rejects.toThrow('append-only');
+  });
+});

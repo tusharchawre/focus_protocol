@@ -531,6 +531,16 @@ export const migrations: Migration[] = [
   // sends the rows behind them and keeps the newest per row (src/sync/). Existing rows are
   // backfilled at time 0, so the first sync sends everything and any later edit wins.
   syncMigrationSql(),
+
+  // v21: the Mac's events can be deleted on the Mac (history someone wants gone) and that
+  // delete reaches the phone. Sync may delete a Mac event while it applies changes; nothing else
+  // can, and the phone's own events stay append-only.
+  `
+  DROP TRIGGER device_event_no_delete;
+  CREATE TRIGGER device_event_no_delete BEFORE DELETE ON device_event
+    WHEN (SELECT applying FROM sync_flag) = 0 OR OLD.device NOT IN ('mac', 'mac-media')
+    BEGIN SELECT RAISE(ABORT, 'device_event is append-only'); END;
+  `,
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {
