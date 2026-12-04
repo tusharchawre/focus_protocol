@@ -4,6 +4,9 @@
 //
 // A site in a browser counts as its own "app", named by its host (youtube.com), so App tags can
 // tag sites Junk and Today counts Mac Junk by site, not just "Brave".
+//
+// A private (incognito) window's sites aren't recorded: it counts as the browser itself, and a
+// block there is counted without the site's name. They're still blocked.
 import type { Database } from 'bun:sqlite';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -19,7 +22,16 @@ import { dayOf } from '../src/time';
 import { MAC_IDLE_APPS } from '../src/tracking/mac-day';
 
 export type Activity =
-  | { kind: 'app'; app: string; name: string; url?: string; browser?: boolean; ts?: number }
+  | {
+      kind: 'app';
+      app: string;
+      name: string;
+      url?: string;
+      browser?: boolean;
+      /** The tab is in a private (incognito) window. */
+      private?: boolean;
+      ts?: number;
+    }
   | { kind: 'away' | 'back' | 'lock' | 'unlock' | 'sleep' | 'wake'; ts?: number };
 
 type Block = { kind: 'site' | 'app'; name: string; page: string };
@@ -28,7 +40,17 @@ type Block = { kind: 'site' | 'app'; name: string; page: string };
  * What a browser is playing (a video or audio holds the Mac awake), reported every few seconds:
  * the address of each of its windows' active tabs, front window first.
  */
-export type Media = { playing: boolean; app?: string; name?: string; urls?: string[] };
+export type Media = {
+  playing: boolean;
+  app?: string;
+  name?: string;
+  urls?: string[];
+  /** Per window, like urls: whether it's private (incognito). */
+  private?: boolean[];
+};
+
+/** What a block in a private window is recorded as, instead of the site. */
+export const PRIVATE_HIT = 'Private window';
 
 /** The second track: what's playing in a browser, even behind another app (device 'mac-media'). */
 const MEDIA_DEVICE = 'mac-media';
@@ -79,10 +101,17 @@ export class MacActivity {
     const verdicts = sites.map((s) =>
       s ? check(state, now, { app: m.app ?? '', appName: m.name ?? '', url: s.url }) : null,
     );
+    const isPrivate = (i: number) => m.private?.[i] === true;
     let index = verdicts.findIndex((v) => v?.blocked);
-    if (index < 0) index = sites.findIndex(Boolean);
+    // Not blocked: the first site that isn't in a private window is what's recorded.
+    if (index < 0) index = sites.findIndex((s, i) => s && !isPrivate(i));
+    if (index < 0) {
+      this.stopMedia(now);
+      return {};
+    }
     const site = sites[index]!;
-    if (site.host !== this.playing) {
+    if (isPrivate(index)) this.stopMedia(now);
+    else if (site.host !== this.playing) {
       this.stopMedia(now);
       this.event('app_fg', site.host, now, MEDIA_DEVICE);
       this.playing = site.host;
@@ -90,7 +119,7 @@ export class MacActivity {
     }
     const verdict = verdicts[index];
     if (!verdict?.blocked) return {};
-    this.recordHit(verdict.name, now);
+    this.recordHit(isPrivate(index) ? PRIVATE_HIT : verdict.name, now);
     return {
       block: {
         kind: 'site',
@@ -195,7 +224,8 @@ export class MacActivity {
       return {};
     }
     const host = a.url ? parseUrl(a.url)?.host : undefined;
-    const site = a.browser && host && !LOOPBACK.has(host) ? host : null;
+    const web = a.browser && host && !LOOPBACK.has(host) ? host : null;
+    const site = a.private ? null : web;
     const thing = site ?? a.app;
     if (thing !== this.current) {
       if (this.current) this.event('app_bg', this.current, ts);
@@ -206,10 +236,10 @@ export class MacActivity {
     const result = check(this.blocker(), now, {
       app: a.app,
       appName: a.name,
-      url: site ? a.url : undefined,
+      url: web ? a.url : undefined,
     });
     if (!result.blocked) return {};
-    this.recordHit(result.name, now);
+    this.recordHit(a.private ? PRIVATE_HIT : result.name, now);
     return {
       block: {
         kind: result.kind,

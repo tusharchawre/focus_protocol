@@ -19,6 +19,22 @@ private let browserTabs: [String: String] = [
     "company.thebrowser.Browser": "active tab",
     "com.apple.Safari": "current tab",
 ]
+
+/// AppleScript that's true when window `w` is private (incognito): what's open there isn't
+/// recorded, only blocked. Safari doesn't say, so its private windows count like any other.
+private func privateTest(_ id: String) -> String {
+    switch id {
+    case "com.apple.Safari": return "false"
+    case "company.thebrowser.Browser": return "(incognito of w)"
+    default: return "(mode of w is not \"normal\")"
+    }
+}
+
+/// A window's active tab: its address, and whether the window is private.
+private struct Tab: Equatable {
+    var url: String?
+    var isPrivate = false
+}
 /// The smallest each window shape gets (content size).
 private let portraitMin = NSSize(width: 405, height: 720)
 private let landscapeMin = NSSize(width: 1024, height: 576)
@@ -33,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var quitting = false
     /// The page the window opens on: "" for Today, "mac" for pairing.
     private var startPath = ""
-    private var lastURL: String?
+    private var lastTab: Tab?
     private var away = false
     private var browserTimer: Timer?
     private var mediaTimer: Timer?
@@ -466,28 +482,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     @objc private func appActivated(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-        lastURL = nil
-        report(app, url: browserTabs[app.bundleIdentifier ?? ""] != nil ? activeURL(of: app) : nil)
+        lastTab = nil
+        report(app, tab: tabs(of: app, frontOnly: true).first)
     }
 
     private func reportFront() {
-        lastURL = nil
+        lastTab = nil
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
-        report(app, url: browserTabs[app.bundleIdentifier ?? ""] != nil ? activeURL(of: app) : nil)
+        report(app, tab: tabs(of: app, frontOnly: true).first)
     }
 
     private func pollBrowser() {
         guard !away, let app = NSWorkspace.shared.frontmostApplication,
               browserTabs[app.bundleIdentifier ?? ""] != nil else { return }
-        let url = activeURL(of: app)
-        if url != lastURL { report(app, url: url) }
+        let tab = tabs(of: app, frontOnly: true).first ?? Tab()
+        if tab != lastTab { report(app, tab: tab) }
     }
 
-    private func activeURL(of app: NSRunningApplication) -> String? {
-        guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return nil }
-        let source = "tell application id \"\(id)\" to if (count of windows) > 0 then get URL of \(tab) of front window"
+    /// Each window's active tab, front window first (or just the front one). None for a
+    /// browser with no windows, or for an app that isn't a browser.
+    private func tabs(of app: NSRunningApplication, frontOnly: Bool) -> [Tab] {
+        guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return [] }
+        let source = """
+            tell application id "\(id)"
+              set out to {}
+              repeat with w in windows
+                set end of out to {URL of \(tab) of w, \(privateTest(id))}
+                \(frontOnly ? "exit repeat" : "")
+              end repeat
+              return out
+            end tell
+            """
         var error: NSDictionary?
-        let url = NSAppleScript(source: source)?.executeAndReturnError(&error).stringValue
+        let list = NSAppleScript(source: source)?.executeAndReturnError(&error)
         // -1743: not allowed (System Settings › Privacy & Security › Automation). Its sites can't
         // be blocked until it is: the Blocking screen says so.
         let code = error?[NSAppleScript.errorNumber] as? Int
@@ -496,16 +523,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             automation[id] = allowed
             post("api/blocker/automation", ["id": id, "name": app.localizedName ?? id, "allowed": allowed])
         }
-        return url
+        guard let list, list.numberOfItems > 0 else { return [] }
+        return (1...list.numberOfItems).map { i in
+            let item = list.atIndex(i)
+            return Tab(url: item?.atIndex(1)?.stringValue, isPrivate: item?.atIndex(2)?.booleanValue ?? false)
+        }
     }
 
-    private func report(_ app: NSRunningApplication, url: String?) {
+    private func report(_ app: NSRunningApplication, tab: Tab?) {
         guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return }
-        lastURL = url
+        lastTab = tab
         var body: [String: Any] = ["kind": "app", "app": id, "name": app.localizedName ?? id]
         if browserTabs[id] != nil {
             body["browser"] = true
-            if let url { body["url"] = url }
+            if let url = tab?.url { body["url"] = url }
+            if tab?.isPrivate == true { body["private"] = true }
         }
         post("api/activity", body) { [weak self] answer in
             guard let block = answer?["block"] as? [String: Any],
@@ -521,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let source = "tell application id \"\(id)\" to set URL of \(tab) of front window to \"\(page)\""
             var error: NSDictionary?
             NSAppleScript(source: source)?.executeAndReturnError(&error)
-            lastURL = page
+            lastTab = Tab(url: page, isPrivate: lastTab?.isPrivate ?? false)
         } else {
             app.hide()
             openWindow()
@@ -551,16 +583,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return pids
     }
 
-    /// The address of every window's active tab, front window first.
-    private func tabURLs(of app: NSRunningApplication) -> [String] {
-        guard let id = app.bundleIdentifier, let tab = browserTabs[id] else { return [] }
-        let source = "tell application id \"\(id)\" to get URL of \(tab) of every window"
-        var error: NSDictionary?
-        guard let list = NSAppleScript(source: source)?.executeAndReturnError(&error) else { return [] }
-        if list.numberOfItems == 0 { return list.stringValue.map { [$0] } ?? [] }
-        return (1...list.numberOfItems).compactMap { list.atIndex($0)?.stringValue }
-    }
-
     private func pollMedia() {
         let pids = playingPids()
         let browser = NSWorkspace.shared.runningApplications.first {
@@ -574,7 +596,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if let browser, let id = browser.bundleIdentifier {
             body["app"] = id
             body["name"] = browser.localizedName ?? id
-            body["urls"] = tabURLs(of: browser)
+            let tabs = tabs(of: browser, frontOnly: false)
+            body["urls"] = tabs.map { $0.url ?? "" }
+            body["private"] = tabs.map(\.isPrivate)
         }
         post("api/media", body) { [weak self] answer in
             guard let block = answer?["block"] as? [String: Any], let page = block["page"] as? String,

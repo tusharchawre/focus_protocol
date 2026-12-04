@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { migrate } from '../src/db/migrate';
 import { adapt } from '../src/db/testing/test-db';
-import { MacActivity } from './activity';
+import { MacActivity, PRIVATE_HIT } from './activity';
 
 const NOW = Date.parse('2026-12-01T10:00:00Z'); // 15:30 in Kolkata: outside 22:00–00:00
 
@@ -98,5 +98,52 @@ describe('what a browser is playing', () => {
       { kind: 'app_fg', app: 'youtube.com' },
       { kind: 'app_bg', app: 'youtube.com' },
     ]);
+  });
+});
+
+describe('private (incognito) windows', () => {
+  test("a private tab counts as the browser; it's still blocked, without the site's name", async () => {
+    const { act, events } = await setup();
+    const brave = { kind: 'app' as const, app: 'com.brave.Browser', name: 'Brave', browser: true };
+    expect(act.handle({ ...brave, url: 'https://docs.rs/x', private: true }, NOW)).toEqual({});
+    expect(
+      act.handle({ ...brave, url: 'https://www.youtube.com/watch?v=1', private: true }, NOW),
+    ).toMatchObject({ block: { name: 'youtube.com' } });
+    act.handle({ kind: 'lock' }, NOW);
+    expect(events()).toEqual([
+      { kind: 'app_fg', app: 'com.brave.Browser' },
+      { kind: 'app_bg', app: 'com.brave.Browser' },
+      { kind: 'screen_off', app: null },
+    ]);
+    expect(act.hits().map((h) => h.site)).toEqual([PRIVATE_HIT]);
+  });
+
+  test('a private window playing is not recorded, but a blocked one is still blocked', async () => {
+    const { db, act } = await setup();
+    const media = () =>
+      db.query("SELECT kind, app FROM device_event WHERE device = 'mac-media' ORDER BY id").all();
+    const brave = { app: 'com.brave.Browser', name: 'Brave' };
+    act.media({ playing: true, ...brave, urls: ['https://secret.example/'], private: [true] }, NOW);
+    // A normal window behind the private one is what's recorded.
+    act.media(
+      {
+        playing: true,
+        ...brave,
+        urls: ['https://secret.example/', 'https://docs.rs/x'],
+        private: [true, false],
+      },
+      NOW + 1000,
+    );
+    expect(
+      act.media(
+        { playing: true, ...brave, urls: ['https://www.youtube.com/watch'], private: [true] },
+        NOW + 2000,
+      ),
+    ).toMatchObject({ block: { name: 'youtube.com', window: 1 } });
+    expect(media()).toEqual([
+      { kind: 'app_fg', app: 'docs.rs' },
+      { kind: 'app_bg', app: 'docs.rs' },
+    ]);
+    expect(act.hits().map((h) => h.site)).toEqual([PRIVATE_HIT]);
   });
 });

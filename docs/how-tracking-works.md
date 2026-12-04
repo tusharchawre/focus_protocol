@@ -166,6 +166,7 @@ Only Junk is judged; the phone being on means nothing. The app analyzes after th
   - DNS is cached, so a site reopened within a few minutes may not be looked up again; a session judged only by cached sites stays Other apps.
 - **Blocked opens:** a Junk app in front for under 10 s isn't Junk (the blocker covers it with the block page within about half a second).
 - **Mac:** a Junk site visit shorter than `junkGraceMin` in a row isn't Junk and can't be the Mac's First Junk (a blocked youtube.com shows for a second before the block page).
+  - **Private (incognito) windows** aren't recorded by site: the tab counts as the browser itself (Brave), a playing private window adds nothing to the media track, and a block there is logged as `Private window`, not the site. Blocking still applies. Chromium browsers say so through `mode`, Arc through `incognito`; Safari doesn't expose it, so its private windows are recorded like any other (`mac/app/main.swift` `privateTest`, `mac/activity.ts`).
 - **Not Junk** (`junk_override`, append-only, undo = reversal) marks one session Neutral. First Junk moves to the next qualifying open. Set by holding the First Junk time on Today (Undo there).
 - One classifier, `junkTest(input)` in `derive.ts`, decides Junk for every number.
 - **The Slip rule** is `wouldSlip` in `src/tracking/slip-rule.ts`; its cases, with the wake cases, are in `src/tracking/slip-cases.json`.
