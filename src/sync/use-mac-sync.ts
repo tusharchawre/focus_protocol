@@ -6,16 +6,18 @@ import { readBlocker } from '@/blocker/store';
 import { subscribeDbChanges } from '@/db/events';
 import { deviceTimeZone } from '@/time';
 
+import { UsageTracker } from '../../modules/usage-tracker';
+
 import { rememberDeviceName } from './device-name';
-import { syncWithMac } from './engine';
+import { getPairing, syncWithMac } from './engine';
 
 const EVERY_MS = 60_000;
 const AFTER_CHANGE_MS = 5_000;
 
 /**
  * Keeps the phone in sync with the paired Mac while the app is open: at once, on returning to
- * the app, every minute, and a few seconds after any change. Not on the Mac itself (web): its
- * server is the other end.
+ * the app, every minute, a few seconds after any change (at once if the app is left first). Not
+ * on the Mac itself (web): its server is the other end.
  */
 export function useMacSync() {
   const db = useSQLiteContext();
@@ -24,6 +26,10 @@ export function useMacSync() {
     if (Platform.OS === 'web') return;
     let soon: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
+      // The blocker asks the Mac on its own (a pass ended there reaches it without the app).
+      void getPairing(db).then((code) =>
+        UsageTracker?.setMacPairing?.(code ? JSON.stringify(code) : null),
+      );
       void syncWithMac(db).then((result) => {
         // The Mac's blocker edits reach the phone's service (readBlocker copies the newer over).
         if (result.state === 'ok' && result.received) void readBlocker(db, deviceTimeZone());
@@ -35,10 +41,20 @@ export function useMacSync() {
     }, EVERY_MS);
     const app = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync();
+      // Leaving with a change still waiting (a pass just ended): send it now, while the app
+      // can still run, not the next time it's opened.
+      else if (soon !== undefined) {
+        clearTimeout(soon);
+        soon = undefined;
+        sync();
+      }
     });
     const changes = subscribeDbChanges(() => {
       clearTimeout(soon);
-      soon = setTimeout(sync, AFTER_CHANGE_MS);
+      soon = setTimeout(() => {
+        soon = undefined;
+        sync();
+      }, AFTER_CHANGE_MS);
     });
     return () => {
       clearTimeout(soon);

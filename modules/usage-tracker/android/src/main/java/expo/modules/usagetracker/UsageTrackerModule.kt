@@ -138,6 +138,10 @@ class UsageTrackerModule : Module() {
       BlockerVpn.refresh(context)
     }
 
+    Function("setMacPairing") { json: String? ->
+      BlockerStore(context).writeMac(json)
+    }
+
     // Apps with a launcher icon, for the blocked-apps picker: package and label, by label.
     AsyncFunction("listApps") {
       val pm = context.packageManager

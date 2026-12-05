@@ -48,6 +48,8 @@ type UsageTrackerModule = {
     canOpenPages: boolean;
   };
   setBlockerState(json: string): void;
+  /** The paired Mac (its pair code, JSON) or null: the blocker asks it for newer blocker states. */
+  setMacPairing?(json: string | null): void;
   /** Apps with a launcher icon (not this one), by label: for the blocked-apps picker. */
   listApps(): Promise<{ packageName: string; label: string }[]>;
   /** Starts the blocker's VPN; false while Android's prompt to allow it is showing. */

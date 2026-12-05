@@ -10,6 +10,7 @@ private const val KEY_ALIVE = "aliveAt"
 private const val KEY_HITS = "hits"
 private const val KEY_RUNNING = "running"
 private const val KEY_REVOKED = "revokedAt"
+private const val KEY_MAC = "mac"
 private const val MAX_HITS = 300
 
 /**
@@ -24,6 +25,13 @@ internal class BlockerStore(context: Context) {
 
   fun writeState(json: String) {
     prefs.edit().putString(KEY_STATE, json).apply()
+  }
+
+  /** The paired Mac's pair code (JSON: host, hostname, port, token), or null. */
+  fun mac(): String? = prefs.getString(KEY_MAC, null)
+
+  fun writeMac(json: String?) {
+    if (json != mac()) prefs.edit().putString(KEY_MAC, json).apply()
   }
 
   fun rules(now: Long): BlockRules = BlockState.rulesAt(stateJson(), now)

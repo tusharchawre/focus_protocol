@@ -39,6 +39,8 @@ private const val WATCH_MS = 1_000L
 /** Browser.EXTRA_APPLICATION_ID: the browser reuses one tab for this app's pages. */
 private const val APP_ID_EXTRA = "com.android.browser.application_id"
 private const val CHECK_EVERY_MS = 60_000L
+/** How often the paired Mac is asked for a newer blocker state, while the screen is on. */
+private const val MAC_EVERY_MS = 60_000L
 
 /** Browsers we know; any other app that opens web links counts too (Browsers.query). */
 internal val KNOWN_BROWSERS = setOf(
@@ -131,9 +133,41 @@ class BlockerVpn : VpnService() {
     }
   }
 
+  /** Asks the paired Mac for a newer blocker state (a pass ended there): see MacBlocker. */
+  private val macCheck = object : Runnable {
+    override fun run() {
+      handler.removeCallbacks(this)
+      macPool.execute {
+        val changed = try {
+          MacBlocker.pull(this@BlockerVpn)
+        } catch (e: Exception) {
+          false
+        }
+        handler.post {
+          if (changed) {
+            refresh()
+            startWatch()
+          }
+          // One chain: a run started elsewhere meanwhile is folded into this one.
+          handler.removeCallbacks(this)
+          if (getSystemService(PowerManager::class.java)?.isInteractive != false) {
+            handler.postDelayed(this, MAC_EVERY_MS)
+          }
+        }
+      }
+    }
+  }
+  private val macPool = Executors.newSingleThreadExecutor()
+
   private val screen = object : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-      if (intent.action == Intent.ACTION_SCREEN_OFF) handler.removeCallbacks(watch) else startWatch()
+      if (intent.action == Intent.ACTION_SCREEN_OFF) {
+        handler.removeCallbacks(watch)
+        handler.removeCallbacks(macCheck)
+      } else {
+        startWatch()
+        handler.post(macCheck)
+      }
     }
   }
 
@@ -170,6 +204,8 @@ class BlockerVpn : VpnService() {
     handler.removeCallbacks(check)
     handler.postDelayed(check, CHECK_EVERY_MS)
     startWatch()
+    handler.removeCallbacks(macCheck)
+    handler.postDelayed(macCheck, MAC_EVERY_MS)
     return START_STICKY
   }
 
@@ -182,6 +218,7 @@ class BlockerVpn : VpnService() {
 
   override fun onDestroy() {
     handler.removeCallbacks(check)
+    handler.removeCallbacks(macCheck)
     handler.removeCallbacks(watch)
     try {
       unregisterReceiver(screen)
@@ -192,6 +229,7 @@ class BlockerVpn : VpnService() {
     server?.stop()
     server = null
     resolver.shutdownNow()
+    macPool.shutdownNow()
     super.onDestroy()
   }
 

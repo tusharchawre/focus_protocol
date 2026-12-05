@@ -460,6 +460,14 @@ export function startSyncServer(port = SYNC_PORT) {
       if (req.headers.get('authorization') !== `Bearer ${pairing().token}`) {
         return json({ ok: false, error: 'not paired' }, 401);
       }
+      // The phone's blocker service asks for the blocker state every minute, without the app (so
+      // a pass ended here reaches it at once). Its JSON doesn't depend on the schema.
+      if (url.pathname === '/sync/blocker') {
+        const row = syncDb().query("SELECT value FROM settings WHERE key = 'blocker'").get() as {
+          value: string;
+        } | null;
+        return json({ ok: true, state: row?.value ?? null });
+      }
       const schema = schemaVersion();
       if (schema < 20)
         return json({ ok: false, error: 'Open Focus Protocol on the Mac once' }, 503);
