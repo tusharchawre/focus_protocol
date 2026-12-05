@@ -48,3 +48,8 @@ modules/*/android/.cxx/
 
 # Mac app build output
 /mac/build
+
+# AI agent instructions (local only)
+CLAUDE.md
+AGENTS.md
+.claude/

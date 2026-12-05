@@ -1,107 +1,202 @@
 # Focus Protocol
 
-A personal habit and focus tracker for one Android phone. It records what happened: when the first
-distracting app of the day opened, whether work came first, where the day's time went, and how the
-week's habits added up. It also blocks the sites you list outside one window a day. No account, no
-backend; data lives in SQLite on the phone.
+A local-first habit and focus tracker for Android, with a companion Mac app. It watches how the
+phone is actually used, marks the moment the day's first distracting app opens, checks whether
+real work came before it, and blocks the sites and apps you choose outside one window a day.
+
+No account, no backend, no analytics. Everything lives in SQLite on the phone; the Mac syncs with
+it over the home Wi-Fi.
 
 <p>
-  <img src="docs/screenshots/today.png" width="24%" />
-  <img src="docs/screenshots/today-rows.png" width="24%" />
-  <img src="docs/screenshots/activity.png" width="24%" />
-  <img src="docs/screenshots/review.png" width="24%" />
+  <img src="docs/screenshots/today.png" width="24%" alt="Today: First Junk, the day's timeline and stats" />
+  <img src="docs/screenshots/activity.png" width="24%" alt="Activity sheet: the verdict and where the time went" />
+  <img src="docs/screenshots/habits.png" width="24%" alt="Habits: routines, quotas and protocols" />
+  <img src="docs/screenshots/review.png" width="24%" alt="Review: one week at a time" />
 </p>
+
+> Screenshots run on mock data (the app's demo scenarios), not a real day.
+
+## Why
+
+Most screen-time apps count minutes. What I wanted to know was simpler: **did I do the work before
+I opened YouTube?** Focus Protocol makes that one question the centre of the day and keeps
+everything else (habits, sessions, the weekly review) around it. The rules are strict on purpose:
+focus only counts with evidence, and a day nobody judged stays *Unknown* rather than being marked
+a Slip.
 
 ## What it does
 
-- **First Junk.** Apps are tagged Growth, Neutral or Junk. The first Junk open after waking is the
-  day's marker. It's *Earned* with 60m of focus before it (or, with no focus, 2h+ after waking),
-  otherwise a would-be Slip you answer with DID WORK FIRST / GROGGY / BORED / NOT JUNK.
-  Unanswered stays *Unknown*, never a Slip by default.
-- **Waking, not midnight.** The day runs 04:00 → 04:00; waking is found from the longest idle
-  stretch overnight. Junk before waking is "Tail" and never counts as First Junk.
-- **Focus needs evidence.** Timer sessions, logged sessions and answered idle work-block windows
-  count; nothing else.
-- **Today:** First Junk, an hourly Timeline, today's numbers vs the 7-day average, one row per
-  habit (routines collapsed), Up next.
-- **Activity** (tap the card): verdict, tiles, Timeline, unanswered windows, app usage.
-- **Habits:** routines, growth quotas, protocols; sick days and days off pause the right ones.
-- **Review:** one week at a time: totals, a dot per day per habit, the 7-day trend, Junk heatmap,
-  First-Junk Impact (14 days), session profile.
-- **Journal:** Rules, Learnings, Data drops, Problems, Purpose; append-only.
-- **Claude review** (on Review): **Export** a range (7 days, 30, a week, custom) as one markdown
-  file (Rules, habits, each day, the journal, and the reply format), talk it through with Claude,
-  then **Import reply**: paste Claude's answer, tick what to keep, Apply. The reply is one fenced
-  `focus-import v1` JSON block (learnings, rules, new habits, quota changes, archives); anything
-  malformed rejects the whole reply, so nothing is half-applied.
-- **Blocking** (Settings › Blocking): sites on the list (youtube.com, reddit.com…, subdomains
-  included, or a path like youtube.com/shorts) in every browser, and apps on the list (YouTube,
-  Netflix, Prime Video…), blocked outside one open window a day. No Accessibility service (GPay
-  refuses to pay while one is on): the blocker is a local VPN that only the browsers and the
-  blocked apps go through, and only for name lookups. A blocked app gets no internet; a blocked
-  site opens the block page in that browser, which the app serves on the phone only
-  (`http://127.0.0.1:47213/blocked`, BlockPageServer.kt): "youtube.com is blocked · Opens in
-  8h 20m", the day bar, today's blocks. A blocked app in front gets the same page within about
-  0.5 s. Opening the page from the background needs Display over other apps (it draws nothing).
-  Adding a site or app, a narrower window or Strict on work at once; once the blocker has run,
-  removing one, a wider window or Strict off take 24 hours. Passes: a quick one (60 s wait, 3 a
-  week) or one planned a day ahead for travel. The window runs on network time, so moving the
-  clock doesn't open it. Safe mode always turns the blocker off.
-- **Staying on:** VPN settings › Focus Protocol › Always-on, Private DNS off (Blocking warns), and
-  on vivo Battery › Background power consumption management › Focus Protocol › Don't restrict.
-- **Settings:** every tunable (work blocks, thresholds, day start, backups) is editable.
+- **First Junk.** Every app is tagged Growth, Neutral or Junk. The first Junk open after waking is
+  the day's marker. It's **Earned** with 60 minutes of focus before it (or, with no focus, 2+ hours
+  after waking). Otherwise it's a would-be **Slip**, which you answer with a reason: DID WORK
+  FIRST, GROGGY, BORED or NOT JUNK.
+- **Waking, not midnight.** The day runs 04:00 → 04:00, and waking is found from the longest idle
+  stretch overnight. Junk before waking is the night's "Tail" and never counts.
+- **Focus needs evidence.** Timer sessions, logged sessions and answered work-block windows count.
+  Nothing else does.
+- **Today:** First Junk, an hourly timeline, today's numbers against the 7-day average, one row per
+  habit, and what's up next.
+- **Activity** (tap the card): the verdict, the stat tiles, the timeline, any windows still to
+  answer, and app usage.
+- **Habits:** routines, growth quotas and protocols. Sick days and days off pause the right ones.
+- **Review:** one week at a time: totals, a dot per day per habit, the 7-day trend, a Junk
+  heatmap, the First Junk impact over 14 days, and a profile of your sessions.
+- **Journal:** rules, learnings, data drops, problems and purpose. Entries are never edited, only
+  added.
+- **Review with Claude:** export a date range as one markdown file, talk it through with Claude,
+  then paste the reply back. The reply is a single fenced `focus-import v1` JSON block (new rules,
+  learnings, habits, quota changes). You tick what to keep, and anything malformed rejects the
+  whole reply, so nothing is half-applied.
+- **Blocking:** listed sites (in every browser, subdomains and paths like `youtube.com/shorts`
+  included) and listed apps are blocked outside one open window a day. Loosening the rules takes 24
+  hours to apply; tightening them is instant. Passes give a deliberate way out: a quick one after a
+  60-second wait (3 a week), or one planned a day ahead for travel.
+- **Mac app:** the same screens in a menu-bar app, with its own tracking of apps and browser sites,
+  its own blocking, and two-way sync with the phone.
 
 <p>
-  <img src="docs/screenshots/habits.png" width="24%" />
-  <img src="docs/screenshots/review-week.png" width="24%" />
+  <img src="docs/screenshots/session.png" width="24%" alt="A focus session in progress" />
+  <img src="docs/screenshots/blocking.png" width="24%" alt="Blocking: sites, apps and the open window" />
+  <img src="docs/screenshots/review-week.png" width="24%" alt="Review: Junk heatmap, First Junk impact, session profile" />
+  <img src="docs/screenshots/today-rows.png" width="24%" alt="Today: habit rows and Up next" />
 </p>
 
-## How it's built
+## How it works
 
-Expo (SDK 57) + TypeScript, expo-router, expo-sqlite, Reanimated, react-native-svg. One Kotlin
-module (`modules/usage-tracker`) reads Android UsageStats events, app labels and icons, and holds
-the blocker (`BlockerVpn`, a local DNS-only VPN, and `TcpRelay`; its rules in `BlockRules.kt` match
-`src/blocker/model.ts`, both checked against `src/blocker/cases.json`). Every
-number is derived on read from append-only rows; nothing computed is stored.
+```mermaid
+flowchart LR
+  subgraph Phone["Android phone"]
+    US["UsageStats events<br/>(Kotlin module)"] --> DB[("SQLite<br/>append-only events")]
+    UI["Screens<br/>(Expo Router)"] -->|habit logs, answers,<br/>sessions| DB
+    DB --> D["derive.ts / report.ts<br/>pure functions"] --> UI
+    VPN["BlockerVpn<br/>DNS-only local VPN"] -.->|block page on<br/>127.0.0.1| UI
+  end
+  subgraph Mac["Mac"]
+    SW["Swift menu-bar app<br/>(WKWebView)"] --> SRV["Bun server<br/>bun:sqlite"]
+    SRV --> MDB[("SQLite")]
+  end
+  DB <-->|"Wi-Fi sync<br/>QR pairing + token"| SRV
+```
 
-- `src/tracking/`: events → wake, First Junk, stats (`derive.ts`, `report.ts`, `focus.ts`)
-- `src/review/`, `src/journal/`, `src/habits/`: the screens' logic, pure and tested
-- `src/claude/`: the export markdown and the `focus-import v1` reader and apply
-- `src/db/`: schema, migrations, repos
-- `docs/how-tracking-works.md`: the rules in detail
+### Data: store events, derive everything else
 
-## Develop
+The database holds what happened (app opened, screen off, habit checked, session logged) and
+nothing it could work out. Raw event tables are append-only, enforced by SQLite triggers. Scores,
+streaks, verdicts and success rates are computed when a screen reads them, so a rule change applies
+to every past day at once and nothing can drift out of sync. Schema changes go through numbered
+migrations in `src/db/` (21 so far), and `scripts/check-migrations.ts` checks them.
+
+### Tracking pipeline
+
+The Kotlin module reads Android's UsageStats history, so nothing has to watch the phone live. On
+app open, on return to the foreground, when the day rolls over and every 3 hours in the background,
+new events are copied into SQLite. Each day then loads its events from about 20:00 the evening
+before, so a night that started before midnight is seen whole. Pure functions turn those events
+into the night, the wake time, First Junk with its reason, the verdict and the stats. Because
+they're pure functions of events and `now`, every rule is covered by `bun test`, including a table
+of worked Slip cases (`src/tracking/slip-cases.json`). The full rules are in
+[docs/how-tracking-works.md](docs/how-tracking-works.md).
+
+### Blocker without Accessibility
+
+Most Android blockers use an Accessibility service, which some payment apps (GPay among them)
+refuse to run alongside. Focus Protocol blocks with a **local, DNS-only, per-app VPN** instead.
+Only the browsers and the blocked apps go through it, and only for name lookups:
+
+- A blocked app gets no internet.
+- A blocked site's lookup is answered with the phone itself, and a tiny server inside the app
+  (`127.0.0.1:47213`) serves the block page in that browser: "youtube.com is blocked · Opens in
+  8h 20m".
+- The open window runs on network time, so changing the clock doesn't open it.
+- The matching rules exist twice, in Kotlin (`BlockRules.kt`) and TypeScript
+  (`src/blocker/model.ts`). Both run against the same test cases (`src/blocker/cases.json`), so
+  they can't disagree.
+- Private sites are stored only as a one-way fingerprint and never shown.
+
+### Mac app and sync
+
+The Mac app is a small Swift menu-bar app that keeps a **Bun server** running and shows the app's
+own **web build** in a WKWebView, so both platforms run the same screens and logic. On the Mac,
+expo-sqlite is swapped for a remote adapter (`src/db/remote-sqlite.tsx`) that sends SQL to the
+server's `bun:sqlite`.
+
+Sync is peer-to-peer over the LAN, with no cloud. The phone pairs by scanning a QR code, and every
+request carries the pairing token.
+
+- SQLite triggers log every change to the synced tables in `sync_change`.
+- One run pulls the Mac's changes, then pushes the phone's, in batches. Each batch is one
+  transaction that records how far it got.
+- Append-only tables merge as a union. Editable tables keep the newest write, and deletes travel
+  as tombstones.
+- Rows created on the Mac get ids from 10¹² up, so the two devices never hand out the same id.
+- The same `collect` / `apply` code (`src/sync/changes.ts`) runs on both sides.
+
+### Fast on a cheap phone
+
+Every query names the tables ("topics") it reads, so a write reloads only the screens that depend
+on it. Derived reports are cached per day and per week, a snapshot of Today's card draws on the
+first frame, and taps update the screen before the write returns. `bun scripts/bench.ts` seeds 90
+days (about 25k events) and fails if any load or derivation goes over its time budget.
+
+## Tech stack
+
+| | |
+|---|---|
+| App | Expo SDK 57, React Native 0.86, React 19 (React Compiler), TypeScript strict, Expo Router |
+| Storage | expo-sqlite (phone), bun:sqlite (Mac) |
+| UI | Reanimated, react-native-svg for every chart, Instrument Serif / Sans |
+| Native | Kotlin Expo module (`modules/usage-tracker`): UsageStats, VPN blocker, block-page server |
+| Mac | Swift menu-bar app + Bun server compiled to one binary |
+| Tooling | Bun (package manager, tests, scripts), ESLint, EAS Build and EAS Update |
+
+## Project layout
+
+```
+src/
+  app/          screens (Expo Router): tabs, sheets, settings, blocking
+  tracking/     events → wake, First Junk, stats (derive.ts, report.ts, focus.ts)
+  habits/       habit progress, quotas, optimistic updates
+  review/       the weekly report and its caching
+  journal/      journal entries and data drops
+  claude/       export to markdown, the focus-import v1 reader and apply
+  blocker/      blocking rules, windows, passes
+  sync/         phone ↔ Mac change log, batches, wire format
+  db/           schema, migrations, repos, backups
+  ui/           design tokens and shared components
+modules/usage-tracker/   Kotlin: UsageStats, BlockerVpn, TcpRelay, BlockPageServer
+mac/                     Swift app, Bun server, Mac activity watcher
+scripts/                 bench, migration and database checks, icon rendering
+docs/                    how tracking works, screenshots
+design/                  the original screen mockups
+```
+
+## Run it
 
 ```bash
 bun install
-bunx expo start            # Expo Go (iOS sim: mock tracking from Settings › UI kit)
-bun run test               # unit tests
+bunx expo start            # Expo Go; on iOS / web, mock tracking from Settings › UI kit
+bun run test               # unit tests (bun test)
 bun run typecheck
 bunx expo lint
-bun scripts/bench.ts       # perf budgets on 90 seeded days
-bun scripts/icons.ts       # re-render icons from assets/brand
+bun scripts/bench.ts       # performance budgets on 90 seeded days
 ```
 
-Tracking only works on Android with Usage access. On iOS or Expo Go, mock scenarios stand in.
+Real tracking and blocking need Android (Usage access and the VPN permission). On iOS and in Expo
+Go, mock scenarios stand in: Settings › UI kit › Seed demo data, then pick a scenario.
 
-## Release (Android)
+**Android build:** `bunx eas-cli build -p android --profile preview` makes an installable APK.
+JS-only changes ship over the air with `bunx eas-cli update --channel preview`. Updates are
+matched to builds by app version, so native changes need a version bump and a new APK.
 
-The daily app is the `preview` build: an APK with the JS bundled, no dev server needed. It's
-signed with the same EAS keystore as the dev build (one set of credentials for
-`com.tushar.focusprotocol`), so it installs over it and keeps the data.
+**Mac app:** `bun mac/build-app.ts --install` builds the web bundle, compiles the server and
+installs `Focus Protocol.app` in `~/Applications`.
 
-```bash
-bunx eas-cli build -p android --profile preview      # a new APK (native changes)
-bunx eas-cli update --channel preview -m "what changed"   # JS-only changes, no new APK
-```
+## How it was built
 
-- **JS-only changes** (screens, logic, styles) ship with `eas update`: the app picks them up on
-  its next launch or two.
-- **Native changes** need a new APK: a new or upgraded package with native code, `app.json`
-  (icon, splash, permissions, plugins), or `modules/usage-tracker`. Bump `version` in `app.json`
-  with them: updates are matched to builds by app version (`runtimeVersion: appVersion`), so an
-  update made after a native change never reaches an APK that lacks it.
-- Before a native change, back up from Settings › Backup.
-- Real data check: pull the phone's database
-  (`adb exec-out run-as com.tushar.focusprotocol cat files/SQLite/focus-protocol.db > db`, and the
-  `-wal` beside it) and run `bun scripts/check-db.ts db`.
+I designed it and built it with [Claude Code](https://claude.com/claude-code): I wrote the
+product spec, the rules and the screen designs, and worked through each phase with the agent.
+I use the app on my own phone every day.
+
+## License
+
+[MIT](LICENSE)
