@@ -1,8 +1,7 @@
 package expo.modules.usagetracker
 
 // The small part of IPv4, UDP and DNS the blocker's VPN needs: read a DNS query out of a packet
-// from the tunnel, and write a reply packet back. Only queries reach the tunnel (its one route is
-// the DNS address it advertises), so nothing else is handled.
+// from the tunnel, and write a reply packet back; cut connections routed into the tunnel.
 
 /** A DNS query read from a tunnel packet: who asked (address and port) and for what name. */
 internal class DnsQuery(
@@ -102,6 +101,81 @@ internal object Dns {
     return out
   }
 
+  /** The IPv4 addresses in an answer's A records (CNAMEs and the rest skipped). */
+  fun addresses(message: ByteArray): List<ByteArray> {
+    if (message.size < 12) return emptyList()
+    val count = u16(message, 6)
+    var i = questionEnd(message) ?: return emptyList()
+    val out = ArrayList<ByteArray>()
+    repeat(count) {
+      i = skipName(message, i) ?: return out
+      if (i + 10 > message.size) return out
+      val type = u16(message, i)
+      val len = u16(message, i + 8)
+      i += 10
+      if (i + len > message.size) return out
+      if (type == 1 && len == 4) out.add(message.copyOfRange(i, i + 4))
+      i += len
+    }
+    return out
+  }
+
+  /** Past a record's name (labels, or a compression pointer). */
+  private fun skipName(m: ByteArray, from: Int): Int? {
+    var i = from
+    while (i < m.size) {
+      val len = m[i].toInt() and 0xff
+      if (len == 0) return i + 1
+      if (len and 0xc0 == 0xc0) return if (i + 2 <= m.size) i + 2 else null
+      i += 1 + len
+    }
+    return null
+  }
+
+  /**
+   * Cuts a connection to an address routed into the tunnel (a blocked site's media servers, once
+   * blocking began, or encrypted DNS to our address): TCP gets a reset, UDP (QUIC) gets "port
+   * unreachable", so the browser drops it at once instead of waiting out a timeout. Null for
+   * anything else.
+   */
+  fun cut(packet: ByteArray, length: Int): ByteArray? {
+    if (length < 28 || (packet[0].toInt() shr 4) != 4) return null
+    val ihl = (packet[0].toInt() and 0x0f) * 4
+    if (ihl < 20 || length < ihl + 8) return null
+    return when (packet[9].toInt() and 0xff) {
+      6 -> tcpReset(packet, length) ?: tcpAbort(packet, length, ihl)
+      UDP -> unreachable(packet, ihl)
+      else -> null
+    }
+  }
+
+  /** A reset for a segment on an open connection: sequence = what they acknowledged. */
+  private fun tcpAbort(packet: ByteArray, length: Int, ihl: Int): ByteArray? {
+    if (length < ihl + 20) return null
+    val flags = packet[ihl + 13].toInt() and 0xff
+    if (flags and 0x10 == 0 || flags and 0x04 != 0) return null // ACK set, not a reset
+    return tcpPacket(packet, ihl, seq = u32(packet, ihl + 8), ack = 0, flags = 0x04)
+  }
+
+  /** ICMP port unreachable for a UDP datagram, quoting its IP header and first 8 bytes. */
+  private fun unreachable(packet: ByteArray, ihl: Int): ByteArray {
+    val quoted = ihl + 8
+    val total = 20 + 8 + quoted
+    val p = ByteArray(total)
+    p[0] = 0x45
+    put16(p, 2, total)
+    p[8] = 64
+    p[9] = 1 // ICMP
+    System.arraycopy(packet, 16, p, 12, 4)
+    System.arraycopy(packet, 12, p, 16, 4)
+    put16(p, 10, checksum(p, 0, 20))
+    p[20] = 3 // destination unreachable
+    p[21] = 3 // port unreachable
+    System.arraycopy(packet, 0, p, 28, quoted)
+    put16(p, 22, checksum(p, 20, 8 + quoted))
+    return p
+  }
+
   /** Where the question ends (name, type, class), or null if malformed. */
   private fun questionEnd(message: ByteArray): Int? {
     var i = 12
@@ -145,8 +219,11 @@ internal object Dns {
     if (length < ihl + 20) return null
     val flags = packet[ihl + 13].toInt() and 0xff
     if (flags and 0x02 == 0 || flags and 0x04 != 0) return null // SYN only
-    val seq = ((packet[ihl + 4].toLong() and 0xff) shl 24) or ((packet[ihl + 5].toLong() and 0xff) shl 16) or
-      ((packet[ihl + 6].toLong() and 0xff) shl 8) or (packet[ihl + 7].toLong() and 0xff)
+    return tcpPacket(packet, ihl, seq = 0, ack = (u32(packet, ihl + 4) + 1) and 0xffffffffL, flags = 0x14)
+  }
+
+  /** A bare TCP segment back to the sender of `packet` (ports and addresses swapped). */
+  private fun tcpPacket(packet: ByteArray, ihl: Int, seq: Long, ack: Long, flags: Int): ByteArray {
     val p = ByteArray(40)
     p[0] = 0x45
     put16(p, 2, 40)
@@ -156,13 +233,12 @@ internal object Dns {
     System.arraycopy(packet, 16, p, 12, 4)
     System.arraycopy(packet, 12, p, 16, 4)
     put16(p, 10, checksum(p, 0, 20))
-    // ports swapped; seq 0; ack = their seq + 1; RST + ACK; data offset 5 words.
     System.arraycopy(packet, ihl + 2, p, 20, 2)
     System.arraycopy(packet, ihl, p, 22, 2)
-    val ack = (seq + 1) and 0xffffffffL
+    p[24] = (seq shr 24).toByte(); p[25] = (seq shr 16).toByte(); p[26] = (seq shr 8).toByte(); p[27] = seq.toByte()
     p[28] = (ack shr 24).toByte(); p[29] = (ack shr 16).toByte(); p[30] = (ack shr 8).toByte(); p[31] = ack.toByte()
-    p[32] = 0x50
-    p[33] = 0x14
+    p[32] = 0x50 // data offset 5 words
+    p[33] = flags.toByte()
     // TCP checksum over the pseudo-header and the segment.
     val pseudo = ByteArray(12 + 20)
     System.arraycopy(p, 12, pseudo, 0, 8)
@@ -172,6 +248,9 @@ internal object Dns {
     put16(p, 36, checksum(pseudo, 0, pseudo.size))
     return p
   }
+
+  private fun u32(b: ByteArray, at: Int): Long =
+    (u16(b, at).toLong() shl 16) or u16(b, at + 2).toLong()
 
   private fun u16(b: ByteArray, at: Int) = ((b[at].toInt() and 0xff) shl 8) or (b[at + 1].toInt() and 0xff)
 

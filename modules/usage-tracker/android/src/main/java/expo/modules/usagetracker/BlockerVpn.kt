@@ -51,6 +51,21 @@ internal val KNOWN_BROWSERS = setOf(
 )
 
 /** Secure-DNS servers a browser could use to go around ours: refused for browsers. */
+/**
+ * Where a site's video comes from, when that isn't the site's own name. A tab opened during a pass
+ * keeps streaming from these after blocking begins (the browser already has their addresses), so
+ * their addresses are remembered while open and cut once blocking begins, and their names are
+ * refused while blocked. Only media hosts: a site's own addresses are often shared (youtube.com's
+ * serve Google Search too).
+ */
+private val MEDIA = mapOf(
+  "youtube.com" to listOf("googlevideo.com"),
+  "netflix.com" to listOf("nflxvideo.net"),
+)
+/** Media addresses kept for a day, at most this many routed. */
+private const val MEDIA_KEEP_MS = 24 * 60 * 60_000L
+private const val MEDIA_ROUTES = 200
+
 private val DOH_HOSTS = setOf(
   "dns.google", "dns.google.com", "cloudflare-dns.com", "mozilla.cloudflare-dns.com",
   "chrome.cloudflare-dns.com", "one.one.one.one", "1dot1dot1dot1.cloudflare-dns.com",
@@ -64,8 +79,10 @@ private val DOH_HOSTS = setOf(
  * DNS: every other app, GPay included, never touches it. Each name is judged as it's asked:
  * a blocked app gets no answers at all (no internet); a browser gets none for a blocked site
  * (plain or private fingerprint) or a secure-DNS server; everything else is looked up through
- * the phone's own resolver. Inside the open window or a pass, everything is answered. Nothing
- * leaves the phone except those ordinary lookups.
+ * the phone's own resolver. Inside the open window or a pass, everything is answered. Once
+ * blocking begins, a blocked site's media servers (MEDIA) are routed in too and cut, so a video
+ * started during a pass stops. It also asks the paired Mac for a newer blocker state (MacBlocker).
+ * Nothing leaves the phone except those ordinary lookups and the Mac's, on the home Wi-Fi.
  */
 class BlockerVpn : VpnService() {
   private var tun: ParcelFileDescriptor? = null
@@ -86,6 +103,8 @@ class BlockerVpn : VpnService() {
   private val pageSites = arrayOfNulls<String>(256)
   private val pageIndex = HashMap<String, Int>()
   private var nextPage = 1
+  /** Media server address → when last looked up (see MEDIA). */
+  private val media = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
   private val check = object : Runnable {
     override fun run() {
@@ -178,7 +197,7 @@ class BlockerVpn : VpnService() {
 
   /**
    * Builds the tunnel when there's none, when the routed apps changed, or when blocking just
-   * began (a new network drops connections made while it was open).
+   * began (the media addresses are routed in, see MEDIA).
    */
   private fun refresh(force: Boolean = false) {
     val store = BlockerStore(this)
@@ -187,12 +206,11 @@ class BlockerVpn : VpnService() {
     current = rules
     val blocking = !rules.isEmpty && !rules.isOpen(now)
     val apps = routedApps(rules)
-    // Either way round: a new network makes browsers forget lookups made before the change.
+    // Rebuilt when blocking starts or stops: when it starts, the media addresses are routed in.
     val stale = tun == null || apps != routed || blocking != wasBlocking
     wasBlocking = blocking
     if (!stale && !force) return
-    teardown()
-    if (apps.isEmpty()) return
+    if (apps.isEmpty()) return teardown()
     val builder = Builder()
       .setSession("Focus Protocol blocker")
       .addAddress(ADDRESS, 32)
@@ -200,6 +218,17 @@ class BlockerVpn : VpnService() {
       .addRoute(DNS, 32)
       .addRoute(PAGES, 24)
       .setBlocking(true)
+    if (blocking) {
+      // Streams started while open now run into the tunnel and are cut (Dns.cut).
+      media.entries.removeIf { it.value < now - MEDIA_KEEP_MS }
+      media.entries.sortedByDescending { it.value }.take(MEDIA_ROUTES).forEach {
+        try {
+          builder.addRoute(it.key, 32)
+        } catch (e: Exception) {
+          // not an address
+        }
+      }
+    }
     var added = 0
     for (pkg in apps) {
       try {
@@ -209,14 +238,25 @@ class BlockerVpn : VpnService() {
         // not installed
       }
     }
-    if (added == 0) return
+    if (added == 0) return teardown()
+    // Make before break: the new tunnel replaces the old one in place, then the old is closed.
+    // Closing first drops the VPN network and Android can bring it back without its routes
+    // (2026-12-05: a pass rebuilt it and every browser lookup went nowhere).
     val fd = try {
       builder.establish()
     } catch (e: Exception) {
       Log.w(TAG, "can't start the tunnel", e)
       null
-    } ?: return
+    } ?: return teardown()
+    val old = tun
+    val oldRelay = relay
     tun = fd
+    try {
+      old?.close()
+    } catch (e: Exception) {
+      // already closed
+    }
+    oldRelay?.close()
     VpnStats.tunnels.incrementAndGet()
     routed = apps
     store.markArmed(now)
@@ -272,7 +312,7 @@ class BlockerVpn : VpnService() {
       if (query == null) {
         VpnStats.recent.addLast(describe(packet, n))
         while (VpnStats.recent.size > 12) VpnStats.recent.pollFirst()
-        Dns.tcpReset(packet, n)?.let {
+        Dns.cut(packet, n)?.let {
           VpnStats.resets.incrementAndGet()
           write(it)
         }
@@ -334,7 +374,7 @@ class BlockerVpn : VpnService() {
       note(appLabel(blockedApp), now)
       return
     }
-    if (name in DOH_HOSTS) return reply(query, Dns.refusal(query.message))
+    if (name in DOH_HOSTS || isMedia(rules, name)) return reply(query, Dns.refusal(query.message))
     val entry = rules.match("https://$name/")
     if (entry != null) {
       // The site's address is its page address: the browser shows the block page there.
@@ -352,6 +392,11 @@ class BlockerVpn : VpnService() {
   }
 
   /** A site a browser is about to load, for tracking (SiteLog); a private one by fingerprint. */
+  /** A media host (MEDIA) of a site that's blocked whole. */
+  private fun isMedia(rules: BlockRules, name: String): Boolean = MEDIA.any { (site, hosts) ->
+    hosts.any { name == it || name.endsWith(".$it") } && rules.match("https://$site/") != null
+  }
+
   private fun logSite(rules: BlockRules, browser: String?, name: String) {
     if (browser == null || name in DOH_HOSTS) return
     val hidden = rules.match("https://$name/")?.label?.takeIf { it.startsWith("#") }
@@ -434,6 +479,12 @@ class BlockerVpn : VpnService() {
             answer[1] = query.message[1]
           }
           VpnStats.answered.incrementAndGet()
+          current?.let { rules ->
+            if (isMedia(rules, query.name)) {
+              val at = TrustedClock.now()
+              for (ip in Dns.addresses(answer)) media[InetAddress.getByAddress(ip).hostAddress ?: continue] = at
+            }
+          }
           reply(query, answer)
         }
 
