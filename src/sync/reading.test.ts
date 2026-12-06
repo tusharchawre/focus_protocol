@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { testDb } from '../db/testing/test-db';
 import { chunks, mergeFromPageos, type ReadingPayload, readingOptions, readingSince } from './reading';
-import { book, HASH, phoneWithHabit, session } from './reading-fixtures';
+import { book, HASH, phoneWithHabit, session } from '../db/testing/reading-fixtures';
 
 
 describe('PageOS rows in Focus Protocol', () => {

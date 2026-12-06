@@ -1,5 +1,5 @@
-// Rows as PageOS sends them, for the reading tests (reading.test.ts, engine.test.ts).
-import { testDb } from '../db/testing/test-db';
+// Rows as PageOS sends them, for the reading tests (src/sync/reading.test.ts, engine.test.ts).
+import { testDb } from './test-db';
 
 export const HASH = 'a'.repeat(64);
 // 2026-12-03 02:00 in Kolkata: before the 4 AM boundary, so it counts for 12-02.

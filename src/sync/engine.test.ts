@@ -7,7 +7,7 @@ import { migrate } from '../db/migrate';
 import { adapt, testDb } from '../db/testing/test-db';
 import { pair, syncWithMac } from './engine';
 import { mergeFromPageos, type ReadingPayload, readingOptions } from './reading';
-import { book, HASH, phoneWithHabit, session } from './reading-fixtures';
+import { book, HASH, phoneWithHabit, session } from '../db/testing/reading-fixtures';
 import { MAC_FIRST_ID } from './tables';
 
 process.env.FP_DATA_DIR = mkdtempSync(join(tmpdir(), 'fp-engine-'));
