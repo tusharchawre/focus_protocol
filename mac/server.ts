@@ -16,6 +16,7 @@ import { pack, readChanges } from '../src/sync/wire';
 
 import { type Activity, MacActivity, type Media } from './activity';
 import { blockPage } from './block-page';
+import { bookFile, bookHashes, readingApi } from './reading';
 import { MAC_FIRST_ID } from '../src/sync/tables';
 
 const PORT = Number(process.env.FP_PORT ?? 47300);
@@ -278,6 +279,14 @@ export function startServer(port = PORT) {
           return Response.json({ ok: false, error: message });
         }
       }
+      // PageOS (the reading app) on this Mac: its library and book files (mac/reading.ts).
+      const reading = await readingApi(req, url, {
+        data: DATA,
+        raw: syncDb,
+        db: () => asyncDb(syncDb()),
+        schema: schemaVersion,
+      });
+      if (reading) return reading;
       if (url.pathname === '/api/status') {
         return Response.json({ ok: true, app: 'focus-protocol', data: DATA });
       }
@@ -468,6 +477,11 @@ export function startSyncServer(port = SYNC_PORT) {
         } | null;
         return json({ ok: true, state: row?.value ?? null });
       }
+      // Book files for PageOS (the reading app), by SHA-256: they don't depend on the schema.
+      if (url.pathname === '/sync/reading/files') {
+        return json({ ok: true, hashes: bookHashes(DATA) });
+      }
+      if (url.pathname === '/sync/reading/file') return bookFile(req, url, DATA);
       const schema = schemaVersion();
       if (schema < 20)
         return json({ ok: false, error: 'Open Focus Protocol on the Mac once' }, 503);

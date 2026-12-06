@@ -14,6 +14,14 @@ type SyncTable = {
   mode: 'append' | 'mutable';
   /** Matched by a natural key: the receiver keeps its own id. */
   ownId?: boolean;
+  /** Added by a later migration than v20, which creates its triggers (see triggersSql). */
+  since?: number;
+  /**
+   * Column holding the row's own change time, used as the change's time instead of now. PageOS
+   * rows carry the time they were changed on the device that changed them, so two devices'
+   * edits compare by when they happened, not by when each reached Focus Protocol.
+   */
+  at?: string;
 };
 
 /** Parents before children: the first sync sends them in this order (foreign keys are on). */
@@ -35,6 +43,11 @@ const SYNC_TABLES: SyncTable[] = [
   { name: 'journal_entry', key: 'id', mode: 'append' },
   { name: 'day_mark', key: 'id', mode: 'append' },
   { name: 'first_junk_reason', key: 'id', mode: 'append' },
+  // PageOS (the reading app): books by file hash, the rest by PageOS's own uid (v22).
+  { name: 'reading_book', key: 'file_hash', mode: 'mutable', since: 22, at: 'updated_at' },
+  { name: 'reading_bookmark', key: 'uid', mode: 'mutable', since: 22, at: 'updated_at' },
+  { name: 'reading_highlight', key: 'uid', mode: 'mutable', since: 22, at: 'updated_at' },
+  { name: 'reading_session', key: 'uid', mode: 'append', since: 22, at: 'updated_at' },
 ];
 
 export const TABLE = new Map(SYNC_TABLES.map((t) => [t.name, t]));
@@ -66,15 +79,28 @@ export function syncMigrationSql(): string {
     CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
   ];
   for (const t of SYNC_TABLES) {
-    const when = 'WHEN (SELECT applying FROM sync_flag) = 0';
-    const log = (row: 'NEW' | 'OLD', op: string) =>
-      `INSERT INTO sync_change (tbl, rid, op, at) VALUES ('${t.name}', CAST(${row}.${t.key} AS TEXT), '${op}', ${NOW_MS});`;
+    if (t.since) continue;
     parts.push(
-      `CREATE TRIGGER sync_${t.name}_ins AFTER INSERT ON ${t.name} ${when} BEGIN ${log('NEW', 'up')} END;`,
-      `CREATE TRIGGER sync_${t.name}_upd AFTER UPDATE ON ${t.name} ${when} BEGIN ${log('NEW', 'up')} END;`,
-      `CREATE TRIGGER sync_${t.name}_del AFTER DELETE ON ${t.name} ${when} BEGIN ${log('OLD', 'del')} END;`,
+      triggersSql(t),
       `INSERT INTO sync_change (tbl, rid, op, at) SELECT '${t.name}', CAST(${t.key} AS TEXT), 'up', 0 FROM ${t.name};`,
     );
   }
   return parts.join('\n');
+}
+
+/** The change-log triggers of one table. */
+function triggersSql(t: SyncTable): string {
+  const when = 'WHEN (SELECT applying FROM sync_flag) = 0';
+  const log = (row: 'NEW' | 'OLD', op: string) =>
+    `INSERT INTO sync_change (tbl, rid, op, at) VALUES ('${t.name}', CAST(${row}.${t.key} AS TEXT), '${op}', ${t.at ? `${row}.${t.at}` : NOW_MS});`;
+  return [
+    `CREATE TRIGGER sync_${t.name}_ins AFTER INSERT ON ${t.name} ${when} BEGIN ${log('NEW', 'up')} END;`,
+    `CREATE TRIGGER sync_${t.name}_upd AFTER UPDATE ON ${t.name} ${when} BEGIN ${log('NEW', 'up')} END;`,
+    `CREATE TRIGGER sync_${t.name}_del AFTER DELETE ON ${t.name} ${when} BEGIN ${log('OLD', 'del')} END;`,
+  ].join('\n');
+}
+
+/** Triggers for the tables a later migration (`version`) adds to sync. */
+export function laterTriggersSql(version: number): string {
+  return SYNC_TABLES.filter((t) => t.since === version).map(triggersSql).join('\n');
 }

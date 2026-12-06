@@ -161,6 +161,7 @@ function App({
                     <Stack.Screen name="app-tags" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="blocking" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen name="mac" options={{ headerShown: true, title: '' }} />
+                    <Stack.Screen name="pageos" options={{ headerShown: true, title: '' }} />
                     <Stack.Screen
                       name="day-report"
                       options={{

@@ -61,6 +61,11 @@ export type Settings = {
   retroPromptDismissedDay: string | null;
   /** Phone tracking pulled up to here, per device (epoch ms). */
   trackingLastSync: Record<string, number>;
+  /**
+   * The count habit pages read in PageOS are added to (as the Mac numbers it, see
+   * src/sync/reading.ts); null: PageOS adds nothing. Logging by hand is unchanged either way.
+   */
+  pageosHabitId: number | null;
 };
 
 export type SettingKey = keyof Settings;
@@ -93,6 +98,7 @@ export function defaultSettings(): Settings {
     junkGraceMin: 3,
     retroPromptDismissedDay: null,
     trackingLastSync: {},
+    pageosHabitId: null,
   };
 }
 

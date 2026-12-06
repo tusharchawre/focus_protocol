@@ -142,6 +142,16 @@ class UsageTrackerModule : Module() {
       BlockerStore(context).writeMac(json)
     }
 
+    // PageOS, the reading app (PageosBridge, src/sync/pageos.ts).
+    AsyncFunction("pageosChanges") { since: Double -> PageosBridge.changes(context, since.toLong()) }
+    AsyncFunction("pageosApply") { json: String -> PageosBridge.apply(context, json) }
+    AsyncFunction("pageosSendFile") { hash: String, bases: List<String>, token: String ->
+      PageosBridge.sendFile(context, hash, bases, token)
+    }
+    AsyncFunction("pageosFetchFile") { hash: String, bases: List<String>, token: String ->
+      PageosBridge.fetchFile(context, hash, bases, token)
+    }
+
     // Apps with a launcher icon, for the blocked-apps picker: package and label, by label.
     AsyncFunction("listApps") {
       val pm = context.packageManager

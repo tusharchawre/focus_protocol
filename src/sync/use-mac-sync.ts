@@ -10,6 +10,7 @@ import { UsageTracker } from '../../modules/usage-tracker';
 
 import { rememberDeviceName } from './device-name';
 import { getPairing, syncWithMac } from './engine';
+import { giveToPageos, takeFromPageos } from './pageos';
 
 const EVERY_MS = 60_000;
 const AFTER_CHANGE_MS = 5_000;
@@ -30,10 +31,15 @@ export function useMacSync() {
       void getPairing(db).then((code) =>
         UsageTracker?.setMacPairing?.(code ? JSON.stringify(code) : null),
       );
-      void syncWithMac(db).then((result) => {
+      void (async () => {
+        // PageOS (the reading app) around the Mac sync: its new rows go to the Mac in this sync,
+        // the Mac's come back to it right after.
+        await takeFromPageos(db).catch(() => 0);
+        const result = await syncWithMac(db);
         // The Mac's blocker edits reach the phone's service (readBlocker copies the newer over).
         if (result.state === 'ok' && result.received) void readBlocker(db, deviceTimeZone());
-      });
+        await giveToPageos(db).catch(() => {});
+      })();
     };
     sync();
     const every = setInterval(() => {

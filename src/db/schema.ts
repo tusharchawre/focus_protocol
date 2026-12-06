@@ -5,6 +5,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { dayOf, deviceTimeZone } from '@/time';
 
+import { readingMigrationSql } from '../sync/reading';
 import { syncMigrationSql } from '../sync/tables';
 
 type MigrationDb = Pick<SQLiteDatabase, 'execAsync' | 'getAllAsync'>;
@@ -541,6 +542,10 @@ export const migrations: Migration[] = [
     WHEN (SELECT applying FROM sync_flag) = 0 OR OLD.device NOT IN ('mac', 'mac-media')
     BEGIN SELECT RAISE(ABORT, 'device_event is append-only'); END;
   `,
+
+  // v22: PageOS, the reading app, shares its library (books, bookmarks, highlights, sessions)
+  // through sync, and its pages are added to the reading habit (src/sync/reading.ts).
+  readingMigrationSql(),
 ];
 
 async function hasColumn(db: MigrationDb, table: string, column: string) {

@@ -50,6 +50,14 @@ type UsageTrackerModule = {
   setBlockerState(json: string): void;
   /** The paired Mac (its pair code, JSON) or null: the blocker asks it for newer blocker states. */
   setMacPairing?(json: string | null): void;
+  /** PageOS's changes since `since` (its clock) as JSON `{now, hashes, payload}`; null without PageOS. */
+  pageosChanges?(since: number): Promise<string | null>;
+  /** Rows for PageOS to take in (JSON payload); its answer `{missing}`, or null without PageOS. */
+  pageosApply?(json: string): Promise<string | null>;
+  /** PageOS's copy of a book, uploaded to the Mac (first base URL that answers). */
+  pageosSendFile?(hash: string, bases: string[], token: string): Promise<boolean>;
+  /** A book from the Mac, handed to PageOS for its next apply. */
+  pageosFetchFile?(hash: string, bases: string[], token: string): Promise<boolean>;
   /** Apps with a launcher icon (not this one), by label: for the blocked-apps picker. */
   listApps(): Promise<{ packageName: string; label: string }[]>;
   /** Starts the blocker's VPN; false while Android's prompt to allow it is showing. */

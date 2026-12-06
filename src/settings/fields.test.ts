@@ -18,6 +18,8 @@ describe('settings fields', () => {
       'retroPromptDismissedDay',
       'trackingLastSync',
       'unconfirmedFromDay',
+      // Picked from the habits in Settings › PageOS, not a field.
+      'pageosHabitId',
     ];
     const missing = (Object.keys(defaultSettings()) as SettingKey[]).filter(
       (k) => !editable.has(k) && !appState.includes(k),

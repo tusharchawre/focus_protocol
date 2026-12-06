@@ -121,6 +121,13 @@ export default function SettingsScreen() {
           busy={false}
           onPress={() => push('/mac')}
         />
+        <View style={styles.divider} />
+        <Row
+          title="PageOS"
+          detail="Pages read in PageOS add to a habit"
+          busy={false}
+          onPress={() => push('/pageos')}
+        />
       </Card>
 
       <Label style={styles.section}>Tracking</Label>

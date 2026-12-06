@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { migrate } from '../db/migrate';
 import { adapt, testDb } from '../db/testing/test-db';
 import { pair, syncWithMac } from './engine';
+import { mergeFromPageos, type ReadingPayload, readingOptions } from './reading';
+import { book, HASH, phoneWithHabit, session } from './reading-fixtures';
 import { MAC_FIRST_ID } from './tables';
 
 process.env.FP_DATA_DIR = mkdtempSync(join(tmpdir(), 'fp-engine-'));
@@ -72,5 +74,64 @@ describe('the phone syncing with the Mac server over HTTP', () => {
     await pair(phone, { ...mac.pairCode(), host: '127.0.0.1', port: server.port, token: 'nope' });
     expect(await syncWithMac(phone)).toMatchObject({ state: 'error', message: 'not paired' });
     server.stop(true);
+  });
+
+  // After the test above, on the same Mac data.
+  test('PageOS rows and pages cross over; the newer edit wins whichever arrives last', async () => {
+    const macDb = mac.database('focus-protocol.db');
+    await migrate(adapt(macDb));
+    mac.seedMacIds(macDb);
+    const sync = mac.startSyncServer(0);
+    const api = mac.startServer(0);
+    const phone = await phoneWithHabit();
+    // A second phone on the same Mac as the test above: its logs mustn't reuse that one's ids.
+    await phone.runAsync("INSERT INTO sqlite_sequence (name, seq) VALUES ('habit_log', 100)");
+    await pair(phone, { ...mac.pairCode(), host: '127.0.0.1', port: sync.port });
+
+    // Read on the phone: the session reaches FP on the phone, then the Mac.
+    await mergeFromPageos(phone, { books: [book(100)], sessions: [session('p1', 7)] }, await readingOptions(phone));
+    expect(await syncWithMac(phone)).toMatchObject({ state: 'ok' });
+    const macLogs = () => macDb.query("SELECT value FROM habit_log WHERE source = 'auto'").all();
+    expect(macLogs()).toEqual([{ value: 7 }]);
+
+    // Read on the Mac (PageOS for Mac pushes to the loopback API) with a newer position.
+    const base = `http://127.0.0.1:${api.port}/api/reading`;
+    const push = await fetch(`${base}/push`, {
+      method: 'POST',
+      body: JSON.stringify({ books: [book(300, { progress: 0.8 })], sessions: [session('m1', 5)] }),
+    });
+    expect(await push.json()).toMatchObject({ ok: true, applied: 2, logged: 1 });
+    // Meanwhile an older phone edit is made after it (FP-wise) but happened before.
+    await mergeFromPageos(phone, { books: [book(250, { progress: 0.7 })] }, await readingOptions(phone));
+    expect(await syncWithMac(phone)).toMatchObject({ state: 'ok' });
+    expect(await phone.getFirstAsync('SELECT progress FROM reading_book')).toEqual({ progress: 0.8 });
+    expect(macDb.query('SELECT progress FROM reading_book').get()).toEqual({ progress: 0.8 });
+    // The Mac's log is on the phone once (under its phone id); the phone's own log once.
+    expect(
+      await phone.getAllAsync("SELECT value FROM habit_log WHERE source = 'auto' ORDER BY value"),
+    ).toEqual([{ value: 5 }, { value: 7 }]);
+    expect(await phone.getFirstAsync("SELECT habit_log_id FROM reading_session WHERE uid = 'm1'")).toEqual({
+      habit_log_id: MAC_FIRST_ID - (macDb.query("SELECT habit_log_id AS id FROM reading_session WHERE uid = 'm1'").get() as { id: number }).id,
+    });
+
+    // PageOS for Mac pulls what changed, with the files the Mac has.
+    const pulled = (await (await fetch(`${base}/pull?since=0`)).json()) as {
+      payload: ReadingPayload;
+      hashes: string[];
+    };
+    expect(pulled.payload.sessions?.map((s) => s.uid).sort()).toEqual(['m1', 'p1']);
+
+    // Book files: only kept under their own SHA-256.
+    const bytes = new TextEncoder().encode('not really an epub');
+    const hash = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+    const auth = { authorization: `Bearer ${mac.pairCode().token}` };
+    const wifi = `http://127.0.0.1:${sync.port}/sync/reading`;
+    expect((await fetch(`${wifi}/file?hash=${HASH}`, { method: 'PUT', body: bytes, headers: auth })).status).toBe(422);
+    expect((await fetch(`${wifi}/file?hash=${hash}`, { method: 'PUT', body: bytes, headers: auth })).status).toBe(200);
+    expect(((await (await fetch(`${wifi}/files`, { headers: auth })).json()) as { hashes: string[] }).hashes).toContain(hash);
+    expect(await (await fetch(`${base}/file?hash=${hash}`)).text()).toBe('not really an epub');
+    expect((await fetch(`${wifi}/files`)).status).toBe(401);
+    sync.stop(true);
+    api.stop(true);
   });
 });

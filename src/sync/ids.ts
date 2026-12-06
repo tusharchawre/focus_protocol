@@ -22,12 +22,13 @@ const ID_COLUMNS: Record<string, string[]> = {
   journal_entry: ['id', 'revises_id', 'reverses_id'],
   day_mark: ['id', 'reverses_id'],
   first_junk_reason: ['id'],
+  reading_session: ['habit_log_id'],
 };
 
 /** The key of each table whose key is an id (the rest are matched by text: settings, apps). */
 const ID_KEYED = new Set(
   Object.entries(ID_COLUMNS)
-    .filter(([table]) => table !== 'allow_log_delete')
+    .filter(([table]) => table !== 'allow_log_delete' && table !== 'reading_session')
     .map(([table]) => table),
 );
 

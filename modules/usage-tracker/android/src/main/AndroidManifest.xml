@@ -12,6 +12,9 @@
 
   <!-- The blocker routes the browsers (apps that open any web link) through it. -->
   <queries>
+    <!-- PageOS, the reading app, shares its library through us (PageosBridge.kt). -->
+    <package android:name="app.pageos" />
+    <package android:name="app.pageos.debug" />
     <intent>
       <action android:name="android.intent.action.VIEW" />
       <category android:name="android.intent.category.BROWSABLE" />
