@@ -53,6 +53,10 @@ a Slip.
   60-second wait (3 a week), or one planned a day ahead for travel.
 - **Mac app:** the same screens in a menu-bar app, with its own tracking of apps and browser sites,
   its own blocking, and two-way sync with the phone.
+- **PageOS pages:** pages read in [PageOS](https://github.com/tusharchawre/page-os), my EPUB
+  reader, are added to one count habit (Settings › PageOS), about a paperback page each, on the
+  phone and the Mac. Logging physical books by hand works as before. Focus Protocol also carries
+  PageOS's library (books, positions, highlights) between the phone and the Mac.
 
 <p>
   <img src="docs/screenshots/session.png" width="24%" alt="A focus session in progress" />
@@ -130,6 +134,11 @@ request carries the pairing token.
   as tombstones.
 - Rows created on the Mac get ids from 10¹² up, so the two devices never hand out the same id.
 - The same `collect` / `apply` code (`src/sync/changes.ts`) runs on both sides.
+- **PageOS** rides the same link (`src/sync/reading.ts`): its rows sync in `reading_*` tables
+  (timed by when each row changed on its device, so the newer edit wins). On the phone a Kotlin
+  bridge reads PageOS's content provider and moves book files to and from the Mac; on the Mac,
+  PageOS talks to the server on the loopback (`/api/reading/*`). Each new reading session adds
+  its pages to the chosen habit once, as an `auto` log on the device it happened on.
 
 ### Fast on a cheap phone
 
@@ -145,7 +154,7 @@ days (about 25k events) and fails if any load or derivation goes over its time b
 | App | Expo SDK 57, React Native 0.86, React 19 (React Compiler), TypeScript strict, Expo Router |
 | Storage | expo-sqlite (phone), bun:sqlite (Mac) |
 | UI | Reanimated, react-native-svg for every chart, Instrument Serif / Sans |
-| Native | Kotlin Expo module (`modules/usage-tracker`): UsageStats, VPN blocker, block-page server |
+| Native | Kotlin Expo module (`modules/usage-tracker`): UsageStats, VPN blocker, block-page server, PageOS bridge |
 | Mac | Swift menu-bar app + Bun server compiled to one binary |
 | Tooling | Bun (package manager, tests, scripts), ESLint, EAS Build and EAS Update |
 
@@ -160,10 +169,10 @@ src/
   journal/      journal entries and data drops
   claude/       export to markdown, the focus-import v1 reader and apply
   blocker/      blocking rules, windows, passes
-  sync/         phone ↔ Mac change log, batches, wire format
+  sync/         phone ↔ Mac change log, batches, wire format; PageOS reading sync
   db/           schema, migrations, repos, backups
   ui/           design tokens and shared components
-modules/usage-tracker/   Kotlin: UsageStats, BlockerVpn, TcpRelay, BlockPageServer
+modules/usage-tracker/   Kotlin: UsageStats, BlockerVpn, TcpRelay, BlockPageServer, PageosBridge
 mac/                     Swift app, Bun server, Mac activity watcher
 scripts/                 bench, migration and database checks, icon rendering
 docs/                    how tracking works, screenshots
@@ -184,7 +193,7 @@ bun scripts/bench.ts       # performance budgets on 90 seeded days
 Real tracking and blocking need Android (Usage access and the VPN permission). On iOS and in Expo
 Go, mock scenarios stand in: Settings › UI kit › Seed demo data, then pick a scenario.
 
-**Android build:** `bunx eas-cli build -p android --profile preview` makes an installable APK.
+**Android build:** `bunx eas-cli build -p android --profile preview` makes an installable APK. Add `--local` to build on your own machine with the same EAS signing key, then `adb install -r` it (an update keeps the app's data).
 JS-only changes ship over the air with `bunx eas-cli update --channel preview`. Updates are
 matched to builds by app version, so native changes need a version bump and a new APK.
 
