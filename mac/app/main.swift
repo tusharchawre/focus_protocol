@@ -74,9 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "circle.dashed", accessibilityDescription: "Focus Protocol")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = brandMark(alpha: 1)
 
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -118,6 +116,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // MARK: Strict and the menu's status
 
+    /// The app icon's broken ring (assets/brand/logo-small.svg) as a menu bar template image.
+    /// Arcs are (start, length) in degrees, clockwise from 12 o'clock. Dimmed when the phone
+    /// hasn't synced in a day.
+    private func brandMark(alpha: CGFloat) -> NSImage {
+        let arcs: [(CGFloat, CGFloat)] = [(25.2, 93.6), (147.6, 79.2), (255.6, 36), (313.2, 21.6)]
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            let center = NSPoint(x: rect.midX, y: rect.midY)
+            NSColor.black.withAlphaComponent(alpha).setStroke()
+            for (start, length) in arcs {
+                let path = NSBezierPath()
+                path.appendArc(withCenter: center, radius: 6.8, startAngle: 90 - start,
+                               endAngle: 90 - start - length, clockwise: true)
+                path.lineWidth = 1.8
+                path.lineCapStyle = .round
+                path.stroke()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Focus Protocol"
+        return image
+    }
+
     private func get(_ path: String, done: @escaping ([String: Any]?) -> Void) {
         var request = URLRequest(url: appURL.appendingPathComponent(path))
         request.timeoutInterval = 2
@@ -130,21 +151,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func refreshStatus() {
         get("api/sync/progress") { [weak self] body in
             guard let self, let body else { return }
-            let image: String
+            var image: String? = nil
+            var alpha: CGFloat = 1
             if let progress = body["progress"] as? [String: Any],
                let done = progress["done"] as? Int, let total = progress["total"] as? Int {
                 self.syncItem.title = "Syncing with the phone · \(done) of \(total)"
                 image = "arrow.triangle.2.circlepath"
             } else if let last = body["lastPhoneSync"] as? Double {
                 self.syncItem.title = "Phone synced \(self.ago(last))"
-                image = Date().timeIntervalSince1970 * 1000 - last < 86_400_000 ? "circle.inset.filled" : "circle.dashed"
+                alpha = Date().timeIntervalSince1970 * 1000 - last < 86_400_000 ? 1 : 0.5
             } else {
                 self.syncItem.title = "Phone not paired yet"
-                image = "circle.dashed"
+                alpha = 0.5
             }
-            let icon = NSImage(systemSymbolName: image, accessibilityDescription: "Focus Protocol")
-            icon?.isTemplate = true
-            self.statusItem.button?.image = icon
+            if let image {
+                let icon = NSImage(systemSymbolName: image, accessibilityDescription: "Focus Protocol")
+                icon?.isTemplate = true
+                self.statusItem.button?.image = icon
+            } else {
+                self.statusItem.button?.image = self.brandMark(alpha: alpha)
+            }
         }
         get("api/blocker/strict") { [weak self] body in
             guard let self, let body else { return }

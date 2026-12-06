@@ -3,7 +3,7 @@
 // Quick pass, for the moment (someone wants YouTube on your phone, a work video): a 60-second
 // wait first with "Never mind" as the big button (one sec, PNAS 2023: a short delay plus an easy
 // way to back out cut app openings 57%, the back-out option mattering most), then a reason and
-// 5, 15 or 30 minutes. 3 in any 7 days, so it can't become the new habit (a commitment that's too
+// 5, 15 or 30 minutes. 3 a week (Monday to Sunday), so it can't become the new habit (a commitment that's too
 // cheap to break stops working).
 //
 // Planned pass, for travel: set ahead, it can start 24 hours from now at the earliest once the
@@ -75,7 +75,7 @@ export function QuickPassSheet({
           No passes left
         </Text>
         <Text size={15} color={colors.muted}>
-          {`You've used all ${QUICK_PASSES} for these 7 days.${next ? ` The next one frees up ${formatClock(next, state.tz)} on ${new Date(next).toLocaleDateString(undefined, { weekday: 'long' })}.` : ''}`}
+          {`You've used all ${QUICK_PASSES} for this week.${next ? ` They come back ${formatClock(next, state.tz)} on Monday.` : ''}`}
         </Text>
         <Text size={15} color={colors.muted}>
           Travelling? A planned pass covers whole days, set a day ahead.

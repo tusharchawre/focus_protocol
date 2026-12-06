@@ -5,7 +5,15 @@
 // Tightening works at once: adding a site or an app, narrowing the window, Strict on. Once the
 // blocker has run (armed), loosening waits LOOSEN_DELAY_MS as a pending change: removing a site
 // or an app, widening the window, Strict off. Pending changes are applied by whoever reads the state when they're due.
-import { isWithinMinutes, minuteOfDay, parseTimeOfDay } from '@/time';
+import {
+  addDays,
+  dayOf,
+  isWithinMinutes,
+  minuteOfDay,
+  parseTimeOfDay,
+  timestampAt,
+  weekStart,
+} from '@/time';
 
 import { hiddenCandidates, hiddenSite, isHidden } from './hidden';
 
@@ -462,14 +470,13 @@ export function strictLock(
 
 // ─── Passes ──────────────────────────────────────────────────────────────────
 
-/** Quick passes allowed in any 7 days. */
+/** Quick passes allowed each week (Monday to Sunday). */
 export const QUICK_PASSES = 3;
 export const QUICK_PASS_MINUTES = [5, 15, 30] as const;
 /** The wait before a quick pass can be taken (the app counts it down). */
 export const PASS_WAIT_SECONDS = 60;
 /** The longest planned pass. */
 const MAX_PLANNED_MS = 7 * 24 * 60 * 60 * 1000;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_PASSES_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The pass in force at `now`, if any. */
@@ -482,19 +489,33 @@ export function upcomingPasses(state: BlockerState, now: number): Pass[] {
   return (state.passes ?? []).filter((p) => p.at > now).sort((a, b) => a.at - b.at);
 }
 
-/** Quick passes left in the last 7 days. */
-export function quickPassesLeft(state: BlockerState, now: number): number {
-  const used = (state.passes ?? []).filter((p) => p.kind === 'quick' && p.made > now - WEEK_MS);
-  return Math.max(0, QUICK_PASSES - used.length);
+/**
+ * When the pass week of `now` begins, and the next one: Monday at the start of the day (4 AM),
+ * in the blocker's time zone, so Sunday night until 4 AM is still Sunday.
+ */
+function passWeek(state: BlockerState, now: number): { start: number; next: number } {
+  const config = { boundaryHour: state.dayStart, timeZone: state.tz };
+  const monday = weekStart(dayOf(now, config), 1);
+  const time = `${String(state.dayStart).padStart(2, '0')}:00`;
+  return {
+    start: timestampAt(monday, time, config),
+    next: timestampAt(addDays(monday, 7), time, config),
+  };
 }
 
-/** When the oldest quick pass of the last 7 days stops counting (the next one frees up). */
+function quickPassesUsed(state: BlockerState, now: number): number {
+  const { start } = passWeek(state, now);
+  return (state.passes ?? []).filter((p) => p.kind === 'quick' && p.made >= start).length;
+}
+
+/** Quick passes left this week (Monday to Sunday). */
+export function quickPassesLeft(state: BlockerState, now: number): number {
+  return Math.max(0, QUICK_PASSES - quickPassesUsed(state, now));
+}
+
+/** When the passes come back once they're all used: next Monday at the start of the day. */
 export function nextQuickPassAt(state: BlockerState, now: number): number | null {
-  const used = (state.passes ?? [])
-    .filter((p) => p.kind === 'quick' && p.made > now - WEEK_MS)
-    .map((p) => p.made)
-    .sort((a, b) => a - b);
-  return used.length >= QUICK_PASSES ? used[0] + WEEK_MS : null;
+  return quickPassesUsed(state, now) >= QUICK_PASSES ? passWeek(state, now).next : null;
 }
 
 function withPass(state: BlockerState, pass: Pass, now: number): BlockerState {

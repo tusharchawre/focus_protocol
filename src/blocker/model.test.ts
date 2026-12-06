@@ -28,6 +28,7 @@ import {
   activePass,
   endPass,
   planPass,
+  nextQuickPassAt,
   quickPassesLeft,
   takeQuickPass,
   upcomingPasses,
@@ -309,7 +310,7 @@ describe('passes', () => {
   });
   const yt = { url: 'https://youtube.com/watch?v=1' };
 
-  test('a quick pass opens everything for its minutes, 3 in any 7 days', () => {
+  test('a quick pass opens everything for its minutes, 3 a week', () => {
     let s = armed();
     expect(check(s, NOW, yt)).toMatchObject({ blocked: true });
     s = takeQuickPass(s, 15, 'Someone else', NOW)!;
@@ -320,11 +321,26 @@ describe('passes', () => {
     s = takeQuickPass(s, 5, 'x', NOW + 7_200_000)!;
     expect(quickPassesLeft(s, NOW + 7_200_000)).toBe(0);
     expect(takeQuickPass(s, 5, 'x', NOW + 7_200_001)).toBeNull();
-    // A week after the first, one frees up.
-    expect(quickPassesLeft(s, NOW + 7 * 86_400_000 + 1)).toBe(1);
+    // A week later they're all back (a new week has begun).
+    expect(quickPassesLeft(s, NOW + 7 * 86_400_000 + 1)).toBe(3);
     // Never longer than 30 minutes.
     const long = takeQuickPass(armed(), 600, 'x', NOW)!;
     expect(activePass(long, NOW)!.until).toBe(NOW + 30 * 60_000);
+  });
+
+  test('the pass week runs Monday 4 AM to Monday 4 AM, in the blocker time zone', () => {
+    // Asia/Kolkata is UTC+5:30. Sunday 2026-12-06 23:00 IST, and 03:59 Monday (still Sunday's day).
+    const sunday = Date.parse('2026-12-06T23:00:00+05:30');
+    const mondayNight = Date.parse('2026-12-07T03:59:00+05:30');
+    const monday = Date.parse('2026-12-07T04:00:00+05:30');
+    let s = armed();
+    s = takeQuickPass(s, 5, 'x', Date.parse('2026-12-01T10:00:00+05:30'))!; // Tuesday
+    s = takeQuickPass(s, 5, 'x', sunday - 3_600_000)!;
+    s = takeQuickPass(s, 5, 'x', sunday)!;
+    expect(quickPassesLeft(s, mondayNight)).toBe(0);
+    expect(nextQuickPassAt(s, mondayNight)).toBe(monday);
+    expect(quickPassesLeft(s, monday)).toBe(3);
+    expect(nextQuickPassAt(s, monday)).toBeNull();
   });
 
   test('a planned pass starts 24 hours ahead at the earliest once armed; ending one is at once', () => {
